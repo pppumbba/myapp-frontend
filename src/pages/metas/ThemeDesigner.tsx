@@ -13,6 +13,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const settingsOf = (meta: Meta): ThemeSettings => ({ ...BASE_THEME, ...((meta.json_config as { theme?: Partial<ThemeSettings> } | null)?.theme ?? {}) });
 
@@ -59,7 +60,7 @@ export function ThemeDesigner({ meta, options }: { meta: Meta; options: MetaOpti
   }
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={t("Theme")}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={t("Theme")}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-primary">{t("Theme")}</h2>
@@ -76,9 +77,9 @@ export function ThemeDesigner({ meta, options }: { meta: Meta; options: MetaOpti
               {t("Undo changes")}
             </Button>
           )}
-          <Button size="sm" isDisabled={!changed} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!changed} isLoading={busy} showTextWhileLoading onPress={save}>
             {t("Save theme")}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 

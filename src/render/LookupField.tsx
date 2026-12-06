@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Grid01, SearchLg, ShoppingCart01, XClose } from '@untitledui/icons';
 import { Button as AriaButton } from 'react-aria-components';
+import { useFilter } from 'react-aria';
 import { dataApi, type DataRow, type Page } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { ComboField } from '../components/ComboField';
@@ -15,6 +16,7 @@ import { cx } from '@/utils/cx';
 import { ColumnValue } from './Cell';
 import { lookupFields, lookupOption, rowLabel, title, useLookup, useMetaDef, visibleParams, type LookupOption } from './definitions';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /**
  * A lookup param (is_select + ref_meta_id) as a searchable combo. Typing searches the
@@ -34,6 +36,7 @@ export function LookupField({
   isInvalid,
   hint,
   onPickMany,
+  isDisabled,
 }: {
   param: MetaParam;
   value: string;
@@ -46,6 +49,8 @@ export function LookupField({
   isInvalid?: boolean;
   hint?: string;
   onPickMany?: (rows: DataRow[]) => void;
+  /** Shows its value without letting it change: no typing, list or browsing. */
+  isDisabled?: boolean;
 }) {
   const refId = param.ref_meta_id!;
   const fields = lookupFields(param);
@@ -91,10 +96,15 @@ export function LookupField({
     };
   }, [refId, value, current, first, fields.label, fields.value]);
 
+  // While typing, only what matches: the server's finds once they're in for this text (they may
+  // match other fields too), until then the loaded records whose name holds it.
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const typed = text !== '' && text !== current?.label;
   const items = useMemo(() => {
+    const matching = !typed ? listed : found && search === text ? found : listed.filter((o) => contains(o.label, text));
     const seen = new Set<string>();
-    return listed.filter((o) => !seen.has(o.value) && seen.add(o.value)).map((o) => ({ id: o.value, label: o.label }));
-  }, [listed]);
+    return matching.filter((o) => !seen.has(o.value) && seen.add(o.value)).map((o) => ({ id: o.value, label: o.label }));
+  }, [listed, typed, found, search, text, contains]);
 
   const pick = (row: DataRow) => {
     const o = option(row);
@@ -117,9 +127,11 @@ export function LookupField({
         isRequired={isRequired}
         isInvalid={isInvalid}
         hint={hint}
+        isDisabled={isDisabled}
         addon={
           <AriaButton
             slot={null}
+            isDisabled={isDisabled}
             aria-label={t('Browse {name}', {
               name: label ?? ariaLabel ?? t('records'),
             })}
@@ -216,7 +228,7 @@ export function LookupDialog({
   return (
     <Modal title={t('Choose from {name}', { name })} onClose={onClose} size="xl" fill>
       {/* Only the rows scroll: the search, the column names and the paging stay in place (index.css). */}
-      <div className="modal-split gap-4">
+      <div className="modal-split space-y-4 tabular-nums">
         <div className="flex shrink-0 items-center gap-2 px-4 sm:px-6">
           <div className="min-w-0 flex-1">
             <Input
@@ -301,6 +313,7 @@ export function LookupDialog({
                     {!rows.length && (
                       <tr>
                         <td colSpan={(columns.length || 1) + (onPickMany ? 1 : 0)} className="px-4 py-10 text-center text-tertiary">
+                          <EmptyArt kind="search" size="sm" className="mb-2" />
                           {showBasket ? t('The basket is empty. Tick records to add them.') : search ? t('Nothing matches “{search}”.', { search }) : t('There are no records yet.')}
                         </td>
                       </tr>
@@ -331,11 +344,11 @@ export function LookupDialog({
               {onPickMany && (
                 <>
                   {basket.size > 0 && (
-                    <Button size="sm" color="tertiary" iconLeading={XClose} onPress={() => setBasket(new Map())}>
+                    <Button size="xs" color="tertiary" iconLeading={XClose} onPress={() => setBasket(new Map())}>
                       {t('Empty basket')}
                     </Button>
                   )}
-                  <Button size="sm" isDisabled={basket.size === 0} onPress={() => onPickMany([...basket.values()])}>
+                  <Button size="xs" isDisabled={basket.size === 0} onPress={() => onPickMany([...basket.values()])}>
                     {basket.size === 1 ? t('Add 1 record') : t('Add {count} records', { count: basket.size })}
                   </Button>
                 </>

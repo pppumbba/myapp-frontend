@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, tokenStore, whenCustomerLost } from '../lib/api';
+import { api, ApiError, tokenStore, whenCustomerLost } from '../lib/api';
 import type { Customer, MyCustomer, OpenedCustomer } from '../lib/customerApi';
 import { accessApi, type Ability, type Access, type Feature } from '../lib/accessApi';
 import { sessionApi, setSession, type SessionValues } from '../lib/sessionApi';
+import { setDateFormats } from '../lib/dateFormat';
 
 export interface User {
   id: number;
   name: string;
   email: string;
-  /** The profile picture's file name (avatarUrl() makes its address); null: initials. */
+  /** The profile picture's file name (avatarUrl() makes its address); null: a generated DiceBear face. */
   avatar?: string | null;
   created_at?: string;
   /** light or dark; null follows the system. */
@@ -18,7 +19,7 @@ export interface User {
   /** How big the app is: sm, md or lg; null is md. */
   ui_size?: 'sm' | 'md' | 'lg' | null;
   /** Small choices; a missing key takes its default. form_saved_notice: "Saved" shows inside a form after saving (off by default; a toast says it anyway). */
-  preferences?: { form_saved_notice?: boolean; chat_sound?: boolean } | null;
+  preferences?: { form_saved_notice?: boolean; chat_sound?: boolean; date_format?: string; time_format?: string } | null;
   /** The language picked; null follows the browser. */
   locale?: string | null;
   /** Sees every customer on the platform. */
@@ -60,6 +61,8 @@ interface AuthState {
   /** Signs in with the one-time code the backend hands back after Google sign-in. */
   loginWithGoogle: (code: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /** The set-password link an administrator's "Add user" emails: sets it and signs in. */
+  setPassword: (input: { token: string; email: string; password: string; password_confirmation: string }) => Promise<void>;
   logout: () => Promise<void>;
   /** Replaces the signed-in user after the profile is saved. */
   updateUser: (user: User) => void;
@@ -90,6 +93,8 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  // Every date and time picker (and grid) writes dates the way this person chose (lib/dateFormat).
+  useEffect(() => setDateFormats(user?.preferences), [user?.preferences]);
   const [access, setAccess] = useState<Access | null>(null);
   const [loading, setLoading] = useState(true);
   const [session, setSessionState] = useState<SessionValues>({});
@@ -116,18 +121,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // On page load, if a token is stored, ask the API who it belongs to and what they may do.
   // Without one (or with a stale one) the visitor is a guest, who may use the public metas.
+  // Only a refused token (401) is stale and thrown away: a reload while these requests are under
+  // way, a dropped connection or a server error also fail them, and must never sign anyone out.
+  // Those are tried once more; failing again, the page goes on as a guest but keeps the token.
   useEffect(() => {
     const asGuest = () => loadGuestAccess().then(setAccess);
     if (!tokenStore.get()) {
       asGuest().finally(() => setLoading(false));
       return;
     }
-    loadMe()
-      .catch(() => {
-        tokenStore.clear();
+    const boot = (again: boolean): Promise<void> =>
+      loadMe().catch(async (err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          tokenStore.clear();
+          return asGuest();
+        }
+        if (again) {
+          await new Promise((done) => setTimeout(done, 1000));
+          return boot(false);
+        }
         return asGuest();
-      })
-      .finally(() => setLoading(false));
+      });
+    boot(true).finally(() => setLoading(false));
   }, []);
 
   // The login lost its customer on the way (taken out of it, or none picked): pick another.
@@ -174,6 +189,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (input: RegisterInput) => {
       await signIn(await api<AuthResponse>('/register', { method: 'POST', body: JSON.stringify(input) }));
+    },
+    [signIn],
+  );
+
+  const setPassword = useCallback(
+    async (input: { token: string; email: string; password: string; password_confirmation: string }) => {
+      await signIn(await api<AuthResponse>('/set-password', { method: 'POST', body: JSON.stringify(input) }));
     },
     [signIn],
   );
@@ -228,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         loginWithGoogle,
         register,
+        setPassword,
         logout,
         updateUser: setUser,
         refreshAccess,

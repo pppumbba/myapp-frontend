@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from '@untitledui/icons';
 import { Dialog, Heading, Modal as AriaModal, ModalOverlay } from 'react-aria-components';
-import { Modal, useModalLoaded } from '../components/Modal';
+import { Modal, ModalLoading, useModalLoaded } from '../components/Modal';
 import { CloseButton } from '@/components/base/buttons/close-button';
 import { cx } from '@/utils/cx';
 import { Alert } from '../components/ui';
@@ -26,9 +26,22 @@ import { t } from '@/i18n';
 export function DrilldownHost({ children, trail, heading }: { children: ReactNode; trail?: string[]; /** Shown instead of the trail (the header menu style): the screen's name and description. */ heading?: { title: string; description?: string | null } }) {
   const parent = useDrilldown();
   const [stack, setStack] = useState<DrillTarget[]>([]);
-  const open = useCallback((target: DrillTarget) => setStack((s) => [...s, target]), []);
+  // The drawer stays on the page while it slides out (isOpen false), and only then goes away.
+  const [closing, setClosing] = useState(false);
+  const open = useCallback((target: DrillTarget) => {
+    setClosing(false);
+    setStack((s) => [...s, target]);
+  }, []);
   const onBack = (depth: number) => setStack((s) => s.slice(0, depth + 1));
   const onClose = () => setStack([]);
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => {
+      setStack([]);
+      setClosing(false);
+    }, DRAWER_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
   const mode = stack[0]?.open ?? 'modal';
   const page = stack.length > 0 && mode === 'page';
 
@@ -54,7 +67,7 @@ export function DrilldownHost({ children, trail, heading }: { children: ReactNod
       {/* Kept while a drilldown fills the page, so coming back finds the screen as it was. */}
       <div className={page ? 'hidden' : 'contents'}>{children}</div>
       {page && <DrillTargetView key={stack.length} target={stack[stack.length - 1]} />}
-      {stack.length > 0 && mode === 'drawer' && <DrillDrawer stack={stack} onBack={onBack} onClose={onClose} />}
+      {stack.length > 0 && mode === 'drawer' && <DrillDrawer stack={stack} isOpen={!closing} onBack={onBack} onClose={() => setClosing(true)} />}
       {stack.length > 0 && mode === 'modal' && <DrillModal stack={stack} onBack={onBack} onClose={onClose} />}
     </DrilldownContextProvider>
   );
@@ -108,10 +121,11 @@ interface DrillProps {
 function DrillModal({ stack, onBack, onClose }: DrillProps) {
   const top = stack[stack.length - 1];
   const { def } = useMetaDef(top.metaId);
+  const grid = def?.meta.type?.code === 'datagrid' || def?.meta.type?.code === 'statement';
 
   return (
     // A datagrid gets the whole width and fills the height: only its rows scroll.
-    <Modal title={def ? title(def.meta) : t('Loading…')} description={top.label} onClose={onClose} size={def?.meta.type?.code === 'datagrid' ? 'full' : 'xl'}>
+    <Modal title={def ? title(def.meta) : ''} description={top.label} onClose={onClose} size={grid ? 'full' : 'xl'} skeleton={grid ? 'table' : 'form'}>
       <DrillPath stack={stack} onBack={onBack} className="-mt-3 mb-4" />
       {/* Keyed on the depth so stepping back starts the view fresh. */}
       <DrillTargetView key={stack.length} target={top} fill />
@@ -119,35 +133,38 @@ function DrillModal({ stack, onBack, onClose }: DrillProps) {
   );
 }
 
-/** The same as the modal, in a panel sliding in from the right that is as tall as the window. */
-function DrillDrawer({ stack, onBack, onClose }: DrillProps) {
+/** How long the drawer takes to slide in, and the same to slide out. */
+const DRAWER_MS = 300;
+
+/** The same as the modal, in a panel sliding in from the right that is as tall as the window; it slides back out the same way. */
+function DrillDrawer({ stack, isOpen, onBack, onClose }: DrillProps & { isOpen: boolean }) {
   const top = stack[stack.length - 1];
   const { def } = useMetaDef(top.metaId);
   const name = def ? title(def.meta) : t('Loading…');
-  // Hidden until what it shows has loaded, then it slides in with it (like the modal).
+  const grid = def?.meta.type?.code === 'datagrid' || def?.meta.type?.code === 'statement';
+  // Slides in at once, with skeleton bones until what it shows has loaded (like the modal).
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const { loaded, waited } = useModalLoaded(body);
 
   return (
     <ModalOverlay
-      isOpen
+      isOpen={isOpen}
       isDismissable
       onOpenChange={(open) => !open && onClose()}
       className={({ isEntering, isExiting }) =>
         cx(
           'fixed inset-0 z-50 flex justify-end bg-overlay/70 outline-hidden backdrop-blur-[6px]',
           isEntering && 'duration-300 ease-out animate-in fade-in',
-          isExiting && 'duration-200 ease-in animate-out fade-out',
-          !loaded ? 'modal-waiting' : waited && 'modal-reveal',
+          isExiting && 'duration-300 ease-out animate-out fade-out',
         )
       }
     >
       <AriaModal
         className={({ isEntering, isExiting }) =>
           cx(
-            'drawer-in h-dvh w-full max-w-4xl bg-primary shadow-xl outline-hidden',
+            'h-dvh w-full max-w-4xl bg-primary shadow-xl outline-hidden',
             isEntering && 'duration-300 ease-out animate-in slide-in-from-right',
-            isExiting && 'duration-200 ease-in animate-out slide-out-to-right',
+            isExiting && 'duration-300 ease-out animate-out slide-out-to-right',
           )
         }
       >
@@ -161,7 +178,9 @@ function DrillDrawer({ stack, onBack, onClose }: DrillProps) {
             <CloseButton onPress={onClose} slot={null} className="absolute top-3 right-3" />
           </header>
           <div ref={setBody} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-            <DrillTargetView key={stack.length} target={top} />
+            <ModalLoading loaded={loaded} waited={waited} shape={grid ? 'table' : 'form'}>
+              <DrillTargetView key={stack.length} target={top} />
+            </ModalLoading>
           </div>
         </Dialog>
       </AriaModal>
@@ -210,7 +229,7 @@ function DrillTargetView({ target, fill = false }: { target: DrillTarget; /** A 
     case 'form':
       return <FormView metaId={def.meta.id} recordId={target.params.id ?? null} defaults={target.params} embedded />;
     case 'workspace':
-      return <WorkspaceView def={def} recordId={target.params.id ?? null} />;
+      return <WorkspaceView def={def} recordId={target.params.id ?? null} single />;
     default:
       return <MetaView metaId={def.meta.id} />;
   }

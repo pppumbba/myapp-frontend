@@ -11,6 +11,7 @@ import { Button } from '@/components/base/buttons/button';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Pulse } from './parts';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
 
@@ -81,7 +82,7 @@ export default function MarketReviewsPage() {
         ) : (
           <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
             {result.data.length === 0 ? (
-              <p className="px-6 py-10 text-center text-sm text-tertiary">{t('Nothing here.')}</p>
+              <div className="px-6 py-10 text-center text-sm text-tertiary"><EmptyArt kind="star" className="mb-3" />{t('Nothing here.')}</div>
             ) : (
               <ul className={`divide-y divide-secondary transition-opacity duration-150 ${fetching ? 'opacity-50' : ''}`} aria-busy={fetching}>
                 {result.data.map((r) => (
@@ -155,14 +156,16 @@ function RejectModal({ review, onClose, onDone }: { review: Review; onClose: () 
 
   return (
     <Modal title={t('Reject the request')} description={t('The person sees this reason.')} onClose={onClose} size="sm">
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <TextArea label={t('Reason')} value={reason} onChange={setReason} rows={3} isRequired />
+        </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" color="primary-destructive" isLoading={busy} isDisabled={!reason.trim()} onPress={reject}>
+          <Button size="xs" color="primary-destructive" isLoading={busy} isDisabled={!reason.trim()} onPress={reject}>
             {t('Reject')}
           </Button>
         </div>

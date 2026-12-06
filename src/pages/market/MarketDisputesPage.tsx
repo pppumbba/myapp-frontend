@@ -12,6 +12,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { money, sideLabel, StatusBadge, stepStatusLabel } from './labels';
 import { Pulse } from './parts';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
 type Resolution = 'release' | 'refund' | 'continue';
@@ -73,7 +74,7 @@ export default function MarketDisputesPage() {
         ) : (
           <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
             {result.data.length === 0 ? (
-              <p className="px-6 py-10 text-center text-sm text-tertiary">{t('Nothing here.')}</p>
+              <div className="px-6 py-10 text-center text-sm text-tertiary"><EmptyArt kind="scale" className="mb-3" />{t('Nothing here.')}</div>
             ) : (
               <ul className={`divide-y divide-secondary transition-opacity duration-150 ${fetching ? 'opacity-50' : ''}`} aria-busy={fetching}>
                 {result.data.map((d) => {
@@ -166,7 +167,8 @@ function DecideModal({ dispute, onClose, onDone }: { dispute: Dispute; onClose: 
 
   return (
     <Modal title={t('Decide the dispute')} description={`${dispute.contract.number} · ${dispute.contract.title}`} onClose={onClose}>
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <NativeSelect
           label={t('Held money')}
@@ -175,11 +177,12 @@ function DecideModal({ dispute, onClose, onDone }: { dispute: Dispute; onClose: 
           options={(['continue', 'release', 'refund'] as const).map((r) => ({ value: r, label: resolutionLabel(r) }))}
         />
         <TextArea label={t('Decision (both sides see this)')} value={decision} onChange={setDecision} rows={4} isRequired />
+        </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" isLoading={busy} isDisabled={!decision.trim()} onPress={decide}>
+          <Button size="xs" isLoading={busy} isDisabled={!decision.trim()} onPress={decide}>
             {t('Decide')}
           </Button>
         </div>

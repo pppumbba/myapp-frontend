@@ -16,6 +16,7 @@ import { ImportMetasModal, MetaPicker, SchemaSummary } from './metas/MetaTransfe
 import { tagColor } from './metas/MetaTags';
 import { t } from '@/i18n';
 import { cx } from '@/utils/cx';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -455,9 +456,9 @@ function PatchModal({ patch, metas, onClose, onSaved }: { patch: Patch | null; m
         <PatchTables metaIds={picked} withUsed={withUsed} picked={dataTables} onChange={setDataTables} />
         <div className="flex justify-end gap-2 border-t border-secondary pt-4">
           <Button size="sm" color="secondary" onPress={onClose}>{t("Cancel")}</Button>
-          <Button size="sm" type="submit" isLoading={busy} showTextWhileLoading isDisabled={!name.trim() || !code.trim()}>
+          <SaveButton size="sm" type="submit" isLoading={busy} showTextWhileLoading isDisabled={!name.trim() || !code.trim()}>
             {t("Save")}
-          </Button>
+          </SaveButton>
         </div>
       </form>
     </Modal>

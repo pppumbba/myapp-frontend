@@ -11,6 +11,7 @@ import { TypeIcon } from '../../components/TypeIcon';
 import { IconAction } from '../../components/ui';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 /** A meta to pick: value is what the field stores (its id, or a key for one not saved yet). */
 export interface MetaChoice {
@@ -41,6 +42,7 @@ export function MetaLookupField({
   isRequired,
   isOptional,
   hint,
+  labelTooltip,
   value,
   items,
   onChange,
@@ -53,6 +55,8 @@ export function MetaLookupField({
   /** Shows "(optional)" after the label. */
   isOptional?: boolean;
   hint?: string;
+  /** A help icon after the label, showing this on hover. */
+  labelTooltip?: string;
   value: string;
   items: MetaChoice[];
   onChange: (value: string) => void;
@@ -66,7 +70,7 @@ export function MetaLookupField({
   return (
     <div className="w-full">
       {label && (
-        <Label id={id} isRequired={isRequired} isOptional={isOptional} className="mb-1.5">
+        <Label id={id} isRequired={isRequired} isOptional={isOptional} className="mb-1.5" tooltip={labelTooltip}>
           {label}
         </Label>
       )}
@@ -159,7 +163,7 @@ export function MetaLookupDialog({
 
   return (
     <Modal title={heading ?? t('Choose for {name}', { name: title })} onClose={onClose} size="lg" fill>
-      <div className="modal-split gap-3">
+      <div className="modal-split space-y-3">
         <div className="shrink-0 space-y-3 px-4 sm:px-6">
           <Input aria-label={t('Search metas')} icon={SearchLg} placeholder={t('Search by name or code')} value={query} onChange={setQuery} autoFocus />
           {types.length > 1 && (
@@ -175,7 +179,7 @@ export function MetaLookupDialog({
         <div className="modal-scroll">
           <div className="sm:min-h-[50vh]">
             {shown.length === 0 ? (
-              <p className="py-10 text-center text-sm text-tertiary">{t('No meta matches.')}</p>
+              <div className="py-10 text-center text-sm text-tertiary"><EmptyArt kind="puzzle" size="sm" className="mb-2" />{t('No meta matches.')}</div>
             ) : (
               <ul className="-mx-2 space-y-0.5 pb-2">
                 {shown.map((o) => {
@@ -210,10 +214,10 @@ export function MetaLookupDialog({
           <span>{many ? t('{count} picked', { count: chosen.length }) : t('{count} metas', { count: shown.length })}</span>
           {many ? (
             <div className="flex gap-2">
-              <Button size="sm" color="secondary" onPress={onClose}>
+              <Button size="xs" color="secondary" onPress={onClose}>
                 {t('Cancel')}
               </Button>
-              <Button size="sm" isDisabled={!chosen.length} onPress={() => onPickMany?.(chosen)}>
+              <Button size="xs" isDisabled={!chosen.length} onPress={() => onPickMany?.(chosen)}>
                 {pickManyLabel ? pickManyLabel(chosen.length) : t('Choose {count}', { count: chosen.length })}
               </Button>
             </div>

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
 import { CornerDownRight, Edit01, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
 import { Alert, IconAction } from '../../components/ui';
-import { Section } from '../../components/form';
+import { ComboField } from '../../components/ComboField';
+import { Section, ShownSection } from '../../components/form';
 import { Badge, BadgeWithIcon } from '@/components/base/badges/badges';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
@@ -16,8 +17,14 @@ import { ConfirmDialog, Modal } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
 import { AutonumberEditor } from './AutonumberEditor';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
+import { SectionNav } from './SectionNav';
+import { typeUses, type ParamSetting } from './paramFields';
 import { parse as parseFormula } from '../../render/formula';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { IconPicker } from '../../components/IconPicker';
+import { MENU_ICONS } from '../../render/AppView';
+import { SaveButton } from '@/components/SaveButton';
 
 type RowsView = 'cards' | 'inline';
 const ROWS_VIEW_KEY = 'meta_rows_view';
@@ -38,7 +45,25 @@ function saveRowsView(view: RowsView) {
   }
 }
 
-const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document'];
+/** Every render_type the views and the seeded metas use, with what each draws. */
+const RENDER_TYPES: [string, string][] = [
+  ['textarea', 'Text area: several lines'],
+  ['email', 'Email: checked as an email address'],
+  ['money', 'Money: amount with 2 decimals'],
+  ['select', 'Select: a list of options'],
+  ['lookup', 'Lookup: picked from another meta'],
+  ['status', 'Status: a coloured status badge'],
+  ['active', 'Active: an on/off badge'],
+  ['table', 'Table: rows in a table'],
+];
+
+/** The render types to pick from, keeping a stored one that is not in the list. Clearing the box picks none (follows the data type). */
+function renderTypeChoices(current: string) {
+  const items = [...RENDER_TYPES.map(([id, label]) => ({ id, label: t(label) }))];
+  return current && !RENDER_TYPES.some(([id]) => id === current) ? [...items, { id: current, label: current }] : items;
+}
+
+const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document'];
 
 /** What "Refers to" means depends on the type of the meta that owns the row. */
 function refHint(ownerType?: string | null): string {
@@ -132,6 +157,9 @@ interface ParamForm {
   display_field: string;
   value_field: string;
   default_value: string;
+  /** Min and max: numbers, or for dates now/today(+offset), {field} or a date (backend: DateLimit). */
+  min_value: string;
+  max_value: string;
   /** A grid column's width in px; empty: it fits its content. */
   column_width: string;
   /** A calculated field's formula (render/formula.ts); empty: typed in. */
@@ -164,6 +192,8 @@ function emptyParam(order: number, parentId: number | null): ParamForm {
     display_field: '',
     value_field: '',
     default_value: '',
+    min_value: '',
+    max_value: '',
     column_width: '',
     expression_string: '',
     group_type: '',
@@ -193,6 +223,8 @@ function toParamForm(p: MetaParam): ParamForm {
     display_field: p.display_field ?? '',
     value_field: p.value_field ?? '',
     default_value: p.default_value ?? '',
+    min_value: p.min_value ?? '',
+    max_value: p.max_value ?? '',
     column_width: p.column_width ?? '',
     expression_string: p.expression_string ?? '',
     group_type: p.group_type ?? '',
@@ -222,6 +254,8 @@ function toParamInput(f: ParamForm): MetaParamInput {
     display_field: f.is_select ? f.display_field.trim() || null : null,
     value_field: f.is_select ? f.value_field.trim() || null : null,
     default_value: f.default_value || null,
+    min_value: f.min_value.trim() || null,
+    max_value: f.max_value.trim() || null,
     column_width: f.column_width.trim() || null,
     expression_string: f.expression_string.trim() || null,
     group_type: (f.group_type || null) as MetaParam['group_type'],
@@ -267,11 +301,10 @@ function FormulaInput({ value, error, onChange }: { value: string; error?: strin
       textAreaClassName="font-mono text-sm"
       placeholder="quantity * unit_price"
       isInvalid={!!(error || problem)}
-      hint={
-        error ??
-        problem ??
-        t("Empty: typed in. Use the form's fields, + - * / %, = != < >, and/or, if(test, then, else), round(x, 2), min, max, coalesce, concat, today(), days(from, to), adddays(date, n); sum(lines.amount), avg, count(lines) for a detail's lines; parent.field on a line.")
-      }
+      isOptional
+      tooltip={t("Empty: typed in. Use the form's fields, + - * / %, = != < >, and/or, if(test, then, else), round(x, 2), min, max, coalesce, concat, today(), days(from, to), adddays(date, n); sum(lines.amount), avg, count(lines) for a detail's lines; parent.field on a line.")}
+      // Only a problem shows under it.
+      hint={error ?? problem}
     />
   );
 }
@@ -300,11 +333,14 @@ function GroupInput({ json, groups, onChange }: { json: string; groups: string[]
     <div className="space-y-2">
       <Input
         label={t("Group")}
+        isOptional
         value={value}
         onChange={setGroup}
         isDisabled={config === null}
         placeholder={t("General")}
-        hint={config === null ? t("Fix the config JSON below first.") : t("The section, tab or wizard step it sits in, when the form has a layout (form settings). Same name, same group.")}
+        labelTooltip={t("The section, tab or wizard step it sits in, when the form has a layout (form settings). Same name, same group.")}
+        // Only why it is disabled shows under it.
+        hint={config === null ? t("Fix the config JSON below first.") : undefined}
       />
       {groups.length > 0 && config !== null && (
         <div className="flex flex-wrap gap-1.5">
@@ -332,6 +368,9 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   const [tree, setTree] = useState<MetaParam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The edit dialog shows one section at a time, picked in its sections sidebar (SectionNav reads them from editSections).
+  const editSections = useRef<HTMLDivElement>(null);
+  const [shownSection, setShownSection] = useState(() => t("Basics"));
 
   // undefined: closed, 'new': creating, MetaParam: editing.
   const [editing, setEditing] = useState<MetaParam | 'new' | undefined>(undefined);
@@ -362,6 +401,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   function openNew(parentId: number | null) {
     const siblings = parentId ? findNode(tree, parentId)?.children ?? [] : tree;
     setForm(emptyParam(siblings.length + 1, parentId));
+    setShownSection(t("Basics"));
     setFieldErrors({});
     setError(null);
     setEditing('new');
@@ -369,6 +409,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
 
   function openEdit(p: MetaParam) {
     setForm(toParamForm(p));
+    setShownSection(t("Basics"));
     setFieldErrors({});
     setError(null);
     setEditing(p);
@@ -421,6 +462,39 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   const set = <K extends keyof ParamForm>(key: K, value: ParamForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const fe = (field: string) => fieldErrors[field]?.[0];
 
+  // A failed save opens the section holding the first field it complains about.
+  useEffect(() => {
+    if (!Object.keys(fieldErrors).length) return;
+    const bad = editSections.current?.querySelector(':scope > fieldset:has([data-invalid], [aria-invalid="true"])');
+    const title = bad?.querySelector('legend')?.textContent?.trim();
+    if (title) setShownSection(title);
+  }, [fieldErrors]);
+
+  // Only the settings this meta's type reads, plus any the param had when opened (so nothing set disappears;
+  // judged on the opened param, so switching one off doesn't make it vanish under the cursor).
+  const typeCode = meta.type?.code;
+  const opened = editing && editing !== 'new' ? editing : null;
+  const shows = (setting: ParamSetting, ...fields: (keyof MetaParam)[]) =>
+    typeUses(typeCode, setting) || (!!opened && fields.some((f) => opened[f] !== null && opened[f] !== undefined && opened[f] !== '' && opened[f] !== false));
+  const showsDataType = typeUses(typeCode, 'data_type') || (!!opened && !!opened.data_type && opened.data_type !== 'string');
+  const showsLimits = ['integer', 'decimal', 'date', 'datetime', 'time'].includes(form.data_type) && shows('limits', 'min_value', 'max_value');
+  const linkSettings = [shows('ref_meta_id', 'ref_meta_id'), shows('render_type', 'render_type'), shows('default_value', 'default_value'), showsLimits, shows('icon_cls', 'icon_cls')];
+
+  // Ctrl+S (⌘S) saves the dialog, wherever the focus is in it.
+  const editForm = useRef<HTMLFormElement>(null);
+  const isEditing = editing !== undefined;
+  useEffect(() => {
+    if (!isEditing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!saving) editForm.current?.requestSubmit();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isEditing, saving]);
+
   // A row can't be moved under itself or anything nested inside it.
   const blocked = editing && editing !== 'new' ? descendantIds(editing).add(editing.id) : new Set<number>();
   const parentChoices = flatten(tree).filter((c) => !blocked.has(c.id));
@@ -470,11 +544,12 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
       {loading ? (
         <div className={listClass}>
           {[0, 1, 2].map((i) => (
-            <div key={i} className={`${view === 'cards' ? 'h-44' : 'h-16'} animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none`} />
+            <div key={i} className={`${view === 'cards' ? 'h-44' : 'h-16'} animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none`} />
           ))}
         </div>
       ) : tree.length === 0 ? (
         <div className="rounded-xl border border-dashed border-primary bg-primary px-6 py-12 text-center">
+          <EmptyArt kind="listPlus" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('No {rows} yet', { rows: t(`${noun}s`) })}</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-tertiary">{t("Add the first one. You can nest more inside it afterwards.")}</p>
           <Button iconLeading={Plus} color="secondary" className="mt-5" onPress={() => openNew(null)}>
@@ -506,24 +581,36 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
           title={editing === 'new' ? t('Add {row}', { row: t(noun) }) : t('Edit {name}', { name: rowLabel(editing) })}
           description={t('In {name}', { name: meta.name })}
           onClose={() => setEditing(undefined)}
-          size="lg"
+          size="xl"
         >
-          <form onSubmit={onSave} className="space-y-8">
+          {/* Like the meta's own dialog: only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css).
+              The sections sidebar sits inside it (sticky), so the split keeps the nesting index.css expects. */}
+          <form ref={editForm} onSubmit={onSave} className="modal-split space-y-8">
+            <div className="modal-scroll">
+            <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-8">
+            <SectionNav sections={editSections} active={shownSection} onPick={setShownSection} />
+            {/* A steady height, so moving between short and long sections doesn't make the dialog jump. */}
+            <div ref={editSections} className="min-w-0 space-y-8 sm:min-h-[24rem]">
+            <ShownSection.Provider value={shownSection}>
             {error && <Alert>{error}</Alert>}
 
             <Section title={t("Basics")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label={t("Label")}
+                  isOptional
+                  labelTooltip={t("The name people see: column header, field label, menu item or tab. Translated per language in Translations.")}
                   autoFocus
                   value={form.label_name}
                   onChange={(v) => set('label_name', v)}
                   isInvalid={!!fe('label_name')}
-                  hint={fe('label_name') ?? t("What people see.")}
+                  hint={fe('label_name')}
                 />
                 <Input
                   label={t("Param name")}
+                  labelTooltip={t("The name scripts, formulas and queries use for it (:name in a query). Letters, digits and _; unique in this meta.")}
                   isRequired
+                  hideRequiredIndicator
                   value={form.param_name}
                   onChange={(v) => set('param_name', v)}
                   isInvalid={!!fe('param_name')}
@@ -531,19 +618,24 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
                 />
                 <Input
                   label={t("Field path")}
+                  labelTooltip={t("Where the value lives: a column of the meta's table or query, or a key of a service's JSON. Dots reach into nested data, e.g. customer.name.")}
                   isRequired
+                  hideRequiredIndicator
                   value={form.field_path}
                   onChange={(v) => set('field_path', v)}
                   isInvalid={!!fe('field_path')}
-                  hint={fe('field_path') ?? t("Column or key in the data, e.g. customer.name")}
+                  hint={fe('field_path')}
                 />
-                <NativeSelect
-                  label={t("Data type")}
-                  value={form.data_type}
-                  onChange={(e) => set('data_type', e.target.value)}
-                  hint={fe('data_type')}
-                  options={dataTypes.map((item) => ({ label: item, value: item }))}
-                />
+                {showsDataType && (
+                  <NativeSelect
+                    label={t("Data type")}
+                    labelTooltip={t("What kind of value it holds. Decides the input (text, number, date picker, toggle…), how it is formatted and checked, and which settings below apply.")}
+                    value={form.data_type}
+                    onChange={(e) => set('data_type', e.target.value)}
+                    hint={fe('data_type')}
+                    options={dataTypes.map((item) => ({ label: item, value: item }))}
+                  />
+                )}
               </div>
             </Section>
 
@@ -551,6 +643,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
                 <NativeSelect
                   label={t("Inside")}
+                  labelTooltip={t("Nests it under another one: a field in a detail's lines, a column in a group, a menu item in a folder.")}
                   value={form.parent_id}
                   onChange={(e) => set('parent_id', e.target.value)}
                   hint={fe('parent_id')}
@@ -558,6 +651,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
                 />
                 <Input
                   label={t("Order")}
+                  labelTooltip={t("Its place among the ones beside it; lower comes first.")}
                   type="number"
                   value={String(form.order_number)}
                   onChange={(v) => set('order_number', Number(v))}
@@ -567,38 +661,81 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               </div>
             </Section>
 
+            {linkSettings.some(Boolean) && (
             <Section title={t("Link and display")}>
               <div className="grid gap-4 sm:grid-cols-2">
-                <MetaLookupField
-                  label={t("Refers to")}
-                  value={form.ref_meta_id}
-                  onChange={(v) => set('ref_meta_id', v)}
-                  hint={fe('ref_meta_id') ?? refHint(meta.type?.code)}
-                  items={metaChoices(options.filter((o) => o.id !== meta.id))}
-                />
-                <Input
-                  label={t("Render as")}
-                  value={form.render_type}
-                  onChange={(v) => set('render_type', v)}
-                  isInvalid={!!fe('render_type')}
-                  hint={fe('render_type') ?? t("e.g. text, select, date, checkbox")}
-                />
-                <Input
-                  label={t("Default value")}
-                  value={form.default_value}
-                  onChange={(v) => set('default_value', v)}
-                  isInvalid={!!fe('default_value')}
-                  hint={fe('default_value')}
-                />
-                <Input
-                  label={t("Icon")}
-                  value={form.icon_cls}
-                  onChange={(v) => set('icon_cls', v)}
-                  isInvalid={!!fe('icon_cls')}
-                  hint={fe('icon_cls') ?? t("Icon class name, for menu items.")}
-                />
+                {shows('ref_meta_id', 'ref_meta_id') && (
+                  <MetaLookupField
+                    label={t("Refers to")}
+                    isOptional
+                    labelTooltip={refHint(meta.type?.code)}
+                    value={form.ref_meta_id}
+                    onChange={(v) => set('ref_meta_id', v)}
+                    hint={fe('ref_meta_id')}
+                    items={metaChoices(options.filter((o) => o.id !== meta.id))}
+                  />
+                )}
+                {shows('render_type', 'render_type') && (
+                  <ComboField
+                    label={t("Render as")}
+                    isOptional
+                    labelTooltip={t("Draws it differently from its data type. Empty: follows the data type.")}
+                    placeholder={t("Follows the data type")}
+                    items={renderTypeChoices(form.render_type)}
+                    value={form.render_type}
+                    onChange={(v) => set('render_type', v)}
+                    isInvalid={!!fe('render_type')}
+                    hint={fe('render_type')}
+                  />
+                )}
+                {shows('default_value', 'default_value') && (
+                  <Input
+                    label={t("Default value")}
+                    isOptional
+                    labelTooltip={t("Filled in on a new record or run. Can use {path} session values, e.g. {user.id}; for settings it is the value itself.")}
+                    value={form.default_value}
+                    onChange={(v) => set('default_value', v)}
+                    isInvalid={!!fe('default_value')}
+                    hint={fe('default_value')}
+                  />
+                )}
+                {showsLimits && (
+                  <>
+                    <Input
+                      label={t('Min')}
+                      isOptional
+                      labelTooltip={form.data_type === 'integer' || form.data_type === 'decimal' ? t("The smallest value allowed, checked in the form and again on save.") : t("The earliest date allowed: now, today, today+1, now+2h, {other_field} or a date.")}
+                      value={form.min_value}
+                      onChange={(v) => set('min_value', v)}
+                      isInvalid={!!fe('min_value')}
+                      hint={fe('min_value')}
+                    />
+                    <Input
+                      label={t('Max')}
+                      isOptional
+                      labelTooltip={form.data_type === 'integer' || form.data_type === 'decimal' ? t("The largest value allowed, checked in the form and again on save.") : t("The latest date allowed: now, today, today+1, now+2h, {other_field} or a date.")}
+                      value={form.max_value}
+                      onChange={(v) => set('max_value', v)}
+                      isInvalid={!!fe('max_value')}
+                      hint={fe('max_value')}
+                    />
+                  </>
+                )}
+                {shows('icon_cls', 'icon_cls') && (
+                  <IconPicker
+                    label={t("Icon")}
+                    isOptional
+                    tooltip={t("Shown beside a menu item, tab, section or button.")}
+                    icons={MENU_ICONS}
+                    value={form.icon_cls}
+                    onChange={(v) => set('icon_cls', v ?? '')}
+                    isInvalid={!!fe('icon_cls')}
+                    hint={fe('icon_cls')}
+                  />
+                )}
               </div>
             </Section>
+            )}
 
             {['form', 'excel_import'].includes(meta.type?.code ?? '') && ['string', 'integer'].includes(form.data_type) && (
               <Section title={t("Autonumber")}>
@@ -614,11 +751,13 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <Section title={t("Grid column")}>
                 <Input
                   label={t("Width (px)")}
+                  isOptional
+                  labelTooltip={t("The column's starting width in the grid. Empty: fits its content. People can still drag the column's edge to their own width.")}
                   type="number"
                   value={form.column_width}
                   onChange={(v) => set('column_width', v)}
                   isInvalid={!!fe('column_width')}
-                  hint={fe('column_width') ?? t("Empty: fits its content. People can still drag the column's edge to their own width.")}
+                  hint={fe('column_width')}
                 />
               </Section>
             )}
@@ -633,9 +772,11 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <Section title={t("Consolidate")}>
                 <NativeSelect
                   label={t("Group")}
+                  isOptional
+                  labelTooltip={t("When a consolidate button merges picked records into this form: how this field takes its value from theirs. On lines, Group by puts records with the same value on one line.")}
                   value={form.group_type}
                   onChange={(e) => set('group_type', e.target.value)}
-                  hint={fe('group_type') ?? t("When a consolidate button merges picked records into this form: how this field takes its value from theirs. On lines, Group by puts records with the same value on one line.")}
+                  hint={fe('group_type')}
                   options={GROUP_TYPES.map(([value, label]) => ({ value, label: t(label) }))}
                 />
               </Section>
@@ -649,23 +790,35 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
 
             <Section title={t("Behaviour")}>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Toggle label={t("Visible")} hint={t("Shown on the screen.")} isSelected={form.is_show} onChange={(v) => set('is_show', v)} />
-                <Toggle label={t("Required")} hint={t("Must have a value.")} isSelected={form.is_required} onChange={(v) => set('is_required', v)} />
-                <Toggle label={t("Lookup")} hint={t("Picked from a list.")} isSelected={form.is_select} onChange={(v) => set('is_select', v)} />
-                <Toggle label={t("Use as filter")} hint={t("Offered as a search filter.")} isSelected={form.is_criteria} onChange={(v) => set('is_criteria', v)} />
-                <Toggle label={t("Primary key")} hint={t("Identifies each record.")} isSelected={form.is_primary} onChange={(v) => set('is_primary', v)} />
-                <Toggle label={t("Names the record")} hint={t("Shown for a record in lookups and pickers.")} isSelected={form.is_label} onChange={(v) => set('is_label', v)} />
-                <Toggle label={t("Parent of the record")} hint={t("Holds the id of the record it sits under, in the same table (e.g. parent_id): grids show the records as a tree.")} isSelected={form.is_parent} onChange={(v) => set('is_parent', v)} />
+                <Toggle label={t("Visible")} tooltip={t("Shown on the screen.")} isSelected={form.is_show} onChange={(v) => set('is_show', v)} />
+                {shows('is_required', 'is_required') && (
+                  <Toggle label={t("Required")} tooltip={t("Must have a value.")} isSelected={form.is_required} onChange={(v) => set('is_required', v)} />
+                )}
+                {shows('is_select', 'is_select') && (
+                  <Toggle label={t("Lookup")} tooltip={t("Picked from a list.")} isSelected={form.is_select} onChange={(v) => set('is_select', v)} />
+                )}
+                {shows('is_criteria', 'is_criteria') && (
+                  <Toggle label={t("Use as filter")} tooltip={t("Offered as a search filter.")} isSelected={form.is_criteria} onChange={(v) => set('is_criteria', v)} />
+                )}
+                {shows('is_primary', 'is_primary') && (
+                  <Toggle label={t("Primary key")} tooltip={t("Identifies each record.")} isSelected={form.is_primary} onChange={(v) => set('is_primary', v)} />
+                )}
+                {shows('is_label', 'is_label') && (
+                  <Toggle label={t("Names the record")} tooltip={t("Shown for a record in lookups and pickers.")} isSelected={form.is_label} onChange={(v) => set('is_label', v)} />
+                )}
+                {shows('is_parent', 'is_parent') && (
+                  <Toggle label={t("Parent of the record")} tooltip={t("Holds the id of the record it sits under, in the same table (e.g. parent_id): grids show the records as a tree.")} isSelected={form.is_parent} onChange={(v) => set('is_parent', v)} />
+                )}
                 {form.is_select && (
                   <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-                    <Input label={t("Shows field")} value={form.display_field} onChange={(v) => set('display_field', v)} isInvalid={!!fe('display_field')} hint={fe('display_field') ?? t("Of the looked-up record. Empty: the field that names it, else name.")} />
-                    <Input label={t("Stores field")} value={form.value_field} onChange={(v) => set('value_field', v)} isInvalid={!!fe('value_field')} hint={fe('value_field') ?? t("Of the looked-up record. Empty: id.")} />
+                    <Input label={t("Shows field")} isOptional labelTooltip={t("The looked-up record's field shown in the box. Empty: the field that names it, else name.")} value={form.display_field} onChange={(v) => set('display_field', v)} isInvalid={!!fe('display_field')} hint={fe('display_field')} />
+                    <Input label={t("Stores field")} isOptional labelTooltip={t("The looked-up record's field saved into this one. Empty: id.")} value={form.value_field} onChange={(v) => set('value_field', v)} isInvalid={!!fe('value_field')} hint={fe('value_field')} />
                   </div>
                 )}
                 {form.is_criteria && (
                   <Toggle
                     label={t("Required filter")}
-                    hint={t("No records show until it has a value.")}
+                    tooltip={t("No records show until it has a value.")}
                     isSelected={form.is_mandatory_criteria}
                     onChange={(v) => set('is_mandatory_criteria', v)}
                   />
@@ -673,23 +826,29 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               </div>
               <TextArea
                 label={t("Config (JSON)")}
+                isOptional
+                tooltip={t("Everything without its own box here: list options, a subgrid's params, autonumber rules, layout group, sizes. Must be valid JSON.")}
                 rows={4}
                 value={form.json_config}
                 onChange={(v) => set('json_config', v)}
                 textAreaClassName="font-mono text-sm"
                 placeholder={configHint(form.data_type, meta.type?.code)}
                 isInvalid={!!fe('json_config')}
-                hint={fe('json_config') ?? t("Optional settings, e.g. options for a list or a subgrid's params. Links to other metas are kept in meta_meta_map and shown here.")}
+                hint={fe('json_config')}
               />
             </Section>
+            </ShownSection.Provider>
+            </div>
+            </div>
+            </div>
 
             <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-              <Button size="lg" color="secondary" onPress={() => setEditing(undefined)}>
+              <Button size="xs" color="secondary" onPress={() => setEditing(undefined)}>
                 {t("Cancel")}
               </Button>
-              <Button size="lg" type="submit" isLoading={saving} showTextWhileLoading>
+              <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
                 {saving ? t("Saving…") : editing === 'new' ? t('Add {row}', { row: t(noun) }) : t("Save changes")}
-              </Button>
+              </SaveButton>
             </div>
           </form>
         </Modal>

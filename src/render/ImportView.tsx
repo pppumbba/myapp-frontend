@@ -78,7 +78,7 @@ export function ImportView({ def, embedded, onDone, onImported }: { def: MetaDef
   const missing = checked?.columns.filter((c) => !c.column) ?? [];
 
   return (
-    <div className={embedded ? 'space-y-5' : 'space-y-5 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary sm:p-6'}>
+    <div className={embedded ? 'space-y-5' : 'space-y-5 rounded-xl bg-primary p-4 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] sm:p-6'}>
       {!embedded && (
         <div>
           <h2 className="text-lg font-semibold text-primary">{title(meta)}</h2>

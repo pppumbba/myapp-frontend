@@ -128,26 +128,28 @@ function InviteModal({ companyId, onClose }: { companyId: number; onClose: () =>
 
   return (
     <Modal title={t('Invite a colleague')} description={t('They open the link, verify with DAN, and join with these rights.')} onClose={onClose} size="sm">
-      <div className="space-y-4">
-        {error && <Alert>{error}</Alert>}
-        {url ? (
-          <ShareLink url={url} hint={t('Send this link to your colleague. It works once, for 7 days.')} />
-        ) : (
-          <>
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
+          {error && <Alert>{error}</Alert>}
+          {url ? (
+            <ShareLink url={url} hint={t('Send this link to your colleague. It works once, for 7 days.')} />
+          ) : (
             <div className="space-y-3">
               {RIGHTS.map((r) => (
                 <Checkbox key={r.key} label={r.label()} isSelected={rights[r.key]} onChange={(on) => setRights({ ...rights, [r.key]: on })} />
               ))}
             </div>
-            <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-              <Button size="sm" color="secondary" onPress={onClose}>
-                {t('Cancel')}
-              </Button>
-              <Button size="sm" isLoading={busy} onPress={make}>
-                {t('Make the link')}
-              </Button>
-            </div>
-          </>
+          )}
+        </div>
+        {!url && (
+          <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
+            <Button size="xs" color="secondary" onPress={onClose}>
+              {t('Cancel')}
+            </Button>
+            <Button size="xs" isLoading={busy} onPress={make}>
+              {t('Make the link')}
+            </Button>
+          </div>
         )}
       </div>
     </Modal>

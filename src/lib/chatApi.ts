@@ -61,6 +61,9 @@ export interface Person {
 
 export const SHOW_CHAT = 'messenger:show';
 
+/** What SHOW_CHAT opens the messenger on: a chat, its list of chats (null), the new group form, or the AI assistant. */
+export type ShowChatTarget = number | null | 'group' | 'assistant';
+
 /** Where chat changes are pushed from (Centrifugo), or url null when the server only answers polls. */
 export interface ChatRealtime {
   url: string | null;
@@ -83,8 +86,17 @@ export const chatApi = {
   send: (chatId: number, body: string, record?: SharedRecord) => post<ChatMessage>(`/chats/${chatId}/messages`, record ? { body, record } : { body }),
   read: (chatId: number, messageId: number) => api(`/chats/${chatId}/read`, { method: 'POST', body: JSON.stringify({ message_id: messageId }), notify: false }),
   typing: (chatId: number) => api(`/chats/${chatId}/typing`, { method: 'POST', notify: false }),
-  /** The messenger opens on this chat (after sharing a record into it from elsewhere). */
-  show: (chatId: number) => window.dispatchEvent(new CustomEvent<number>(SHOW_CHAT, { detail: chatId })),
+  /** The messenger opens on this chat (after sharing a record into it, from the command palette), its list (null) or the new group form. */
+  show: (target: ShowChatTarget = null) => window.dispatchEvent(new CustomEvent<ShowChatTarget>(SHOW_CHAT, { detail: target })),
   people: (q: string) => api<Person[]>(`/chats/people?q=${encodeURIComponent(q)}`),
   search: (q: string) => api<ChatMessage[]>(`/chats/search?q=${encodeURIComponent(q)}`),
+};
+
+/**
+ * Whose face a direct chat shows: the other member (by id, so the generated avatar matches theirs
+ * everywhere else), with the chat's photo file, which is theirs.
+ */
+export const chatAvatarOwner = (chat: Pick<ChatSummary, 'avatar' | 'members' | 'name'>, meId?: number | null) => {
+  const other = chat.members.find((m) => m.id !== meId);
+  return { avatar: chat.avatar ?? other?.avatar ?? null, id: other?.id ?? null, name: chat.name };
 };

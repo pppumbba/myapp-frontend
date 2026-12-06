@@ -17,6 +17,8 @@ import { clearRenderCache } from '../../render/definitions';
 import { DrilldownHost } from '../../render/DrilldownHost';
 import { PAGE_WIDTHS, PageGrid, PageItems, WidgetBlock, clearTemplate, fillSettings, widgetIcon, widthClass } from '../../render/WidgetView';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 /** A composite's own setting, offered to its parts as {{key}}. */
 type Binding = { key: string; label: string; type: string };
@@ -209,7 +211,7 @@ export function PageDesigner({ meta, options, full = false }: { meta: Meta; opti
 
   return (
     // Full: full screen under the page builder's title bar, its buttons a toolbar as in the studio.
-    <section className={full ? 'bg-primary' : 'rounded-xl bg-primary shadow-xs ring-1 ring-secondary'} aria-label={t('Page builder')}>
+    <section className={full ? 'bg-primary' : 'rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'} aria-label={t('Page builder')}>
       <div
         className={cx(
           'flex flex-wrap items-center justify-between gap-3 border-b border-secondary',
@@ -224,9 +226,9 @@ export function PageDesigner({ meta, options, full = false }: { meta: Meta; opti
           <Button size="sm" color="secondary" iconLeading={Eye} onPress={() => setPreview((p) => !p)} aria-pressed={preview}>
             {preview ? t('Back to editing') : t('Preview')}
           </Button>
-          <Button size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
             {dirty ? t('Save page') : t('Saved')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 
@@ -465,7 +467,7 @@ export function PageCanvas({
           {drafts.length ? (
             <PageItems items={sample ? toItems(drafts).map((i) => fillItem(i, sample)) : toItems(drafts)} />
           ) : (
-            <p className="py-10 text-center text-sm text-tertiary">{t('Nothing on this page yet.')}</p>
+            <div className="py-10 text-center text-sm text-tertiary"><EmptyArt kind="page" size="sm" className="mb-2" />{t('Nothing on this page yet.')}</div>
           )}
         </DrilldownHost>
       </div>
@@ -538,6 +540,7 @@ export function PageCanvas({
           <DrilldownHost>{frames(drafts)}</DrilldownHost>
         ) : (
           <div className="rounded-xl border border-dashed border-primary bg-primary px-6 py-16 text-center">
+            <EmptyArt kind="page" className="mb-4" />
             <p className="text-md font-semibold text-primary">{t('An empty page')}</p>
             <p className="mt-1 text-sm text-tertiary">{t('Pick a widget from the library to start. A Banner or Heading is a good first one.')}</p>
           </div>

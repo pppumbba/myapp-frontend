@@ -129,6 +129,13 @@
   [data-menu-backdrop] main .bg-primary .sticky.bg-primary {
     background-color: color-mix(in srgb, var(--color-bg-primary) 88%, transparent);
   }
+
+  /* The side menu of the built-in looks frosts like the panels (a menu style meta has its own fill). */
+  [data-menu-backdrop] .sidebar-fixed aside.bg-primary:not([class*='bg-transparent']) {
+    background-color: color-mix(in srgb, var(--color-bg-primary) 72%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
 }
 
 /* Browsers without blur get the menu's colour solid, and solid panels. */
@@ -137,7 +144,8 @@
     background: var(--menu-solid);
   }
 
-  [data-menu-backdrop] main .bg-primary:not(.bg-primary .bg-primary) {
+  [data-menu-backdrop] main .bg-primary:not(.bg-primary .bg-primary),
+  [data-menu-backdrop] .sidebar-fixed aside.bg-primary:not([class*='bg-transparent']) {
     background-color: var(--color-bg-primary);
   }
 }

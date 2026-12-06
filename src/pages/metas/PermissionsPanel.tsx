@@ -11,6 +11,10 @@ import { Button } from '@/components/base/buttons/button';
 import { Checkbox, CheckboxBase } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { t } from '@/i18n';
+import { cx } from '@/utils/cx';
+import { useFitHeight } from '../../components/AccessLooks';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 const ABILITIES: { key: Ability; label: string }[] = [
   { key: 'view', label: 'Open' },
@@ -21,10 +25,17 @@ const ABILITIES: { key: Ability; label: string }[] = [
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
-function Panel({ title, description, actions, footer, children }: { title: string; description: string; actions?: ReactNode; footer: ReactNode; children: ReactNode }) {
+/** A permissions card. With fit (a workspace tab) it reaches the window's bottom and its table scrolls inside it. */
+function Panel({ title, description, actions, footer, children, fit = false }: { title: string; description: string; actions?: ReactNode; footer: ReactNode; children: ReactNode; fit?: boolean }) {
+  const fitted = useFitHeight<HTMLElement>();
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={title}>
-      <div className="flex items-start gap-3 border-b border-secondary px-4 py-3.5 sm:px-5">
+    <section
+      ref={fit ? fitted.ref : undefined}
+      style={fit && fitted.height ? { height: fitted.height } : undefined}
+      className={cx('rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]', fit && 'flex h-[max(24rem,calc(100dvh-14rem))] flex-col overflow-hidden')}
+      aria-label={title}
+    >
+      <div className={cx('flex items-start gap-3 border-b border-secondary px-4 py-3.5 sm:px-5', fit && 'shrink-0')}>
         <Lock01 className="mt-0.5 size-5 shrink-0 text-fg-quaternary" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-md font-semibold text-primary">{title}</h2>
@@ -36,7 +47,7 @@ function Panel({ title, description, actions, footer, children }: { title: strin
           {footer}
         </div>
       </div>
-      <div className="overflow-x-auto">{children}</div>
+      <div className={fit ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto'}>{children}</div>
     </section>
   );
 }
@@ -62,9 +73,9 @@ function SaveRow({ busy, done, dirty, error, onSave }: { busy: boolean; done: bo
           {t("Saved")}
         </p>
       )}
-      <Button size="sm" isLoading={busy} showTextWhileLoading isDisabled={!dirty} onPress={onSave}>
+      <SaveButton size="sm" isLoading={busy} showTextWhileLoading isDisabled={!dirty} onPress={onSave}>
         {t("Save permissions")}
-      </Button>
+      </SaveButton>
     </>
   );
 }
@@ -81,7 +92,7 @@ const ROLE_PAGE = 10;
  * The roles not on the list yet, as a grid to tick several in at once: a search, a tick
  * column with select all (of the rows found), and paging as under a datagrid.
  */
-function AddRolesDialog({ roles, onAdd, onClose }: { roles: Role[]; onAdd: (ids: number[]) => void; onClose: () => void }) {
+export function AddRolesDialog({ roles, onAdd, onClose, description }: { roles: Role[]; onAdd: (ids: number[]) => void; onClose: () => void; description?: string }) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Set<number>>(() => new Set());
   const [page, setPage] = useState(1);
@@ -114,8 +125,10 @@ function AddRolesDialog({ roles, onAdd, onClose }: { roles: Role[]; onAdd: (ids:
     });
 
   return (
-    <Modal title={t('Add roles')} description={t('Tick roles to give them Open, then what else they may do.')} onClose={onClose} size="lg">
-      <div className="space-y-4">
+    <Modal title={t('Add roles')} description={description ?? t('Tick roles to give them Open, then what else they may do.')} onClose={onClose} size="lg" fill>
+      {/* Only the roles scroll: the search and the buttons stay in place (modal-split, index.css). */}
+      <div className="modal-split space-y-4">
+        <div className="shrink-0 overflow-y-hidden px-4 [scrollbar-gutter:stable] sm:px-6">
         <Input
           aria-label={t('Search roles')}
           icon={SearchLg}
@@ -127,7 +140,10 @@ function AddRolesDialog({ roles, onAdd, onClose }: { roles: Role[]; onAdd: (ids:
           }}
           autoFocus
         />
-        <div className="overflow-hidden rounded-xl ring-1 ring-secondary">
+        </div>
+        {/* The rows scroll; the paging under them stays put above the buttons. */}
+        <div className="modal-scroll pt-px pb-0!">
+        <div className="overflow-hidden rounded-t-xl ring-1 ring-secondary">
           <table className="w-full text-sm">
             <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
               <tr>
@@ -171,20 +187,26 @@ function AddRolesDialog({ roles, onAdd, onClose }: { roles: Role[]; onAdd: (ids:
               {!rows.length && (
                 <tr>
                   <td colSpan={4} className="px-4 py-10 text-center text-tertiary">
+                    <EmptyArt kind="lock" size="sm" className="mb-2" />
                     {roles.length === 0 ? t('Every role is on the list already.') : t('Nothing matches “{search}”.', { search: query })}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-          <PaginationCardMinimal page={current} total={pages} pageSize={perPage} onPageChange={(p) => setPage(Math.max(1, p))} onPageSizeChange={(n) => { setPerPage(n); setPage(1); }} />
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-secondary pt-4">
+        </div>
+        <div className="shrink-0 overflow-y-hidden px-4 [scrollbar-gutter:stable] sm:px-6">
+          <div className="overflow-hidden rounded-b-xl ring-1 ring-secondary">
+            <PaginationCardMinimal page={current} total={pages} pageSize={perPage} onPageChange={(p) => setPage(Math.max(1, p))} onPageSizeChange={(n) => { setPerPage(n); setPage(1); }} />
+          </div>
+        </div>
+        <div className="modal-footer flex items-center justify-end gap-2 border-t border-secondary pt-4">
           <Button size="sm" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
           <Button size="sm" iconLeading={Plus} isDisabled={picked.size === 0} onPress={() => onAdd([...picked])}>
-            {picked.size === 1 ? t('Add 1 role') : t('Add {count} roles', { count: picked.size })}
+            {picked.size === 0 ? t('Add roles') : picked.size === 1 ? t('Add 1 role') : t('Add {count} roles', { count: picked.size })}
           </Button>
         </div>
       </div>
@@ -293,6 +315,7 @@ export function MetaPermissionsPanel({ meta }: { meta: Meta }) {
       {roles?.length === 0 && noRoles}
       {roles && roles.length > 0 && shown.length === 0 && !loadError && (
         <div className="flex flex-col items-center gap-3 px-4 py-8 text-center sm:px-5">
+          <EmptyArt kind="lock" size="sm" className="" />
           <p className="text-sm text-tertiary">{t("No role has access yet. Add the roles that may use this meta.")}</p>
           <Button size="sm" iconLeading={Plus} onPress={() => setAdding(true)}>
             {t("Add roles")}
@@ -350,7 +373,7 @@ const pairKey = (statusId: number, roleId: number) => `${statusId}:${roleId}`;
  * Per status of a workflow: which roles may move records into it, and which may see records
  * while they sit in it. A status with nothing ticked in a column is open to everyone for that.
  */
-export function StatusPermissionsPanel({ meta }: { meta: Meta }) {
+export function StatusPermissionsPanel({ meta, fit = false }: { meta: Meta; fit?: boolean }) {
   const roles = useRoles();
   const [statuses, setStatuses] = useState<WfmStatus[]>([]);
   const [rows, setRows] = useState<Record<string, StatusPermission>>({});
@@ -395,6 +418,7 @@ export function StatusPermissionsPanel({ meta }: { meta: Meta }) {
 
   return (
     <Panel
+      fit={fit}
       title={t("Who can move and see records")}
       description={t("Who may move records into each status, and see them there. None ticked: open to all.")}
       footer={<SaveRow busy={busy} done={done} dirty={dirty} error={error} onSave={save} />}
@@ -410,8 +434,9 @@ export function StatusPermissionsPanel({ meta }: { meta: Meta }) {
       )}
       {roles && roles.length > 0 && statuses.length > 0 && (
         <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-secondary text-left text-xs font-medium text-tertiary">
+          {/* Pinned when the panel fits a workspace tab; its line is a shadow, as table borders scroll away. */}
+          <thead className="sticky top-0 z-10 bg-primary shadow-[inset_0_-1px_0_var(--color-border-secondary)]">
+            <tr className="text-left text-xs font-medium text-tertiary">
               <th scope="col" className="px-4 py-2.5 font-medium sm:px-5">
                 {t("Status")}
               </th>

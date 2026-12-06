@@ -81,15 +81,42 @@ html {
 }
 
 /*
- * Thin scrollbars in the theme's own greys everywhere (light and dark follow the tokens).
+ * Slim scrollbars in the theme's own greys everywhere (light and dark follow the tokens).
+ * Chrome and Edge ignore the ::-webkit-scrollbar rules once scrollbar-width or scrollbar-color
+ * is set (and their "thin" is still wide), so those two are only for browsers without them (Firefox).
  */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-primary) transparent;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-primary) transparent;
+  }
 }
 *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* Tracks stop short of a box's ends, so the thumb never pokes into rounded corners. The page's own runs full height. */
+*::-webkit-scrollbar-track:vertical {
+  margin-block: 10px;
+}
+*::-webkit-scrollbar-track:horizontal {
+  margin-inline: 10px;
+}
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  margin: 0;
+}
+/* A modal's scrollbar ends above its sticky footer (Modal sets --modal-footer-h), and always
+   short of the rounded bottom corner and its resize handle. */
+.modal-body::-webkit-scrollbar-track:vertical {
+  margin-bottom: max(var(--modal-footer-h, 0px), 1rem);
+}
+/* A datagrid's sideways scrollbar starts after its frozen columns, which never move (GridView sets --frozen-width). */
+.grid-scroll > *::-webkit-scrollbar-track:horizontal {
+  margin-left: var(--frozen-width, 0px);
 }
 *::-webkit-scrollbar-track {
   background: transparent;
@@ -128,18 +155,32 @@ html {
 /*
  * A form split into .modal-scroll and .modal-footer (FormView): in a modal only the fields
  * scroll, so the scrollbar ends above the buttons instead of running down beside them.
+ * The split sits in the body's padded div, inside ModalLoading's two (.modal-loading > .modal-content),
+ * and all three pass the height down to it.
  */
-.modal-body:has(> div > .modal-split) {
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.modal-body:has(> div > .modal-split) > div {
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split) > div {
   display: flex;
   min-height: 0;
   flex: 1;
   flex-direction: column;
   padding-inline: 0;
+}
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split) > div > .modal-loading,
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split) > div > .modal-loading > .modal-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+/* When the scroll comes first, the gap under the header goes inside it, so the fields scroll right
+   up to the header. A search kept above the scroll (the lookups) keeps the gap above it instead. */
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split > .modal-scroll:first-child) > div {
+  padding-top: 0;
 }
 .modal-body .modal-split {
   display: flex;
@@ -152,8 +193,26 @@ html {
   flex: 1;
   overflow: auto;
   padding-inline: 1rem;
-  /* Room for the last field's focus ring and hint. */
-  padding-bottom: 0.25rem;
+  /* The gap to the footer is inside the scroll, not a fixed band above it: the content scrolls
+     right up to the footer's line. */
+  padding-bottom: 1rem;
+  /* Not the split's space-y gap, which would leave a band above the footer. */
+  margin-block: 0;
+}
+.modal-body .modal-split > .modal-scroll:first-child {
+  padding-top: 1rem;
+}
+@media (min-width: 40rem) {
+  .modal-body .modal-split > .modal-scroll {
+    padding-bottom: 1.5rem;
+  }
+  .modal-body .modal-split > .modal-scroll:first-child {
+    padding-top: 1.5rem;
+  }
+}
+/* A split inside a split (an alert above an embedded form): the outer one keeps the gap under the header. */
+.modal-body .modal-split .modal-split > .modal-scroll:first-child {
+  padding-top: 0;
 }
 .modal-body .modal-split > .modal-footer {
   position: static;
@@ -174,23 +233,23 @@ html {
  * is mounted, so content replacing its loading skeleton fades in too, rather than popping.
  */
 /*
- * Things arriving: they rise a little and come into focus. Backwards fill only, so nothing
- * (no filter, no transform) stays on them afterwards. --i staggers a set (cards, rows).
+ * Things arriving: a quick fade, no blur and no movement (a blur read as smeary while pages
+ * switched). Backwards fill only, so nothing stays on them afterwards. --i staggers a set (cards,
+ * rows). The classes keep their old name, .blur-in, which the components use.
  */
 @keyframes blur-in {
   from {
     opacity: 0;
-    filter: blur(8px);
-    transform: translateY(10px);
   }
 }
 .blur-in,
 .cards-in > * {
-  animation: blur-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation: blur-in 260ms ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
 }
+/* A page opened from the menu: its content fades in quickly. */
 .page-enter > * {
-  animation: blur-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: blur-in 180ms ease-out backwards;
 }
 /*
  * A grid's record rows (.grid-row) fade and rise a little as they arrive: no blur, which is too
@@ -265,7 +324,9 @@ html {
 /*
  * Folding the sidebar (see AppSidebar's toggle). The menu and the space it takes slide between
  * their full and rail widths; while they do, the menu's content keeps its full layout (clipped,
- * never squeezed) and fades out, or in once there is room. The rail fades in when it takes over.
+ * never squeezed) and fades out, or in as it grows. Meanwhile the rail lies over it with no box
+ * of its own (.menu-rail-cross), its icons fading in as the menu's fade out, or out as they come
+ * back, so the two cross-fade instead of the menu going blank between them.
  */
 .menu-motion {
   transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -273,14 +334,42 @@ html {
 .menu-folding > * {
   min-width: var(--width);
   opacity: 0;
-  transition: opacity 110ms ease-out;
+  transition: opacity 180ms ease-out;
 }
 .menu-folding-in > * {
   opacity: 1;
-  transition: opacity 140ms ease-out 80ms;
+  transition: opacity 200ms ease-out 20ms;
 }
-.menu-rail-in {
-  animation: menu-rail-in 140ms ease-out;
+.menu-rail-cross {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.menu-rail-cross-in {
+  animation: menu-rail-in 200ms ease-out 20ms backwards;
+}
+.menu-rail-cross-out {
+  opacity: 0;
+  transition: opacity 220ms ease-in;
+}
+
+/* A meta's star when clicked (MetaCard's StarButton): it pops in starring, shrinks a little unstarring. */
+.star-pop {
+  animation: star-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes star-pop {
+  0% { scale: 0.6; rotate: -30deg; }
+  55% { scale: 1.35; rotate: 12deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+.star-unpop {
+  animation: star-unpop 220ms ease-out;
+}
+@keyframes star-unpop {
+  0% { scale: 1; }
+  45% { scale: 0.75; }
+  100% { scale: 1; }
 }
 @keyframes menu-rail-in {
   from {
@@ -304,6 +393,80 @@ html {
 }
 
 /*
+ * A meta or app list's first items, on a fresh load, take the skeletons' places a row at a time
+ * (components/RowReveal): each fades and rises in as it is drawn. Only while they
+ * arrive (.reveal-in), so a search or a filter afterwards just draws.
+ */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.98;
+  }
+}
+.reveal-in > :not([aria-hidden='true']) {
+  animation: card-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-in > :not([aria-hidden='true']) {
+    animation: none;
+  }
+}
+
+/*
+ * A meta opened from its card (lib/viewTransition): the card's box grows into the meta's page, on
+ * the same curve as a modal growing in, while the card's face fades out and the page's fades in.
+ * Each picture keeps its own proportions (as wide as the box, cut at its bottom) rather than being
+ * stretched to the box, so the small card isn't blown up. Shrinking back (.vt-shrinking) keeps the
+ * page in view for most of the way and brings the card in only as it lands. The rest of the screen
+ * cross-fades quickly underneath.
+ */
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+::view-transition-group(meta-open) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+::view-transition-old(meta-open) {
+  animation: vt-fade-out 140ms ease-out both;
+}
+::view-transition-new(meta-open) {
+  animation: vt-fade-in 240ms 60ms ease-out both;
+}
+:root.vt-shrinking::view-transition-old(meta-open) {
+  animation: vt-fade-out 160ms 160ms ease-in both;
+}
+:root.vt-shrinking::view-transition-new(meta-open) {
+  animation: vt-fade-in 140ms 200ms ease-out both;
+}
+/* Its own fade-in would start the new page see-through just as it is pictured: off while it grows. */
+.vt-expanding .page-enter > *,
+.vt-expanding .blur-in {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+/*
  * Modals grow in from small. It animates `scale`, not `transform`, so the drag offset
  * (`translate`) still applies.
  */
@@ -317,39 +480,16 @@ html {
   animation: modal-grow 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /*
- * A modal whose content is still loading (components/Modal) waits unseen, then fades and grows
- * in with that content drawn, instead of opening empty and filling in.
+ * A modal whose content is still loading (components/Modal, ModalLoading) opens at once with
+ * skeleton bones; when the content is in, it fades in over where the bones were.
  */
-@keyframes modal-fade {
+@keyframes modal-content-in {
   from {
     opacity: 0;
   }
 }
-.modal-waiting {
-  opacity: 0;
-}
-.modal-waiting,
-.modal-waiting .modal-grow {
-  animation: none;
-}
-/* Not while closing, so it still fades out as usual. */
-.modal-reveal:not([data-exiting]) {
-  animation: modal-fade 300ms ease-out;
-}
-.modal-reveal .modal-grow:not([data-exiting]) {
-  animation: modal-grow 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-/* The drilldown side panel (render/DrilldownHost) slides in from the right instead. */
-@keyframes drawer-in {
-  from {
-    translate: 100% 0;
-  }
-}
-.modal-waiting .drawer-in {
-  animation: none;
-}
-.modal-reveal .drawer-in:not([data-exiting]) {
-  animation: drawer-in 300ms ease-out;
+.modal-content-in {
+  animation: modal-content-in 250ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -358,9 +498,7 @@ html {
   .cards-in > *,
   .grid-row,
   .rise-in,
-  .modal-reveal:not([data-exiting]),
-  .modal-reveal .modal-grow:not([data-exiting]),
-  .modal-reveal .drawer-in:not([data-exiting]) {
+  .modal-content-in {
     animation: none;
   }
   .blur-word {
@@ -370,10 +508,17 @@ html {
   .menu-folding > * {
     transition: none;
   }
-  .menu-rail-in {
+  .menu-rail-cross-in {
     animation: none;
   }
+  .menu-rail-cross-out {
+    transition: none;
+  }
   .modal-grow[data-entering] {
+    animation: none;
+  }
+  .star-pop,
+  .star-unpop {
     animation: none;
   }
 }

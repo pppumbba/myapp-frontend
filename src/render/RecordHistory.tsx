@@ -8,6 +8,7 @@ import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import type { DetailNode } from './definitions';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** Field labels of one level: the form's or a detail's line form, with the details below it. */
 interface Labels {
@@ -66,7 +67,7 @@ export function RecordHistory({ metaId, recordId, params, tree, onClose }: { met
       {!entries ? (
         <div aria-busy="true" className="h-32 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
       ) : !entries.length ? (
-        <p className="py-6 text-center text-sm text-tertiary">{t('No changes have been logged for this record yet. The log starts when it is turned on for the form.')}</p>
+        <div className="py-6 text-center text-sm text-tertiary"><EmptyArt kind="clock" size="sm" className="mb-2" />{t('No changes have been logged for this record yet. The log starts when it is turned on for the form.')}</div>
       ) : (
         <ol className="space-y-3">
           {entries.map((e) => {

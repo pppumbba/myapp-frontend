@@ -54,6 +54,8 @@ import { RecordPicker } from '../../render/ReportView';
 import { PdfImportModal } from './PdfImportModal';
 import { useDocumentAsset } from '../../render/documentAssets';
 import { t, tLabels } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 /** A band on the page: the header, the footer, or a free section by its id. */
 type BandKey = 'header' | 'footer' | string;
@@ -351,7 +353,7 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
   const selectedSection = selection && !selection.element ? (layout.sections.find((x) => x.id === selection.band) ?? null) : null;
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={t("Document designer")}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={t("Document designer")}>
       <div className="flex flex-wrap items-center gap-2 border-b border-secondary px-4 py-3">
         <div className="mr-auto min-w-0">
           <h2 className="text-lg font-semibold text-primary">{t("Document")}</h2>
@@ -368,9 +370,9 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
         <Button size="sm" color="secondary" iconLeading={Eye} isLoading={previewing} showTextWhileLoading onPress={showPreview}>
           {t("Preview PDF")}
         </Button>
-        <Button size="sm" isLoading={busy} showTextWhileLoading isDisabled={!changed && !!saved} onPress={save}>
+        <SaveButton size="sm" isLoading={busy} showTextWhileLoading isDisabled={!changed && !!saved} onPress={save}>
           {saved ? t("Save layout") : t("Save this layout")}
-        </Button>
+        </SaveButton>
       </div>
       {(error || notice || !saved) && (
         <div className="space-y-2 px-4 pt-3">
@@ -448,7 +450,7 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
 
         {/* The page. */}
         <div className="overflow-auto bg-secondary p-4 sm:p-6" onPointerDown={(e) => e.target === e.currentTarget && setSelection(null)}>
-          <div className="mx-auto bg-white text-(--color-doc-ink) shadow-lg ring-1 ring-black/5" style={paper} onPointerDown={(e) => e.target === e.currentTarget && setSelection(null)}>
+          <div className="mx-auto bg-white text-(--color-doc-ink) tabular-nums shadow-lg ring-1 ring-black/5" style={paper} onPointerDown={(e) => e.target === e.currentTarget && setSelection(null)}>
             <FreeBand ctx={context} bandKey="header" band={layout.header} label={t("Header · every page")} chrome />
             {layout.sections.map((x) =>
               x.kind === 'free' ? (
@@ -459,7 +461,7 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
                 <TextPreview key={x.id} section={x} ctx={context} />
               ),
             )}
-            {!layout.sections.length && <p className="py-10 text-center text-sm text-gray-400">{t("Add a band, a lines table or text from the left.")}</p>}
+            {!layout.sections.length && <div className="py-10 text-center text-sm text-gray-400"><EmptyArt kind="ruler" size="sm" className="mb-2" />{t("Add a band, a lines table or text from the left.")}</div>}
             <FreeBand ctx={context} bandKey="footer" band={layout.footer} label={t("Footer · every page")} chrome />
           </div>
         </div>

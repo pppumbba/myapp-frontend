@@ -157,13 +157,39 @@ export const dataApi = {
   autonumber: (formId: number, values: Record<string, string>) => api<Record<string, string>>(`/metas/${formId}/autonumber${queryString({ values })}`),
   create: async (metaId: number, values: DataRow) =>
     written(await api<DataRow>(`/metas/${metaId}/data`, { method: 'POST', body: JSON.stringify(values) })),
-  update: async (metaId: number, id: number | string, values: DataRow) =>
-    written(await api<DataRow>(`/metas/${metaId}/data/${id}`, { method: 'PUT', body: JSON.stringify(values) })),
+  /** notify: false leaves telling how it went to the caller. */
+  update: async (metaId: number, id: number | string, values: DataRow, { notify = true }: { notify?: boolean } = {}) =>
+    written(await api<DataRow>(`/metas/${metaId}/data/${id}`, { method: 'PUT', body: JSON.stringify(values), notify })),
   remove: async (metaId: number, id: number | string) =>
     written(await api<null>(`/metas/${metaId}/data/${id}`, { method: 'DELETE' })),
   /** The records a grid or statement shows, with these filters, as an .xlsx download. */
   exportExcel: (metaId: number, fileName: string, q: Pick<ListQuery, 'search' | 'filter' | 'scope' | 'sort' | 'dir'> = {}) =>
     downloadFile(`/metas/${metaId}/export${queryString({ ...q })}`, `${fileName}.xlsx`),
+  /**
+   * Form scripts' run(): the get, form or stage query with this code, by its own rules
+   * (backend: ScriptRunController). A get gives its first row, a form the record it saved, a
+   * stage query {affected, statements}. No toasts: the script decides what to say.
+   */
+  run: async (code: string, params: Record<string, unknown> = {}) => {
+    const { type, result } = await api<{ type: 'get' | 'form' | 'stage_query'; result: DataRow }>('/run', {
+      method: 'POST',
+      body: JSON.stringify({ code, params }),
+      notify: false,
+    });
+    return type === 'get' ? result : written(result);
+  },
+  /**
+   * A form script's exec(code, params): runs the get, form or stage query without waiting for it.
+   * "Done" when it worked; a refusal opens the error dialog, as any write does.
+   */
+  exec: (code: string, params: Record<string, unknown> = {}) => {
+    api<unknown>('/run', { method: 'POST', body: JSON.stringify({ code, params }) }).then(written, () => undefined);
+  },
+  /** A form script's fill(code, filter, …): every row the datagrid with that code shows with exactly these values. */
+  rows: async (code: string, filter: Record<string, unknown> = {}) =>
+    (await api<{ rows: DataRow[] }>('/run/rows', { method: 'POST', body: JSON.stringify({ code, filter }), notify: false })).rows,
+  /** The signed-in user's settings from the config tables, code => value (their own, else everyone's). */
+  configs: () => api<Record<string, string | null>>('/run/config', { notify: false }),
   /** Runs a stage query with these named parameters; a dry run changes nothing (backend: StageQueryController). */
   runStage: async (metaId: number, params: Record<string, string>, dryRun: boolean) => {
     const result = await api<StageRun>(`/metas/${metaId}/run`, { method: 'POST', body: JSON.stringify({ params, dry_run: dryRun }), notify: !dryRun });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../../lib/metaApi';
 import { libraryApi } from '../../lib/libraryApi';
@@ -8,7 +8,8 @@ import { Alert } from '../../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { ConfirmDialog } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
-import { sideNavItemClass } from './sideNav';
+import { SideSections } from './SideSections';
+import { closeShrinking, META_OPEN } from '../../lib/viewTransition';
 import { MetaFormModal, usesRefersTo, type MetaFormPart } from './MetaFormModal';
 import { ChartDesigner } from './ChartDesigner';
 import { DashboardDesigner } from './DashboardDesigner';
@@ -18,10 +19,13 @@ import {
   MetaExportPanel,
   WhereUsedPanel,
   AppSettingsPanel,
+  TabsSettingsPanel,
+  CalendarSettingsPanel,
   MobileSettingsPanel,
   ExcelImportDesigner,
   FormSettingsPanel,
   GridColumnsPanel,
+  GridStylesPanel,
   GridDrilldownPanel,
   GridFilterLayoutPanel,
   MatrixDesigner,
@@ -103,11 +107,18 @@ export default function MetaDetailPage() {
   const mine = designs(meta);
 
   return (
-    <>
+    // The card it was opened from grows into this (lib/viewTransition).
+    <div style={{ viewTransitionName: META_OPEN }} data-view-transition={META_OPEN}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         {/* Where you are: back to the list, then this meta's name. */}
         <nav aria-label={t('Breadcrumb')} className="flex min-w-0 items-center gap-2 text-sm">
-          <Link to="/metas" state={{ keepScroll: true }} className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-tertiary hover:text-tertiary_hover">
+          <Link
+            to="/metas"
+            state={{ keepScroll: true }}
+            // Back to the list, this page shrinking into its card there (lib/viewTransition).
+            onClick={(e) => closeShrinking(e, () => navigate('/metas', { state: { keepScroll: true } }), () => document.querySelector<HTMLElement>(`[data-meta-card="${metaId}"]`))}
+            className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-tertiary hover:text-tertiary_hover"
+          >
             <ArrowLeft className="size-5 text-fg-quaternary" />
             {t('All metas')}
           </Link>
@@ -229,7 +240,7 @@ export default function MetaDetailPage() {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -371,8 +382,15 @@ function sectionsFor(
     add('drilldown', 'Drilldown', <GridDrilldownPanel meta={meta} options={options} />);
     add('filters', 'Filters', <GridFilterLayoutPanel meta={meta} />);
     add('layout', 'Layout', <GridColumnsPanel meta={meta} />);
+    add('styles', 'Styles', <GridStylesPanel meta={meta} />);
+  }
+  // A calendar's filters sit where a grid's can: dropdown, panel or sidebar.
+  if (code === 'calendar') {
+    add('calendar', 'Calendar', <CalendarSettingsPanel meta={meta} />);
+    add('filters', 'Filters', <GridFilterLayoutPanel meta={meta} />);
   }
   if (code === 'form') add('form', 'Layout and buttons', <FormSettingsPanel meta={meta} options={options} />);
+  if (code === 'tabs') add('tab-style', 'Tab style', <TabsSettingsPanel meta={meta} />);
   if (code === 'app') {
     add('menu', 'App menu', <AppSettingsPanel meta={meta} />);
     add('picture', 'Pictures', <AppPicturePanel meta={meta} />);
@@ -397,11 +415,6 @@ function sectionsFor(
   return list;
 }
 
-/**
- * The sections down the side (a sideways row on a phone) and the picked one beside them. The pick
- * is in the address (?section=), so reloading or going back keeps it. A section stays mounted
- * once opened, only hidden, so edits not yet saved survive a look at another one.
- */
 /** The side list's groups, by section id; sections not named here (its own build sections) go under Build. */
 const SECTION_GROUPS: Record<string, string> = {
   general: '',
@@ -417,57 +430,7 @@ const SECTION_GROUPS: Record<string, string> = {
 };
 const groupOf = (s: MetaSection) => (s.id in SECTION_GROUPS ? SECTION_GROUPS[s.id] : 'Build');
 
+/** A meta's sections in the shared side list (SideSections), grouped; every meta opens on General. */
 function MetaSections({ sections }: { sections: MetaSection[] }) {
-  const [params, setParams] = useSearchParams();
-  // Every meta opens on General.
-  const first = sections.find((s) => s.id === 'general') ?? sections[0];
-  const current = sections.find((s) => s.id === params.get('section')) ?? first;
-  const [opened, setOpened] = useState<string[]>([]);
-  if (current && !opened.includes(current.id)) setOpened([...opened, current.id]);
-
-  if (!current) return null;
-  if (sections.length === 1) return <div>{current.node}</div>;
-
-  const pick = (id: string) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (id === first.id) next.delete('section');
-        else next.set('section', id);
-        return next;
-      },
-      { replace: true },
-    );
-
-  return (
-    <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6">
-      <nav aria-label={t('Meta sections')} className="mb-6 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
-        <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
-          {sections.map((s, i) => (
-            <li key={s.id} className={s.danger ? 'shrink-0 lg:mt-4 lg:border-t lg:border-secondary lg:pt-4' : 'shrink-0'}>
-              {/* Where a group starts, its name, then a line (wide screens only; a phone gets one sideways row). */}
-              {groupOf(s) && (i === 0 || groupOf(s) !== groupOf(sections[i - 1])) ? (
-                <p className="mt-4 mb-1.5 hidden items-center gap-2 text-[11px] font-semibold tracking-wider text-quaternary uppercase px-2.5 lg:flex">
-                  {t(groupOf(s))}
-                  <span aria-hidden="true" className="h-px flex-1 bg-border-secondary" />
-                </p>
-              ) : null}
-              <button type="button" className={`${sideNavItemClass(s.id === current.id)} whitespace-nowrap`} aria-current={s.id === current.id ? 'true' : undefined} onClick={() => pick(s.id)}>
-                {s.danger ? <span className="text-error-primary">{s.label}</span> : s.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="min-w-0">
-        {sections
-          .filter((s) => opened.includes(s.id) || s.id === current.id)
-          .map((s) => (
-            <div key={s.id} hidden={s.id !== current.id}>
-              {s.node}
-            </div>
-          ))}
-      </div>
-    </div>
-  );
+  return <SideSections label={t('Meta sections')} defaultId="general" sections={sections.map((s) => ({ ...s, group: groupOf(s) }))} />;
 }

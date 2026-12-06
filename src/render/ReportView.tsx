@@ -9,6 +9,7 @@ import { Button } from '@/components/base/buttons/button';
 import { useDebounced } from '@/hooks/use-debounced';
 import { primaryKey, rowLabel, title, type MetaDef } from './definitions';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /**
  * A report meta: one record of its table as a PDF document, made by the server from the
@@ -68,7 +69,8 @@ export function ReportView({ def, recordId: given, autoPrint }: { def: MetaDef; 
       {error && <Alert>{error}</Alert>}
 
       {!recordId ? (
-        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
+        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+          <EmptyArt kind="printer" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('Pick a record to print')}</p>
           <p className="mt-1 text-sm text-tertiary">{t('{name} shows here once you choose which one.', { name: heading })}</p>
         </div>

@@ -1,10 +1,11 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { openExpanding } from '../../lib/viewTransition';
 import type { Meta } from '../../lib/metaApi';
 import { api } from '../../lib/api';
 import { typeColors, typeLook } from '../../components/TypePreview';
 import { TypeIcon } from '../../components/TypeIcon';
 import { DotsVertical, Link01, Star01 } from '@untitledui/icons';
-import type { MouseEvent, ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { menuAt, type MenuAt } from './MetaContextMenu';
 import { BadgeWithDot } from '@/components/base/badges/badges';
 import { TagBadge } from './MetaTags';
@@ -95,16 +96,29 @@ function MoreButton({ meta, onMenu }: { meta: Meta; onMenu: NonNullable<CardProp
   );
 }
 
+/**
+ * The star pops (starring) or shrinks a little (unstarring) when clicked; a CSS animation, so a
+ * list of hundreds of cards costs nothing for it. Only a click plays it, never the list loading.
+ */
 function StarButton({ meta, starred, onStar }: { meta: Meta; starred: boolean; onStar: (meta: Meta) => void }) {
+  const [played, setPlayed] = useState<'pop' | 'unpop' | null>(null);
   return (
     <button
       type="button"
       aria-label={starred ? t('Remove {name} from starred', { name: meta.name }) : t('Star {name}', { name: meta.name })}
       aria-pressed={starred}
-      onClick={() => onStar(meta)}
+      onClick={() => {
+        setPlayed(starred ? 'unpop' : 'pop');
+        onStar(meta);
+      }}
       className={`rounded-md p-1.5 outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 ${starred ? 'text-fg-warning-secondary' : 'text-fg-quaternary hover:text-fg-quaternary_hover'}`}
     >
-      <Star01 className={`size-4 ${starred ? 'fill-current' : ''}`} aria-hidden="true" />
+      <Star01
+        key={played ?? "idle"}
+        className={`size-4 ${starred ? 'fill-current' : ''} ${played === 'pop' ? 'star-pop' : played === 'unpop' ? 'star-unpop' : ''}`}
+        onAnimationEnd={() => setPlayed(null)}
+        aria-hidden="true"
+      />
     </button>
   );
 }
@@ -122,12 +136,16 @@ const offscreen = '[content-visibility:auto]';
 
 /** Grid view: the type icon and name on top, details and actions below. */
 export function MetaCard({ meta, onMenu, starred = false, onStar, note }: CardProps) {
+  // Opened, the card grows into the meta's page.
+  const navigate = useNavigate();
   return (
     <article
+      // Found by the meta's page shrinking back into it (lib/viewTransition).
+      data-meta-card={meta.id}
       onContextMenu={contextMenu(meta, onMenu)}
       onPointerEnter={() => prefetch(meta)}
       onFocus={() => prefetch(meta)}
-      className={`group relative flex flex-col gap-2.5 rounded-xl bg-primary p-3.5 shadow-xs ring-1 ring-secondary transition duration-100 ease-linear ring-inset hover:shadow-md ${offscreen} [contain-intrinsic-size:auto_140px]`}
+      className={`group relative flex flex-col gap-2.5 rounded-xl bg-primary p-3.5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] transition duration-100 ease-linear hover:shadow-lg dark:hover:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.12)] aspect-[4/3] ${offscreen}`}
     >
       <div className="flex items-center gap-2.5">
         <TypeIcon code={meta.type?.code} size="sm" />
@@ -135,6 +153,7 @@ export function MetaCard({ meta, onMenu, starred = false, onStar, note }: CardPr
           {/* The whole card is clickable through this link's ::after overlay. */}
           <Link
             to={`/metas/${meta.id}`}
+            onClick={(e) => openExpanding(e, e.currentTarget.closest('article'), () => navigate(`/metas/${meta.id}`))}
             className="block truncate text-sm font-semibold text-primary after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus-ring"
           >
             {meta.name}
@@ -146,22 +165,17 @@ export function MetaCard({ meta, onMenu, starred = false, onStar, note }: CardPr
       {meta.description && <p className="line-clamp-2 text-xs text-tertiary">{meta.description}</p>}
       <Tags meta={meta} max={2} />
 
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-secondary pt-2.5 text-xs text-tertiary">
-        <TypeTag meta={meta} />
-        <span>{rowsText(meta)}</span>
-        {meta.ref_meta && (
-          <span className="inline-flex min-w-0 items-center gap-1">
-            <Link01 className="size-3 shrink-0 text-fg-quaternary" />
-            <span className="truncate">{meta.ref_meta.name}</span>
-          </span>
-        )}
-        <Status active={meta.is_active} />
-      </div>
-      {note && <p className="-mt-1 truncate text-xs text-tertiary">{note}</p>}
+      {/* One fact only: the note when given (e.g. when it was opened), else the meta it links to. */}
+      {(note || meta.ref_meta) && (
+        <p className="mt-auto flex min-w-0 items-center gap-1 border-t border-secondary pt-2.5 text-xs text-tertiary">
+          {!note && <Link01 className="size-3 shrink-0 text-fg-quaternary" aria-hidden="true" />}
+          <span className="truncate">{note ?? meta.ref_meta?.name}</span>
+        </p>
+      )}
 
       {(onMenu || onStar) && (
         <div
-          className={`absolute top-2.5 right-2.5 z-10 flex gap-0.5 rounded-lg bg-primary p-0.5 shadow-sm ring-1 ring-secondary sm:group-hover:opacity-100 sm:focus-within:opacity-100 ${starred ? '' : 'sm:opacity-0'}`}
+          className={`absolute top-2.5 right-2.5 z-10 flex gap-0.5 rounded-lg bg-primary p-0.5 shadow-md dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] sm:group-hover:opacity-100 sm:focus-within:opacity-100 ${starred ? '' : 'sm:opacity-0'}`}
         >
           {onStar && <StarButton meta={meta} starred={starred} onStar={onStar} />}
           {onMenu && <MoreButton meta={meta} onMenu={onMenu} />}
@@ -173,8 +187,12 @@ export function MetaCard({ meta, onMenu, starred = false, onStar, note }: CardPr
 
 /** List view: one compact row per meta, same information. */
 export function MetaRow({ meta, onMenu, starred = false, onStar, note }: CardProps) {
+  // Opened, the row grows into the meta's page.
+  const navigate = useNavigate();
   return (
     <article
+      // Found by the meta's page shrinking back into it (lib/viewTransition).
+      data-meta-card={meta.id}
       onContextMenu={contextMenu(meta, onMenu)}
       onPointerEnter={() => prefetch(meta)}
       onFocus={() => prefetch(meta)}
@@ -184,6 +202,7 @@ export function MetaRow({ meta, onMenu, starred = false, onStar, note }: CardPro
       <div className="min-w-0 flex-1">
         <Link
           to={`/metas/${meta.id}`}
+          onClick={(e) => openExpanding(e, e.currentTarget.closest('article'), () => navigate(`/metas/${meta.id}`))}
           className="block truncate text-md font-semibold text-primary after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus-ring focus-visible:after:-outline-offset-2"
         >
           {meta.name}

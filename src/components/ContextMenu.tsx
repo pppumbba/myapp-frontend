@@ -77,7 +77,7 @@ export function ContextMenu({ at, title, entries, onClose, anchor }: { at: MenuP
       aria-label={title ?? t('Actions')}
       onKeyDown={keys}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[60] min-w-52 max-w-72 rounded-lg bg-primary py-1 shadow-lg ring-1 ring-secondary"
+      className="fixed z-[60] min-w-52 max-w-72 rounded-lg bg-primary py-1 shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)]"
       style={{ left: pos.x, top: pos.y }}
     >
       {title && <p className="truncate px-3 pt-1 pb-1.5 text-xs font-semibold text-tertiary" title={title}>{title}</p>}

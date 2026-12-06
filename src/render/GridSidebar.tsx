@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeftDouble, FilterLines } from '@untitledui/icons';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { dataApi, type Facet } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import type { WfmStatus } from '../lib/workflowApi';
 import { DatePicker } from '../components/DatePicker';
 import { Button } from '@/components/base/buttons/button';
-import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { Input } from '@/components/base/input/input';
+import { FilterIcon, type FilterIconHandle } from '@/components/animated-icons/FilterIcon';
 import { useDebounced } from '@/hooks/use-debounced';
 import { cx } from '@/utils/cx';
 import { optionsOf, useLookupLabels } from './definitions';
@@ -25,8 +24,28 @@ function kindOf(p: MetaParam, statuses?: WfmStatus[]): Kind {
   return p.data_type === 'integer' || p.data_type === 'decimal' ? 'number' : 'text';
 }
 
+const foldKey = (metaId: number) => `grid_filters_folded_${metaId}`;
+
+/** Whether this person folded the filter sidebar away on this grid or calendar, in this browser. */
+export function readFiltersFolded(metaId: number): boolean {
+  try {
+    return localStorage.getItem(foldKey(metaId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveFiltersFolded(metaId: number, folded: boolean) {
+  try {
+    if (folded) localStorage.setItem(foldKey(metaId), '1');
+    else localStorage.removeItem(foldKey(metaId));
+  } catch {
+    // Storage can be blocked; the fold still works for this visit.
+  }
+}
+
 /**
- * A grid's filters as a sidebar beside it (json_config.filter_layout = "sidebar"), applied
+ * A grid's (or calendar's) filters as a sidebar beside it (json_config.filter_layout = "sidebar"), applied
  * as they change. A field picked from a list (its own or its form's options, a lookup,
  * yes/no, a workflow status) shows its values with how many records have each under the
  * other filters (GET /metas/{id}/facets); a click picks one, another click lets it go.
@@ -41,7 +60,7 @@ export function GridSidebar({
   search,
   scope,
   fixed,
-  onCollapse,
+  filterIcon,
 }: {
   metaId: number;
   params: MetaParam[];
@@ -51,9 +70,18 @@ export function GridSidebar({
   search: string;
   scope?: Filters;
   fixed?: Filters;
-  /** Folds the sidebar away; the grid's toolbar then offers a Filters button to bring it back. */
-  onCollapse?: () => void;
+  /** The title's sliders, which the grid moves while its search is in use. */
+  filterIcon?: RefObject<FilterIconHandle | null>;
 }) {
+  const ownIcon = useRef<FilterIconHandle>(null);
+  const icon = filterIcon ?? ownIcon;
+  // Opened (or reopened) mid-search, the sliders start where the toolbar's already are: before paint.
+  useLayoutEffect(() => {
+    const el = document.activeElement;
+    icon.current?.snap(!!search || (el instanceof HTMLInputElement && el.type === 'search'));
+  }, []);
+  // Typing in a text filter moves them too; leaving it lets them settle, unless the grid search still has text.
+  const typing = (on: boolean) => (on ? icon.current?.startAnimation() : !search && icon.current?.stopAnimation());
   const shown = useMemo(() => params.map(asFilter), [params]);
   const statusesOf = (p: MetaParam) => (p.field_path === 'status_id' ? statuses : undefined);
   const lists = shown.filter((p) => kindOf(p, statusesOf(p)) === 'list');
@@ -86,11 +114,11 @@ export function GridSidebar({
   return (
     // It blurs in, then its sections rise in one after another (.rise-in, --i): no blur inside a
     // blurring panel, which is too heavy to paint.
-    <aside aria-label={t('Filters')} className="blur-in rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary lg:absolute lg:inset-0 lg:flex lg:flex-col">
+    <aside aria-label={t('Filters')} className="blur-in rounded-xl bg-primary p-4 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] lg:absolute lg:inset-0 lg:flex lg:flex-col">
       {/* The title stays put; only the list scrolls, inside the card's padding so the scrollbar is shorter. */}
       <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-primary">
-          <FilterLines className="size-4 text-fg-quaternary" aria-hidden="true" />
+          <FilterIcon ref={icon} className="size-4 text-fg-quaternary" />
           {t('Filters')}
         </h2>
         <div className="flex items-center gap-2">
@@ -98,16 +126,6 @@ export function GridSidebar({
             <Button size="sm" color="link-gray" onPress={() => onChange({})}>
               {t('Clear all')}
             </Button>
-          )}
-          {onCollapse && (
-            <ButtonUtility
-              size="xs"
-              color="tertiary"
-              icon={ChevronLeftDouble}
-              tooltip={t('Hide filters')}
-              aria-label={t('Hide filters')}
-              onPress={onCollapse}
-            />
           )}
         </div>
       </div>
@@ -129,7 +147,7 @@ export function GridSidebar({
               ) : kind === 'date' ? (
                 <DatePicker label={label} size="sm" value={value} onChange={(v) => set(p.field_path, v)} />
               ) : (
-                <TypedFilter label={label} type={kind} value={value} onChange={(v) => set(p.field_path, v)} />
+                <TypedFilter label={label} type={kind} value={value} onChange={(v) => set(p.field_path, v)} onTyping={typing} />
               )}
             </section>
           );
@@ -222,7 +240,7 @@ function FacetList({ label, choices, value, loading, onPick }: { label: string; 
 }
 
 /** Text or a number, applied once typing pauses. */
-function TypedFilter({ label, type, value, onChange }: { label: string; type: 'text' | 'number'; value: string; onChange: (value: string) => void }) {
+function TypedFilter({ label, type, value, onChange, onTyping }: { label: string; type: 'text' | 'number'; value: string; onChange: (value: string) => void; onTyping: (on: boolean) => void }) {
   const [text, setText] = useState(value);
   const settled = useDebounced(text);
 
@@ -231,5 +249,5 @@ function TypedFilter({ label, type, value, onChange }: { label: string; type: 't
     if (settled !== value) onChange(settled);
   }, [settled]);
 
-  return <Input label={label} size="sm" type={type} value={text} onChange={setText} placeholder={type === 'text' ? t('Contains…') : undefined} />;
+  return <Input label={label} size="sm" type={type} value={text} onChange={setText} onFocus={() => onTyping(true)} onBlur={() => onTyping(false)} placeholder={type === 'text' ? t('Contains…') : undefined} />;
 }

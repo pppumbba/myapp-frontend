@@ -8,8 +8,8 @@ import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
-import { cx } from '@/utils/cx';
 import { MENU_ICONS } from '../../render/AppView';
+import { IconPicker } from '../../components/IconPicker';
 import { HEIGHTS, WIDTHS } from '../../render/DashboardView';
 import { buttonValues, linkedType, type ActionNode, type ActionValues, type ParamNode, type ParamValues, type ScreenMeta, type StudioMode } from './tree';
 import { t } from '@/i18n';
@@ -17,7 +17,7 @@ import { t } from '@/i18n';
 const WIDTH_NAMES: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const HEIGHT_NAMES: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
 
-const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document'];
+const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document'];
 
 /**
  * A meta something can point at: a saved one (value: its id) or a screen made in this
@@ -183,24 +183,7 @@ export function ParamInspector({
           {pick(t('Screen'), undefined, mode === 'app' ? t('Leave empty for a group that holds other items.') : undefined)}
           <OpenScreen onOpen={onOpen} name={refName} />
           {mode === 'app' && (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-secondary">{t('Icon')}</p>
-              <div className="grid grid-cols-6 gap-1">
-                {Object.entries(MENU_ICONS).map(([name, Icon]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    title={name}
-                    aria-label={name}
-                    aria-pressed={v.icon_cls === name}
-                    onClick={() => onChange({ icon_cls: v.icon_cls === name ? null : name })}
-                    className={cx('flex aspect-square items-center justify-center rounded-md outline-focus-ring focus-visible:outline-2', v.icon_cls === name ? 'bg-brand-solid text-white' : 'text-fg-quaternary ring-1 ring-secondary hover:bg-primary_hover')}
-                  >
-                    <Icon className="size-4" />
-                  </button>
-                ))}
-              </div>
-            </div>
+            <IconPicker label={t('Icon')} size="sm" icons={MENU_ICONS} value={v.icon_cls} onChange={(icon_cls) => onChange({ icon_cls })} />
           )}
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
         </Section>
@@ -294,10 +277,11 @@ export function ParamInspector({
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
           <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} hint={t('{today}, {user_id} and session values work here.')} />
-          {(v.data_type === 'integer' || v.data_type === 'decimal' || v.data_type === 'date') && (
+          {['integer', 'decimal', 'date', 'datetime', 'time'].includes(v.data_type ?? '') && (
             <div className="grid grid-cols-2 gap-3">
               <Input label={t('Min')} size="sm" value={v.min_value ?? ''} onChange={(m) => onChange({ min_value: m || null })} />
               <Input label={t('Max')} size="sm" value={v.max_value ?? ''} onChange={(m) => onChange({ max_value: m || null })} />
+              {['date', 'datetime', 'time'].includes(v.data_type ?? '') && <p className="col-span-2 -mt-1 text-xs text-tertiary">{t('Dates: now, today, today+1, now+2h, {other_field} or a date.')}</p>}
             </div>
           )}
         </Section>

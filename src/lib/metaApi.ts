@@ -64,6 +64,8 @@ export interface Meta {
   image_path?: string | null;
   /** An app's card cover, the same way. */
   cover_path?: string | null;
+  /** An app's background picture, behind its screens, the same way. */
+  background_path?: string | null;
   query_string: string | null;
   json_config: Record<string, unknown> | null;
   type_id: number | null;

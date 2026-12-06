@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell01, CheckDone01, Trash01 } from '@untitledui/icons';
+import { CheckDone01, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
 import { accessApi, type AppNotification, type NotificationPage } from '../lib/accessApi';
 import { notificationsChanged } from '../lib/useUnread';
@@ -10,6 +10,7 @@ import { Alert, IconAction } from '../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** The signed-in user's notifications: newest first, opened to follow their link. */
 export default function NotificationsPage() {
@@ -83,7 +84,7 @@ export default function NotificationsPage() {
 
       {result && items.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-primary px-5 py-12 text-center ring-1 ring-secondary ring-inset">
-          <Bell01 className="size-6 text-fg-quaternary" aria-hidden="true" />
+          <EmptyArt kind="inbox" className="" />
           <p className="text-sm font-semibold text-primary">{onlyUnread ? t("Nothing unread") : t("No notifications yet")}</p>
           <p className="text-sm text-tertiary">{t("When a record is waiting for your next step, it shows up here.")}</p>
         </div>

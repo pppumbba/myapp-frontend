@@ -19,6 +19,7 @@ import { useAppTheme } from '../components/ThemeProvider';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** Bottom tabs hold this many screens; with more, the last tab is More and lists the rest. */
 const TABS = 4;
@@ -275,6 +276,7 @@ export function MobileHome() {
   if (!current?.ref_meta_id) {
     return (
       <div className="rounded-xl bg-primary px-6 py-14 text-center ring-1 ring-secondary">
+        <EmptyArt kind="phone" className="mb-4" />
         <p className="text-md font-semibold text-primary">{t('This app has no screens yet')}</p>
         <p className="mt-1 text-sm text-tertiary">{t('Ask the person who built {name} to add some.', { name: title(def.meta) })}</p>
       </div>

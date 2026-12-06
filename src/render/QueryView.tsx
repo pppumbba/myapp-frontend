@@ -34,7 +34,7 @@ export function QueryView({ def, defaults }: { def: MetaDef; defaults?: Record<s
   }, [def.meta.id]);
 
   return (
-    <section className="space-y-4 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary sm:p-5" aria-label={def.meta.label_name || def.meta.name}>
+    <section className="space-y-4 rounded-xl bg-primary p-4 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] sm:p-5" aria-label={def.meta.label_name || def.meta.name}>
       <div>
         <h2 className="text-lg font-semibold text-primary">{def.meta.label_name || def.meta.name}</h2>
         {def.meta.description && <p className="mt-0.5 text-sm text-tertiary">{def.meta.description}</p>}

@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 // json_config.colors on calendar and gantt metas maps a field value to one of these names.
 export const palette = {
   blue: { chip: 'bg-utility-blue-50 text-utility-blue-700 ring-utility-blue-200', dot: 'bg-utility-blue-500', track: 'bg-utility-blue-100 ring-utility-blue-300' },
@@ -8,12 +10,40 @@ export const palette = {
   gray: { chip: 'bg-utility-neutral-50 text-utility-neutral-700 ring-utility-neutral-200', dot: 'bg-utility-neutral-500', track: 'bg-utility-neutral-100 ring-utility-neutral-300' },
 };
 
-export type Swatch = (typeof palette)[keyof typeof palette];
+/** Classes for a swatch; a colour of its own (a hex code) comes as --swatch in style, which the classes mix from. */
+export interface Swatch {
+  chip: string;
+  dot: string;
+  track: string;
+  style?: CSSProperties;
+}
 
-/** The swatch json_config.colors gives a value, gray when it names none. */
+// The same light fill, darker text and ring as the named colours, mixed from --swatch (light and dark themes alike).
+const own = {
+  chip: 'bg-[color:color-mix(in_srgb,var(--swatch)_14%,var(--color-bg-primary))] text-[color:color-mix(in_oklab,var(--swatch)_70%,var(--color-text-primary))] ring-[color:color-mix(in_srgb,var(--swatch)_45%,transparent)]',
+  dot: 'bg-(--swatch)',
+  track: 'bg-[color:color-mix(in_srgb,var(--swatch)_28%,var(--color-bg-primary))] ring-[color:color-mix(in_srgb,var(--swatch)_60%,transparent)]',
+};
+
+const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** A value that is a colour by itself: a palette name ("red") or a hex code ("fe9a00", "#fe9a00"). */
+export function directColor(value: unknown): string | null {
+  const v = String(value ?? '').trim();
+  if (v in palette) return v;
+  return HEX.test(v) ? `#${v.replace(/^#/, '').toLowerCase()}` : null;
+}
+
+/**
+ * A value's swatch: what json_config.colors names for it (a palette name or a hex code), else the
+ * value itself when it is a colour (e.g. a CASE … END AS color in the query), else gray.
+ */
 export function swatchFor(colors: unknown, value: unknown): Swatch {
-  const name = colors && typeof colors === 'object' ? (colors as Record<string, unknown>)[String(value ?? '')] : undefined;
-  return palette[name as keyof typeof palette] ?? palette.gray;
+  const mapped = colors && typeof colors === 'object' ? (colors as Record<string, unknown>)[String(value ?? '')] : undefined;
+  const color = directColor(mapped) ?? directColor(value);
+  if (!color) return palette.gray;
+  if (color in palette) return palette[color as keyof typeof palette];
+  return { ...own, style: { '--swatch': color } as CSSProperties };
 }
 
 /** Local "YYYY-MM-DD". */

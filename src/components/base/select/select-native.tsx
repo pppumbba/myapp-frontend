@@ -15,6 +15,10 @@ interface NativeSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>
     size?: "sm" | "md" | "lg";
     /** The options to render. Each entry becomes an `option` element showing `label` and submitting `value`. */
     options: { label: string; value: string; disabled?: boolean }[];
+    /** A help icon after the label, showing this on hover. */
+    labelTooltip?: string;
+    /** Shows "(optional)" after the label. */
+    isOptional?: boolean;
 }
 
 const styles = {
@@ -32,7 +36,7 @@ const styles = {
     },
 };
 
-export const NativeSelect = ({ label, hint, options, className, selectClassName, size = "md", ...props }: NativeSelectProps) => {
+export const NativeSelect = ({ label, hint, options, className, selectClassName, size = "md", labelTooltip, isOptional, ...props }: NativeSelectProps) => {
     const id = useId();
     const selectId = `select-native-${id}`;
     const hintId = `select-native-hint-${id}`;
@@ -40,7 +44,7 @@ export const NativeSelect = ({ label, hint, options, className, selectClassName,
     return (
         <div className={cx("w-full in-data-input-wrapper:w-max", className)}>
             {label && (
-                <Label htmlFor={selectId} id={selectId} className="mb-1.5">
+                <Label htmlFor={selectId} id={selectId} className="mb-1.5" tooltip={labelTooltip} isOptional={isOptional}>
                     {label}
                 </Label>
             )}

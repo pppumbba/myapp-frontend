@@ -30,7 +30,8 @@ export function clearRenderCache() {
   lookups.clear();
 }
 
-function loadDef(id: number): Promise<MetaDef> {
+/** One meta and its params, from the session cache (loaded once). */
+export function loadDef(id: number): Promise<MetaDef> {
   let p = defs.get(id);
   if (!p) {
     // Screens show names and labels in the user's language (see languageApi).

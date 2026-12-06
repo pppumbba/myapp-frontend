@@ -5,6 +5,7 @@ import { cx } from '@/utils/cx';
 import { formatDate } from '../Cell';
 import { CountUp, easeOut, staggered, useProgress } from '../../components/motion';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 /*
  * Charts drawn as plain SVG, following one set of mark specs: columns at most 24px thick
@@ -119,7 +120,12 @@ function selectable(onSelect: OnSelect, row: ChartRow, bucket: ChartData['bucket
 }
 
 function Empty() {
-  return <div className="flex h-full min-h-24 items-center justify-center text-sm text-tertiary">{t("Nothing to show for this period.")}</div>;
+  return (
+    <div className="flex h-full min-h-24 flex-col items-center justify-center text-center text-sm text-tertiary">
+      <EmptyArt kind="line" size="sm" className="mb-2" />
+      {t("Nothing to show for this period.")}
+    </div>
+  );
 }
 
 /** Swatch + name for each series; present whenever there are two or more. */

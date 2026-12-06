@@ -106,14 +106,16 @@ function NewSiteModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title={t('New website')} onClose={onClose} size="sm">
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <Input label={t('Name')} isRequired autoFocus value={name} onChange={setName} placeholder={t('Company website')} />
+        </div>
         <div className="modal-footer flex justify-end gap-2">
-          <Button color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button type="submit" isLoading={busy} isDisabled={!name.trim()}>
+          <Button size="xs" type="submit" isLoading={busy} isDisabled={!name.trim()}>
             {t('Make it')}
           </Button>
         </div>

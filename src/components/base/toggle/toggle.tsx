@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { SwitchProps as AriaSwitchProps } from "react-aria-components";
 import { Switch as AriaSwitch } from "react-aria-components";
+import { HelpCircle } from "@untitledui/icons";
+import { Tooltip, TooltipTrigger } from "@/components/base/tooltip/tooltip";
 import { cx } from "@/utils/cx";
 
 interface ToggleBaseProps {
@@ -104,10 +106,12 @@ interface ToggleProps extends AriaSwitchProps {
     hint?: ReactNode;
     /** Renders the compact toggle variant, with a shorter track and a bordered knob that overlaps its edges. */
     slim?: boolean;
+    /** Help text in a tooltip on an icon after the label, as on field labels. The icon sits outside the switch, so pressing it never flips the toggle. */
+    tooltip?: string;
 }
 
-export const Toggle = ({ label, hint, className, size = "sm", slim, ...ariaSwitchProps }: ToggleProps) => {
-    return (
+export const Toggle = ({ label, hint, className, size = "sm", slim, tooltip, ...ariaSwitchProps }: ToggleProps) => {
+    const toggle = (
         <AriaSwitch
             {...ariaSwitchProps}
             className={(state) =>
@@ -144,5 +148,22 @@ export const Toggle = ({ label, hint, className, size = "sm", slim, ...ariaSwitc
                 </>
             )}
         </AriaSwitch>
+    );
+    if (!tooltip) return toggle;
+    return (
+        <div className="flex w-max max-w-full items-start">
+            {toggle}
+            <Tooltip title={tooltip} placement="top">
+                <TooltipTrigger
+                    aria-label={label ? `${label}: ${tooltip}` : tooltip}
+                    className={cx(
+                        "ml-1 shrink-0 cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover",
+                        size === "md" ? "mt-1" : "mt-0.5",
+                    )}
+                >
+                    <HelpCircle className="size-4" />
+                </TooltipTrigger>
+            </Tooltip>
+        </div>
     );
 };

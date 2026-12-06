@@ -10,10 +10,12 @@ import { cx } from '@/utils/cx';
 import { Modal } from '../Modal';
 import { Alert } from '../ui';
 import { ApiError } from '../../lib/api';
-import { chatApi, type ChatSummary, type Person, type SharedRecord } from '../../lib/chatApi';
+import { chatApi, chatAvatarOwner, type ChatSummary, type Person, type SharedRecord } from '../../lib/chatApi';
 import { initials } from '../../lib/initials';
 import { avatarUrl } from '../../lib/avatarApi';
+import { useAuth } from '../../auth/AuthContext';
 import { t } from '@/i18n';
+import { EmptyArt } from '../EmptyArt';
 
 type Target = { chat: ChatSummary } | { person: Person };
 
@@ -22,6 +24,7 @@ const rowLook =
 
 /** Sends a grid row into a chat (one of the user's, or a new direct one with a person) as a record card, with an optional note. */
 export function ShareRecord({ record, onClose }: { record: SharedRecord; onClose: () => void }) {
+  const { user } = useAuth();
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 250);
@@ -95,7 +98,7 @@ export function ShareRecord({ record, onClose }: { record: SharedRecord; onClose
               {shownChats.map((c) =>
                 option(
                   `c${c.id}`,
-                  c.type === 'group' ? <Avatar size="sm" placeholderIcon={Users01} alt={c.name} /> : <Avatar size="sm" src={avatarUrl(c)} initials={initials(c.name)} alt={c.name} />,
+                  c.type === 'group' ? <Avatar size="sm" placeholderIcon={Users01} alt={c.name} /> : <Avatar size="sm" src={avatarUrl(chatAvatarOwner(c, user?.id))} initials={initials(c.name)} alt={c.name} />,
                   c.name,
                   c.type === 'group' ? t('{count} people', { count: c.members.length }) : undefined,
                   { chat: c },
@@ -103,7 +106,7 @@ export function ShareRecord({ record, onClose }: { record: SharedRecord; onClose
               )}
               {shownPeople.map((p) => option(`p${p.id}`, <Avatar size="sm" src={avatarUrl(p)} initials={initials(p.name)} alt={p.name} />, p.name, p.email, { person: p }))}
               {!shownChats.length && !shownPeople.length && (
-                <li className="px-2 py-6 text-center text-sm text-tertiary">{q ? t('No chats or people match') : t('No chats yet. Search for a person.')}</li>
+                <li className="px-2 py-6 text-center text-sm text-tertiary"><EmptyArt kind="plane" size="sm" className="mb-2" />{q ? t('No chats or people match') : t('No chats yet. Search for a person.')}</li>
               )}
             </>
           )}

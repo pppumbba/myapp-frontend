@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
 import { TypeIcon } from '../../components/TypeIcon';
 import { MetaCard, MetaRow } from './MetaCard';
+import { Bone, useRowReveal } from '../../components/RowReveal';
 import { ExcelStructureModal } from './ExcelStructureModal';
 import { MetaContextMenu, ReplaceMetaModal, type MenuAt } from './MetaContextMenu';
 import { MetaFormModal } from './MetaFormModal';
@@ -24,6 +25,8 @@ import { ShareMetaModal } from './ShareMetaModal';
 import { useMetaLibrary } from './useMetaLibrary';
 import type { LibraryEntry } from '../../lib/libraryApi';
 import { t } from '@/i18n';
+import { EmptyArt, type EmptyArtKind } from '../../components/EmptyArt';
+import { useFitHeight } from '../../components/AccessLooks';
 
 const VIEW_KEY = 'metas_view';
 
@@ -49,11 +52,12 @@ const snapshots = new Map<string, Snapshot>();
 /** The user's own lists, each a page of the Meta studio app shown like Metas. */
 export type MetaCollection = 'starred' | 'recent' | 'shared';
 
-const COLLECTIONS: Record<MetaCollection, { title: string; subtitle: string; icon: typeof Star01; empty: string; emptyHint: string; note: (e: LibraryEntry) => string }> = {
+const COLLECTIONS: Record<MetaCollection, { title: string; subtitle: string; icon: typeof Star01; art: EmptyArtKind; empty: string; emptyHint: string; note: (e: LibraryEntry) => string }> = {
   starred: {
     title: 'Starred',
     subtitle: 'Metas you starred, newest first. Star one from its card or its right-click menu.',
     icon: Star01,
+    art: 'starred',
     empty: 'Nothing starred yet',
     emptyHint: 'Star the metas you come back to and they wait for you here.',
     note: (e) => t('Starred {when}', { when: ago(e.at) }),
@@ -62,6 +66,7 @@ const COLLECTIONS: Record<MetaCollection, { title: string; subtitle: string; ico
     title: 'Recent',
     subtitle: 'Metas you opened lately, the last one first.',
     icon: ClockRewind,
+    art: 'recent',
     empty: 'Nothing opened yet',
     emptyHint: 'Metas you open show here, so you can get back to them.',
     note: (e) => t('Opened {when}', { when: ago(e.at) }),
@@ -70,6 +75,7 @@ const COLLECTIONS: Record<MetaCollection, { title: string; subtitle: string; ico
     title: 'Shared with me',
     subtitle: 'Metas others shared with you. You can change them as if you had made them.',
     icon: Share07,
+    art: 'shared',
     empty: 'Nothing shared with you yet',
     emptyHint: 'When someone shares a meta with you, it shows here and you get a notification.',
     note: (e) => (e.by ? t('Shared by {name} {when}', { name: e.by.name, when: ago(e.at) }) : t('Shared {when}', { when: ago(e.at) })),
@@ -96,6 +102,8 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
   const [managingTags, setManagingTags] = useState(false);
   const { isAdmin, user, access } = useAuth();
   const [loading, setLoading] = useState(!saved);
+  // A fresh load: the first cards take the skeletons' places a row at a time (not when going back to a kept list).
+  const [stagger] = useState(() => !saved && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState(restore ? saved!.query : '');
@@ -182,17 +190,30 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
   const [page, setPage] = useState({ key: listKey, count: restore ? saved!.count : PAGE });
   if (page.key !== listKey) setPage({ key: listKey, count: PAGE });
   const shown = visible.slice(0, page.key === listKey ? page.count : PAGE);
+  // A fresh load: the cards take the skeletons' places a row at a time (components/RowReveal).
+  const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(shown, { ready: !(loading || (look && !library)), enabled: stagger });
   const showMore = useCallback(() => setPage((p) => ({ ...p, count: p.count + PAGE })), []);
 
-  // Kept up to date so leaving the page can save it; the scroll is read as it goes, before the next page moves it.
+  // Only the cards scroll: their box reaches the bottom of the window, under the header and toolbar.
+  const cardsBox = useFitHeight<HTMLDivElement>({ min: 320 });
+  const scrolled = useRef(saved?.scrollY ?? 0);
+
+  // Kept up to date so leaving the page can save it; the box's scroll is noted as it goes (onScroll below).
   const current = useRef<Omit<Snapshot, 'scrollY'> | null>(null);
   current.current = loading ? null : { allMetas, types, options, tags, query, typeFilter, tagFilter, count: page.count };
   useLayoutEffect(() => {
-    if (restore) window.scrollTo(0, saved!.scrollY);
     return () => {
-      if (current.current) snapshots.set(snapshotKey, { ...current.current, scrollY: window.scrollY });
+      if (current.current) snapshots.set(snapshotKey, { ...current.current, scrollY: scrolled.current });
     };
   }, []);
+  // Coming back: the box scrolls to where it was once it has its height (before that it is not a scroller yet).
+  const restored = useRef(!restore);
+  useLayoutEffect(() => {
+    const box = cardsBox.ref.current;
+    if (restored.current || cardsBox.height === undefined || !box) return;
+    box.scrollTop = saved!.scrollY;
+    restored.current = true;
+  }, [cardsBox.height]);
 
   const tagCounts = useMemo(() => {
     const byTag = new Map<number, number>();
@@ -295,9 +316,8 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
         </p>
       )}
 
-      {/* Toolbar: type and tag filters, search, view toggle. It stays at the top while the list scrolls,
-          on the page colour edge to edge (the negative margins cover the main area's padding). */}
-      <div className="sticky top-0 z-20 -mx-4 mb-4 flex flex-col gap-3 bg-secondary px-4 py-3 sm:-mx-6 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      {/* Toolbar: type and tag filters, search, view toggle. It stays put: only the cards under it scroll. */}
+      <div className="mb-1 flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <TypeFilterMenu types={types} counts={counts} total={metas.length} value={typeFilter} onChange={setTypeFilter} />
           <TagFilterMenu tags={tags} counts={tagCounts} value={tagFilter} onChange={setTagFilter} />
@@ -340,12 +360,21 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
         </div>
       </div>
 
+      {/* The only part that scrolls, down to the bottom of the window. The padding inside (taken back by the negative
+          margins) keeps the cards' shadows from being cut off at its edges. */}
+      <div
+        ref={cardsBox.ref}
+        style={{ height: cardsBox.height }}
+        onScroll={(e) => (scrolled.current = e.currentTarget.scrollTop)}
+        data-scroll-root
+        className="-mx-2 -mt-1 overflow-y-auto px-2 pt-1 pb-4"
+      >
       {loading || (look && !library) ? (
-        <SkeletonGrid />
+        <SkeletonGrid view={view} />
       ) : metas.length === 0 && look ? (
-        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
-          <look.icon className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
-          <p className="mt-3 text-md font-semibold text-primary">{t(look.empty)}</p>
+        <div className="px-6 py-14 text-center">
+          <EmptyArt kind={look.art} />
+          <p className="mt-4 text-md font-semibold text-primary">{t(look.empty)}</p>
           <p className="mt-1 text-sm text-tertiary">{t(look.emptyHint)}</p>
           <Link to="/metas" className="mt-4 inline-block text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover">
             {t('Browse metas')}
@@ -354,7 +383,8 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
       ) : metas.length === 0 ? (
         <EmptyState types={types} onCreate={() => setCreating(true)} />
       ) : visible.length === 0 ? (
-        <div className="rounded-xl bg-primary px-6 py-12 text-center shadow-xs ring-1 ring-secondary ring-inset">
+        <div className="px-6 py-12 text-center">
+          <EmptyArt kind="cubes" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('No metas match these filters.')}</p>
           <p className="mt-1 text-sm text-tertiary">{t('Try another search, type or tag.')}</p>
           <Button
@@ -371,23 +401,30 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
         </div>
       ) : view === 'grid' ? (
         <>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-            {shown.map((m) => (
+          <div ref={revealRef} className={`grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 ${revealClass}`}>
+            {drawn.map((m) => (
               <MetaCard key={m.id} meta={m} onMenu={openMenu} starred={starred.has(m.id)} onStar={onStar} note={noteOf(m)} />
+            ))}
+            {Array.from({ length: waiting }, (_, i) => (
+              <CardBone key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={visible.length} onMore={showMore} />
         </>
       ) : (
         <>
-          <div className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
-            {shown.map((m) => (
+          <div ref={revealRef} className={`divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] ${revealClass}`}>
+            {drawn.map((m) => (
               <MetaRow key={m.id} meta={m} onMenu={openMenu} starred={starred.has(m.id)} onStar={onStar} note={noteOf(m)} />
+            ))}
+            {Array.from({ length: waiting }, (_, i) => (
+              <RowBone key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={visible.length} onMore={showMore} />
         </>
       )}
+      </div>
 
       {creating && (
         <MetaFormModal
@@ -426,7 +463,7 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
         />
       )}
 
-      {sharing && <ShareMetaModal meta={sharing} onClose={() => setSharing(null)} onShared={(n) => setNotice(n)} />}
+      {sharing && <ShareMetaModal meta={sharing} onClose={() => setSharing(null)} onShared={(n) => setNotice(n)} onShareFailed={(n) => setNotice((current) => (current === n ? null : current))} />}
 
       {replacing && (
         <ReplaceMetaModal
@@ -458,11 +495,36 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
   );
 }
 
-function SkeletonGrid() {
+/** A card still to come: its shape, pulsing. The cards take these places a row at a time (useRowReveal). */
+function CardBone() {
+  return <Bone className="aspect-[4/3]" />;
+}
+
+/** A list row still to come. */
+function RowBone() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3" aria-label={t('Loading metas')}>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-36 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+    <div aria-hidden="true" className="flex items-center gap-4 px-4 py-3 motion-safe:[&_.bone]:animate-pulse">
+      <div className="bone size-10 shrink-0 rounded-lg bg-secondary" />
+      <div className="flex-1 space-y-2">
+        <div className="bone h-4 w-1/3 rounded bg-secondary" />
+        <div className="bone h-3 w-1/5 rounded bg-secondary" />
+      </div>
+    </div>
+  );
+}
+
+/** While the metas load: as many bones as the first cards that will replace them, in the page's view. */
+function SkeletonGrid({ view }: { view: string }) {
+  return view === 'grid' ? (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3" aria-busy="true" aria-label={t('Loading metas')}>
+      {Array.from({ length: 12 }, (_, i) => (
+        <CardBone key={i} />
+      ))}
+    </div>
+  ) : (
+    <div className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-busy="true" aria-label={t('Loading metas')}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <RowBone key={i} />
       ))}
     </div>
   );
@@ -477,7 +539,7 @@ const PAGE = 100;
 function EmptyState({ types, onCreate }: { types: MetaType[]; onCreate: () => void }) {
   const shown = types.length ? types.slice(0, 5).map((item) => item.code) : ['app', 'datagrid', 'form', 'calendar', 'tabs'];
   return (
-    <div className="rounded-2xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary ring-inset">
+    <div className="px-6 py-14 text-center">
       <div className="mx-auto flex max-w-md justify-center gap-3">
         {shown.map((code) => (
           <TypeIcon key={code} code={code} size="lg" />

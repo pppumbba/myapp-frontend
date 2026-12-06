@@ -17,6 +17,7 @@ import { DrilldownHost } from '../render/DrilldownHost';
 import { WIDGET_ICONS, WidgetBlock, widgetIcon } from '../render/WidgetView';
 import { PropsEditor } from './metas/PropsEditor';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 /** The renderers the frontend draws (backend: Widget::RENDERERS). */
 const RENDERERS = ['section', 'divider', 'spacer', 'heading', 'text', 'image', 'callout', 'button', 'links', 'stat', 'hero', 'list', 'meta', 'chart', 'iframe', 'composite', 'records', 'photo', 'table', 'schedule', 'carousel', 'gallery', 'accordion', 'collapse', 'tabs', 'quote', 'webform', 'social'];
@@ -256,7 +257,8 @@ function WidgetModal({
 
   return (
     <Modal title={widget ? t('Edit {name}', { name: widget.name }) : t("New widget")} onClose={onClose} size="xl">
-      <form onSubmit={onSubmit} className="space-y-6">
+      <form onSubmit={onSubmit} className="modal-split space-y-6">
+        <div className="modal-scroll space-y-6">
         {error && <Alert>{error}</Alert>}
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
@@ -311,13 +313,14 @@ function WidgetModal({
             </div>
           </div>
         </div>
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-          <Button size="md" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t("Cancel")}
           </Button>
-          <Button size="md" type="submit" isLoading={saving} showTextWhileLoading>
+          <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
             {widget ? t("Save changes") : t("Add widget")}
-          </Button>
+          </SaveButton>
         </div>
       </form>
     </Modal>

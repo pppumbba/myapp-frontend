@@ -48,6 +48,7 @@ import { MetaView } from './MetaView';
 import { useDrilldown } from './drilldown';
 import { Carousel, Gallery, picturesOf, ratioOf, rowsOf, Tabs } from './widgetParts';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** A library entry's icon (widgets.icon), for the palette and the library page. */
 const icons: Record<string, FC<{ className?: string }>> = {
@@ -176,7 +177,7 @@ export function WidgetBlock({
 
   switch (widget.renderer) {
     case 'section': {
-      const bg = { none: '', card: 'rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary sm:p-6', subtle: 'rounded-2xl bg-secondary p-5 sm:p-6', brand: 'rounded-2xl bg-brand-section_subtle p-5 sm:p-6' }[str(v.background)] ?? '';
+      const bg = { none: '', card: 'rounded-2xl bg-primary p-5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] sm:p-6', subtle: 'rounded-2xl bg-secondary p-5 sm:p-6', brand: 'rounded-2xl bg-brand-section_subtle p-5 sm:p-6' }[str(v.background)] ?? '';
       return (
         <section className={bg} aria-label={str(v.title) || undefined}>
           {(str(v.title) || str(v.subtitle)) && (
@@ -390,7 +391,7 @@ export function WidgetBlock({
                     type="button"
                     disabled={!can(l)}
                     onClick={() => open(l, str(l.label))}
-                    className="group flex h-full w-full items-start gap-3 rounded-xl bg-primary p-4 text-left shadow-xs ring-1 ring-secondary transition duration-100 ease-linear outline-focus-ring ring-inset hover:bg-primary_hover focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="group flex h-full w-full items-start gap-3 rounded-xl bg-primary p-4 text-left shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] transition duration-100 ease-linear outline-focus-ring ring-inset hover:bg-primary_hover focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-primary">{str(l.label)}</span>
@@ -412,7 +413,7 @@ export function WidgetBlock({
       const trend = str(v.trend);
       const Trend = trend === 'up' ? TrendUp01 : trend === 'down' ? TrendDown01 : null;
       return (
-        <div className="h-full rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary">
+        <div className="h-full rounded-xl bg-primary p-5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
           <p className="text-sm font-medium text-tertiary">{str(v.label)}</p>
           <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
             <p className="text-display-sm font-semibold text-primary tabular-nums">{str(v.value)}</p>
@@ -767,11 +768,11 @@ function RecordsBlock({ values: v }: { values: Record<string, unknown> }) {
       {result.missing_filters?.length ? (
         <p className="text-sm text-tertiary">{t('This grid needs {fields} before it shows records.', { fields: result.missing_filters.join(', ') })}</p>
       ) : !rows.length ? (
-        <p className="rounded-xl bg-primary px-4 py-6 text-center text-sm text-tertiary ring-1 ring-secondary">{str(v.empty_text) || t('Nothing here yet.')}</p>
+        <div className="rounded-xl bg-primary px-4 py-6 text-center text-sm text-tertiary ring-1 ring-secondary"><EmptyArt kind="shapes" size="sm" className="mb-2" />{str(v.empty_text) || t('Nothing here yet.')}</div>
       ) : !lines.length ? (
         <Placeholder icon={List} text={t('Add lines to “Each record shows”, e.g. {name}.')} />
       ) : layout === 'table' ? (
-        <div className="overflow-x-auto rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+        <div className="overflow-x-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
           <table className="w-full text-left text-sm">
             <thead className="bg-secondary text-xs text-tertiary">
               <tr>
@@ -808,14 +809,14 @@ function RecordsBlock({ values: v }: { values: Record<string, unknown> }) {
         <ul className={cx('grid gap-3', { '1': '', '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3' }[str(v.columns)] ?? '@xl:grid-cols-2')}>
           {rows.map((row, r) => (
             <li key={r}>
-              <button type="button" disabled={!open} onClick={() => open?.(row)} className={cx(rowButton, 'h-full rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary ring-inset', open && 'hover:bg-primary_hover')}>
+              <button type="button" disabled={!open} onClick={() => open?.(row)} className={cx(rowButton, 'h-full rounded-xl bg-primary p-4 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] ring-inset', open && 'hover:bg-primary_hover')}>
                 {body(row)}
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+        <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
           {rows.map((row, r) => (
             <li key={r}>
               <button type="button" disabled={!open} onClick={() => open?.(row)} className={cx(rowButton, 'px-4 py-3', open && 'hover:bg-primary_hover')}>

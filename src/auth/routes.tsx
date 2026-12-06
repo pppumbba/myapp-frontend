@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { useAuthProviders } from '../lib/authProviders';
 import type { Feature } from '../lib/accessApi';
 import { t } from '@/i18n';
 
@@ -98,6 +99,22 @@ export function GuestRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
   if (user) return <Navigate to={returnPath()} replace />;
+  return <>{children}</>;
+}
+
+/** Sign-up: in the single edition there is none, so it goes to the login page. */
+export function SignUpRoute({ children }: { children: ReactNode }) {
+  const providers = useAuthProviders();
+  if (!providers) return <FullPageSpinner />;
+  if (!providers.register) return <Navigate to="/login" replace />;
+  return <GuestRoute>{children}</GuestRoute>;
+}
+
+/** Many-customer pages (invite codes, making or joining a customer): home in the single edition. */
+export function MultiOnlyRoute({ children }: { children: ReactNode }) {
+  const providers = useAuthProviders();
+  if (!providers) return <FullPageSpinner />;
+  if (providers.single) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 

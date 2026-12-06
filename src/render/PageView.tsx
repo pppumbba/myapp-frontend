@@ -5,6 +5,7 @@ import { Alert } from '../components/ui';
 import { useMetaDef, type MetaDef } from './definitions';
 import { PageItems, WidgetBlock } from './WidgetView';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** A page meta: its widgets, laid out on the 12-column grid, sections holding theirs. */
 export function PageView({ def }: { def: MetaDef }) {
@@ -26,14 +27,20 @@ export function PageView({ def }: { def: MetaDef }) {
   if (!page) return <div className="h-64" aria-busy="true" />;
   if (!page.items.length) {
     return (
-      <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
+      <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+        <EmptyArt kind="browser" className="mb-4" />
         <p className="text-md font-semibold text-primary">{t("This page is empty")}</p>
         <p className="mt-1 text-sm text-tertiary">{t("Add widgets to it in the page builder.")}</p>
       </div>
     );
   }
 
-  return <PageItems items={page.items} />;
+  // Tabular figures in every widget (stats, lists, tables); contents adds no box, so the layout is untouched.
+  return (
+    <div className="contents tabular-nums">
+      <PageItems items={page.items} />
+    </div>
+  );
 }
 
 /** A widget meta on its own: its library entry drawn with its settings. */
@@ -48,7 +55,11 @@ export function WidgetMetaView({ def }: { def: MetaDef }) {
   if (!widgetId) return <Alert>{t("This widget has no library entry yet. Pick one in the builder.")}</Alert>;
   if (!widgets) return <div aria-busy="true" className="h-32 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
   if (!widget) return <Alert>{t("This widget's library entry is inactive or was removed.")}</Alert>;
-  return <WidgetBlock widget={widget} config={def.meta.json_config} />;
+  return (
+    <div className="contents tabular-nums">
+      <WidgetBlock widget={widget} config={def.meta.json_config} />
+    </div>
+  );
 }
 
 /** Loads a widget meta by id, for previews in the builder. */

@@ -12,6 +12,7 @@ import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { MetaLookupDialog, MetaLookupField, metaChoices } from './MetaLookupField';
 import { t, tLabels } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const OPS: { value: ConditionOp; label: string }[] = [
   { value: '=', label: 'is' },
@@ -153,7 +154,7 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
   }, [meta.id, missing]);
 
   if (error && !steps) return <Alert>{error}</Alert>;
-  if (!steps) return <div className="h-96 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />;
+  if (!steps) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
 
   const touch = () => {
     setDirty(true);
@@ -447,7 +448,7 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
   const editingValueStep = editingValue ? stepByKey.get(editingValue.step) : undefined;
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="process-flow-title">
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="process-flow-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div>
           <h2 id="process-flow-title" className="flex items-center gap-2 text-md font-semibold text-primary">
@@ -479,9 +480,9 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
           <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
             {t('Add a step')}
           </Button>
-          <Button size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
             {t('Save flow')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 

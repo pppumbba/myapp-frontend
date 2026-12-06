@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BarChart01, Table } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
 import { chartApi, type ChartConfig, type ChartData, type ChartRow, type DateRange } from '../lib/chartApi';
 import type { MetaParam } from '../lib/metaApi';
 import { Alert, IconAction } from '../components/ui';
-import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
+import { SlidingButtonGroup } from '@/components/base/button-group/sliding-button-group';
 import { cx } from '@/utils/cx';
 import { ChartTable, ChartView, rowName } from './charts/ChartView';
 import { title, useMetaDef, useMetaDefs, type MetaDef } from './definitions';
@@ -12,6 +12,7 @@ import { BlurWords, wordCount } from '../components/motion';
 import { drilldownOf, drillParams, periodRange, useDrilldown } from './drilldown';
 import { ymd } from './palette';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** Widths a chart can take on the dashboard's 12-column grid, and the rows it can span. */
 export const WIDTHS = [3, 4, 6, 8, 9, 12] as const;
@@ -95,7 +96,8 @@ export function DashboardView({ def }: { def: MetaDef }) {
           })}
         </DashboardGrid>
       ) : (
-        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
+        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+          <EmptyArt kind="bars" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('This dashboard has no charts yet')}</p>
           <p className="mt-1 text-sm text-tertiary">{t('Place chart metas on it in the builder.')}</p>
         </div>
@@ -110,71 +112,15 @@ export function DashboardGrid({ children }: { children: ReactNode }) {
 }
 
 export function DateRangePresets({ value, onChange }: { value: Preset; onChange: (p: Preset) => void }) {
-  const group = useRef<HTMLDivElement>(null);
-  const thumb = useRef<HTMLSpanElement>(null);
-  const last = useRef<{ left: number; width: number } | null>(null);
-  const [place, setPlace] = useState<{ left: number; width: number } | null>(null);
-
-  // One highlight behind the picked range. A new pick springs it across, stretching on the way:
-  // the edge in front gets there first, the one behind catches up, a little overshoot, settled.
-  useLayoutEffect(() => {
-    const picked = group.current?.querySelector<HTMLElement>(`[data-range="${value}"]`);
-    const next = picked ? { left: picked.offsetLeft, width: picked.offsetWidth } : null;
-    const before = last.current;
-    last.current = next;
-    setPlace(next);
-    const el = thumb.current;
-    if (!el || !next || !before || before.left === next.left || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const dx = before.left - next.left;
-    const w = next.width;
-    const right = dx < 0;
-    const at = (left: number, width: number) => `translateX(${left}px) scaleX(${width / w})`;
-    el.animate(
-      [
-        { transform: at(dx, before.width), offset: 0, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
-        { transform: right ? at(dx * 0.6, w - dx * 0.6) : at(-2, dx * 0.6 + before.width + 2), offset: 0.4, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' },
-        { transform: right ? at(4, w - 3) : at(-4, w - 3), offset: 0.72, easing: 'ease-out' },
-        { transform: at(0, w), offset: 1 },
-      ],
-      { duration: 560 },
-    );
-  }, [value]);
-
   return (
-    <ButtonGroup
-      ref={group}
-      size="sm"
+    <SlidingButtonGroup
       aria-label={t('Date range')}
-      selectedKeys={[value]}
-      disallowEmptySelection
-      onSelectionChange={(keys) => {
-        const [next] = [...keys];
-        if (next) onChange(next as Preset);
-      }}
-      // It blurs in, then its buttons one after another (.cards-in, --i), the highlight with the picked one.
-      className="blur-in cards-in bg-primary"
-    >
-      {place && (
-        <span
-          ref={thumb}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 origin-left rounded-lg bg-secondary ring-1 ring-primary ring-inset will-change-transform"
-          style={{ left: place.left, width: place.width, '--i': presets.findIndex((p) => p.id === value) + 1 } as React.CSSProperties}
-        />
-      )}
-      {presets.map((p, i) => (
-        // See-through, so the sliding highlight shows behind the picked one.
-        <ButtonGroupItem
-          key={p.id}
-          id={p.id}
-          data-range={p.id}
-          style={{ '--i': i + 1 } as React.CSSProperties}
-          className="relative z-10 bg-transparent hover:bg-primary_hover/60 selected:bg-transparent"
-        >
-          {t(p.label)}
-        </ButtonGroupItem>
-      ))}
-    </ButtonGroup>
+      value={value}
+      options={presets.map((p) => ({ id: p.id, label: t(p.label) }))}
+      onChange={onChange}
+      // It blurs in, then its buttons one after another (.cards-in, --i).
+      className="blur-in cards-in"
+    />
   );
 }
 
@@ -243,7 +189,9 @@ export function ChartCard({
   return (
     <section
       aria-label={name || t('Chart')}
-      className={cx('flex min-w-0 flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary', className)}
+      // Like the datagrid: a soft shadow, no border; dark mode swaps the shadow for a faint light glow.
+      // Tabular figures everywhere in it (axes, tooltips, KPI, table; SVG text inherits it), so numbers line up.
+      className={cx('flex min-w-0 flex-col rounded-xl bg-primary p-4 tabular-nums shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]', className)}
       style={{ ...style, height }}
     >
       <header className="mb-2 flex items-start gap-2">

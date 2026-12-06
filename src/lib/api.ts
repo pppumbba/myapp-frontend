@@ -71,13 +71,15 @@ const QUIET = [
   /^\/chats(\/|\?|$)/,
   // A read sent as POST (many ids): it saves nothing.
   /^\/metas\/\d+\/consolidate\//,
+  // A form script's fill(): rows read by code.
+  /^\/run\/rows$/,
 ];
 
 /**
  * Writes that change nothing a screen is built from, so the kept setup reads stay (the messenger
  * writes every few seconds; opening or starring a meta notes it for the Meta studio lists).
  */
-const KEEPS_SETUP = /^\/(chats(\/|\?|$)|metas\/\d+\/(viewed|star)$)/;
+const KEEPS_SETUP = /^\/(chats(\/|\?|$)|metas\/\d+\/(viewed|star)$|run\/rows$)/;
 
 /** What the toast says for a write that worked. */
 const DONE: [RegExp, string][] = [
@@ -123,6 +125,15 @@ export function whenCustomerLost(handler: CustomersHandler | null): void {
   onCustomerLost = handler;
 }
 
+type WriteListener = (ok: boolean) => void;
+const writeListeners = new Set<WriteListener>();
+
+/** Hears how every write ends (ok or not), e.g. for a Save button to play its check. Returns the unsubscribe. */
+export function onWrite(listener: WriteListener): () => void {
+  writeListeners.add(listener);
+  return () => void writeListeners.delete(listener);
+}
+
 /** 409 "Pick a customer." and 403 "You are no longer in this customer." carry the person's customers: off to pick one. */
 function customerLost(err: ApiError): boolean {
   const customers = err.body?.customers;
@@ -143,9 +154,11 @@ export function api<T>(path: string, { notify = true, ...options }: ApiOptions =
           if (notify && !QUIET.some((re) => re.test(path))) {
             toast(t(method === 'DELETE' ? 'Deleted' : (DONE.find(([re]) => re.test(path.split('?')[0]))?.[1] ?? 'Saved')));
           }
+          writeListeners.forEach((l) => l(true));
           return data;
         },
         (err) => {
+          writeListeners.forEach((l) => l(false));
           if (notify) tell(err, path, true);
           throw err;
         },

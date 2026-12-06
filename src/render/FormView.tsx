@@ -13,15 +13,17 @@ import { Alert } from '../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { ComboField } from '../components/ComboField';
 import { DatePicker } from '../components/DatePicker';
+import { TimePicker } from '../components/TimePicker';
+import { limitsOf } from './dateLimits';
 import { Input } from '@/components/base/input/input';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { formatNumber } from './Cell';
-import { blankLine, DetailSection, detailPayload, lineAmount, newLines, startLines, type Line } from './DetailLines';
+import { blankLine, DetailSection, detailPayload, isViewOnly, lineAmount, newLines, startLines, type Line } from './DetailLines';
 import { applyFormulas, formulaOf } from './formula';
 import { autonumberFields, autonumberOf, detailParams, filledFrom, isOneToOne, optionsOf, primaryKey, title, useDetailTree, useMetaDef, visibleParams } from './definitions';
 import { startValues, toPayload, type Values } from './formValues';
-import { lineChanges, runScript, scriptsOf, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
+import { lineChanges, runScript, scriptChanges, scriptsOf, type ScriptContext, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
 import { LookupField } from './LookupField';
 import { FileField } from './FileField';
 import { DocumentCard, DocumentEditor } from './DocumentEditor';
@@ -32,7 +34,10 @@ import { useAppMetaId } from './appContext';
 import { criteriaPasses, type CriteriaVars } from './criteria';
 import type { DetailNode } from './definitions';
 import { BlurWords, wordCount } from '../components/motion';
+import { CheckIcon } from '../components/animated-icons/CheckIcon';
+import type { AnimatedIconHandle } from '../components/animated-icons/BellIcon';
 import { t } from '@/i18n';
+import { useFormShortcuts, type FormShortcut } from './formShortcuts';
 
 const wide = (f: MetaParam) => f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f);
 
@@ -163,6 +168,8 @@ export function FormView({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  /** The Save button's check: draws in on hover and after each save. */
+  const saveCheck = useRef<AnimatedIconHandle>(null);
   // The forms its process flow saved along with it.
   const [alsoSaved, setAlsoSaved] = useState<ProcessRun[]>([]);
   const [nextNumbers, setNextNumbers] = useState<Record<string, string>>({});
@@ -177,14 +184,31 @@ export function FormView({
   // Scripts: the form's own, and each line form's (by detail field).
   const scripts = useMemo(() => scriptsOf(def?.meta), [def]);
   const lineScripts = useMemo(() => Object.fromEntries((tree ?? []).map((n) => [n.detail.field_path, scriptsOf(n.def.meta)])), [tree]);
+  // What scripts' fill() and getLookupValue() need: the fields, and how a detail's lines are made from rows.
+  const scriptContext = useMemo<ScriptContext>(
+    () => ({
+      params: def?.params ?? [],
+      details: Object.fromEntries((tree ?? []).map((n) => [n.detail.field_path, { params: n.def.params, build: (rows: DataRow[]) => newLines(n, rows) }])),
+      record: { key: primaryKey(def?.params ?? []), id: currentId },
+    }),
+    [def, tree, currentId],
+  );
   // Fields a script hid or made read-only, and what its message() calls said.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [locked, setLocked] = useState<Set<string>>(() => new Set());
   const [notes, setNotes] = useState<string[]>([]);
   // The latest state, for scripts started by an event (state set during it isn't rendered yet).
   const latest = useRef<ScriptState>({ values: {}, lines: {}, hidden, readonly: locked });
+  /** The latest event-script run per field, so an older one finishing late is dropped (set). */
+  const eventRuns = useRef<Record<string, number>>({});
+  /** Fields typed in since their last event script (json_config.event_on 'blur'). */
+  const typed = useRef(new Set<string>());
   latest.current = { values: values ?? {}, lines, hidden, readonly: locked };
   const mode: ScriptEvent['mode'] = currentId ? 'edit' : 'new';
+  // Ctrl+S saves, Ctrl+Shift+S saves and adds (formShortcuts); what they do is set below, once the form is loaded.
+  const formRef = useRef<HTMLFormElement>(null);
+  const shortcut = useRef<((kind: FormShortcut) => void) | null>(null);
+  useFormShortcuts(formRef, (kind) => shortcut.current?.(kind));
 
   // Why a calculated field's formula failed, by field (shown under it).
   const [formulaErrors, setFormulaErrors] = useState<Record<string, string>>({});
@@ -213,7 +237,7 @@ export function FormView({
    */
   async function script(kind: ScriptKind, state: ScriptState, event: Omit<ScriptEvent, 'mode'>, lineOf?: { detail: string; index: number }) {
     try {
-      const result = await runScript(lineOf ? (lineScripts[lineOf.detail] ?? {}) : scripts, kind, state, { ...event, mode }, lineOf);
+      const result = await runScript(lineOf ? (lineScripts[lineOf.detail] ?? {}) : scripts, kind, state, { ...event, mode }, lineOf, scriptContext);
       if (result.messages.length) setNotes(result.messages);
       return result;
     } catch (err) {
@@ -290,11 +314,32 @@ export function FormView({
   if (!def || !tree || !values) return <FormSkeleton fields={fields} details={def ? detailParams(def.params).length : 0} />;
 
   /** A field changed: take it (and what a lookup fills), then let the event script react. */
-  const set = async (field: string, value: string | boolean, fill?: Record<string, string>) => {
+  const set = async (field: string, value: string | boolean, fill?: Record<string, string>, typing = false) => {
     setSaved(false);
     const state = { ...latest.current, values: { ...latest.current.values, ...fill, [field]: value } };
     adopt(state);
-    if (scripts.event) adopt((await script('event', state, { field, value })).state);
+    if (typing) {
+      typed.current.add(field); // json_config.event_on 'blur': the script waits for commit()
+      return;
+    }
+    await runEvent(field, value, state);
+  };
+
+  /** A field with json_config.event_on 'blur' was left (or Enter pressed): its event script runs once, if it was typed in. */
+  const commit = async (field: string) => {
+    if (!typed.current.delete(field)) return;
+    await runEvent(field, latest.current.values[field] ?? '', latest.current);
+  };
+
+  const runEvent = async (field: string, value: string | boolean, state: ScriptState) => {
+    if (!scripts.event) return;
+    // A script that waits on the server (run, fill) may finish after more typing: only its own
+    // changes are laid over the form as it is by then, and a newer change of the same field wins.
+    const seq = (eventRuns.current[field] ?? 0) + 1;
+    eventRuns.current[field] = seq;
+    const result = (await script('event', state, { field, value })).state;
+    if (eventRuns.current[field] !== seq) return;
+    adopt(scriptChanges(state, result, latest.current));
   };
 
   /**
@@ -352,7 +397,8 @@ export function FormView({
   );
 
   // The form's layout (json_config.layout): its fields and details in groups (their
-  // json_config.group), as titled sections, tabs or wizard steps. Without groups it is one grid.
+  // json_config.group), as titled sections, tabs, a sidebar of sections (one shown at a time) or
+  // wizard steps. Without groups it is one grid.
   const layout = LAYOUTS.find((l) => l === config.layout) ?? null;
   const groups = layout ? formGroups(fields.filter((f) => !hidden.has(f.field_path)), shown.nodes) : [];
   const grouped = groups.length > 1 || (groups.length === 1 && groups[0].name !== '');
@@ -382,7 +428,8 @@ export function FormView({
   function payload(state: ScriptState): DataRow {
     const out = { ...toPayload(fields, state.values), ...fixed };
     totals.forEach((sum, field) => (out[field] = Math.round(sum * 100) / 100));
-    applicable(state).nodes.forEach((n) => (out[n.detail.field_path] = detailPayload(n, state.lines[n.detail.field_path] ?? [])));
+    // A view-only detail only shows what a script put there; it is never sent.
+    applicable(state).nodes.filter((n) => !isViewOnly(n.detail)).forEach((n) => (out[n.detail.field_path] = detailPayload(n, state.lines[n.detail.field_path] ?? [])));
     if (appMetaId) out._context = { app_meta_id: appMetaId };
     return out;
   }
@@ -421,6 +468,7 @@ export function FormView({
         if (after.stopped) setError(after.stopped);
       }
       setEditing(null);
+      saveCheck.current?.startAnimation();
       if (next === 'print' && printWith) setPrinting({ id: String(row[primaryKey(def.params)]), row, def: printWith });
       else afterSave(row, next === 'print' ? 'save' : next);
     } catch (err) {
@@ -444,6 +492,12 @@ export function FormView({
     else submit('save');
   }
   const canAdd = config.save_and_add !== false && (embedded || !!currentId);
+  // Like the buttons: on a wizard step before the last both go Next; without Save and add, Ctrl+Shift+S just saves.
+  shortcut.current = (kind) => {
+    if (saving || printing || editing || showHistory) return;
+    if (midStep) goNext();
+    else submit(kind === 'add' && canAdd ? 'add' : 'save');
+  };
 
   /** One field of the form, in the grid. */
   const renderField = (f: MetaParam) => {
@@ -497,16 +551,18 @@ export function FormView({
           />
         ) : readOnly ? (
           <fieldset disabled className="contents">
-            <Field param={f} value={values[f.field_path]} error={fe(f.field_path)} onChange={() => {}} />
+            <Field param={f} value={values[f.field_path]} error={fe(f.field_path)} onChange={() => {}} isDisabled />
           </fieldset>
         ) : (
           <Field
             param={f}
             value={values[f.field_path]}
+            limits={limitsOf(f, values ?? {})}
             error={fe(f.field_path)}
             hint={auto && next ? t('Leave blank for {next}.', { next }) : undefined}
             optional={!!auto && !recordId}
-            onChange={(v, fill) => set(f.field_path, v, fill)}
+            onChange={(v, fill, typing) => set(f.field_path, v, fill, typing)}
+            onCommit={() => commit(f.field_path)}
           />
         )}
       </div>
@@ -526,7 +582,7 @@ export function FormView({
 
   const form = (
     // In a modal only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css).
-    <form onSubmit={onSubmit} className="modal-split space-y-5 animate-in fade-in duration-200 motion-reduce:animate-none">
+    <form ref={formRef} onSubmit={onSubmit} className="modal-split space-y-5 tabular-nums animate-in fade-in duration-200 motion-reduce:animate-none">
       <div className="modal-scroll space-y-5">
         {error && <Alert>{error}</Alert>}
         {notes.length > 0 && (
@@ -580,6 +636,24 @@ export function FormView({
               </TabPanel>
             ))}
           </Tabs>
+        ) : layout === 'sidebar' ? (
+          // The sections listed down the side; only the picked one's fields are shown.
+          <Tabs orientation="vertical" selectedKey={String(active)} onSelectionChange={(k) => goTo(Number(k))} className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-8">
+            <TabList type="button-gray" size="sm" aria-label={title(def.meta)} className="w-full shrink-0 sm:sticky sm:top-0 sm:w-44">
+              {groups.map((g, i) => (
+                <Tab key={g.name} id={String(i)} className="w-full justify-between">
+                  {groupName(g)}
+                  {groupHasError(g, fieldErrors) && <span className="size-1.5 rounded-full bg-error-solid" role="img" aria-label={t('Has errors')} />}
+                </Tab>
+              ))}
+            </TabList>
+            {groups.map((g, i) => (
+              <TabPanel key={g.name} id={String(i)} className="min-w-0 flex-1">
+                <h3 className="mb-4 border-b border-secondary pb-2 text-md font-semibold text-primary">{groupName(g)}</h3>
+                {fieldGrid(g.fields, g.nodes)}
+              </TabPanel>
+            ))}
+          </Tabs>
         ) : (
           <div className="space-y-6">
             <WizardSteps groups={groups.map(groupName)} active={active} reached={reached} errors={groups.map((g) => groupHasError(g, fieldErrors))} onPick={setStep} />
@@ -590,36 +664,44 @@ export function FormView({
 
       <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
         {currentId && def?.meta.is_log && (
-          <Button size="sm" color="tertiary" iconLeading={ClockRewind} className="mr-auto" onPress={() => setShowHistory(true)}>
+          <Button size="xs" color="tertiary" iconLeading={ClockRewind} className="mr-auto" onPress={() => setShowHistory(true)}>
             {t('History')}
           </Button>
         )}
         {onCancel && (
-          <Button size="sm" color="secondary" onPress={onCancel}>
+          <Button size="xs" color="secondary" onPress={onCancel}>
             {t('Cancel')}
           </Button>
         )}
         {grouped && layout === 'wizard' && active > 0 && (
-          <Button size="sm" color="secondary" iconLeading={ArrowLeft} onPress={() => setStep(active - 1)}>
+          <Button size="xs" color="secondary" iconLeading={ArrowLeft} onPress={() => setStep(active - 1)}>
             {t('Back')}
           </Button>
         )}
         {canAdd && !midStep && (
-          <Button size="sm" color="secondary" iconLeading={Plus} isDisabled={saving} onPress={() => submit('add')}>
+          <Button size="xs" color="secondary" iconLeading={Plus} isDisabled={saving} onPress={() => submit('add')}>
             {t('Save and add')}
           </Button>
         )}
         {printDef && !midStep && (
-          <Button size="sm" color="secondary" iconLeading={Printer} isDisabled={saving} onPress={() => submit('print')}>
+          <Button size="xs" color="secondary" iconLeading={Printer} isDisabled={saving} onPress={() => submit('print')}>
             {t('Save and print')}
           </Button>
         )}
         {midStep ? (
-          <Button size="sm" type="submit" iconTrailing={ArrowRight}>
+          <Button size="xs" type="submit" iconTrailing={ArrowRight}>
             {t('Next')}
           </Button>
         ) : (
-          <Button size="sm" type="submit" isLoading={saving} showTextWhileLoading>
+          <Button
+            size="xs"
+            type="submit"
+            isLoading={saving}
+            showTextWhileLoading
+            // Hidden, not removed, while the spinner shows, so it can still play when the save lands.
+            iconLeading={<CheckIcon ref={saveCheck} className={saving ? 'hidden' : undefined} />}
+            onHoverStart={() => saveCheck.current?.startAnimation()}
+          >
             {saving ? t('Saving…') : currentId ? t('Save changes') : t('Save')}
           </Button>
         )}
@@ -640,7 +722,7 @@ export function FormView({
             return !NOT_ON_PAGE.includes(f.data_type) && !hidden.has(f.field_path) && !locked.has(f.field_path) && !totals.has(f.field_path) && !(auto && !auto.editable);
           }}
           onValue={(field, v) => set(field, v)}
-          renderField={(f) => <Field param={f} value={values[f.field_path]} error={fe(f.field_path)} onChange={(v, fill) => set(f.field_path, v, fill)} />}
+          renderField={(f) => <Field param={f} value={values[f.field_path]} limits={limitsOf(f, values ?? {})} error={fe(f.field_path)} onChange={(v, fill, typing) => set(f.field_path, v, fill, typing)} onCommit={() => commit(f.field_path)} />}
           renderLines={(detail) => {
             const n = shown.nodes.find((x) => x.detail.field_path === detail);
             return n ? <DetailSection node={n} lines={lines[detail] ?? []} errors={fieldErrors} onChange={(next) => setDetail(detail, next)} /> : null;
@@ -670,7 +752,7 @@ export function FormView({
 
   return (
     // Opened from an app's menu, the form sits in the middle of the page.
-    <div className={`${details.some((d) => !isOneToOne(d)) ? 'max-w-6xl' : 'max-w-3xl'} ${appMetaId ? 'mx-auto' : ''} rounded-xl bg-primary shadow-xs ring-1 ring-secondary`}>
+    <div className={`${details.some((d) => !isOneToOne(d)) ? 'max-w-6xl' : 'max-w-3xl'} ${appMetaId ? 'mx-auto' : ''} rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]`}>
       <div className="border-b border-secondary px-4 py-4 sm:px-5">
         <h2 className="text-lg font-semibold text-primary">
           <BlurWords text={title(def.meta)} />
@@ -686,7 +768,7 @@ export function FormView({
   );
 }
 
-const LAYOUTS = ['sections', 'tabs', 'wizard'] as const;
+const LAYOUTS = ['sections', 'tabs', 'sidebar', 'wizard'] as const;
 
 /** A group of a form's fields and details (their json_config.group; '' for those without one). */
 interface FormGroup {
@@ -766,20 +848,31 @@ function Field({
   error,
   hint,
   optional,
+  limits,
   onChange,
+  onCommit,
+  isDisabled,
 }: {
   param: MetaParam;
+  /** Read-only (a form script locked it): lookups and choice lists can't open. */
+  isDisabled?: boolean;
+  /** A date or time field's earliest and latest (render/dateLimits). */
+  limits?: { min?: string; max?: string };
   value: string | boolean;
   error?: string;
   /** Shown under the field when there is no error. */
   hint?: string;
   /** May be left blank even if the param is required, e.g. an autonumber. */
   optional?: boolean;
-  onChange: (value: string | boolean, fill?: Record<string, string>) => void;
+  /** typing: a text field with json_config.event_on 'blur' changed; its event script waits for onCommit. */
+  onChange: (value: string | boolean, fill?: Record<string, string>, typing?: boolean) => void;
+  /** That field was left or Enter was pressed. */
+  onCommit?: () => void;
 }) {
   const label = f.label_name || f.param_name;
   const options = optionsOf(f);
   const common = { label, isRequired: f.is_required && !optional, isInvalid: !!error, hint: error ?? hint };
+  const locked = isDisabled ? { isDisabled: true } : {};
 
   if (f.data_type === 'boolean') {
     return <Toggle label={label} hint={error} isSelected={value === true} onChange={onChange} />;
@@ -790,22 +883,30 @@ function Field({
   }
 
   if (f.is_select && f.ref_meta_id) {
-    return <LookupField {...common} param={f} value={String(value)} onChange={(v, row) => onChange(v, filledFrom(f, row))} />;
+    return <LookupField {...common} {...locked} param={f} value={String(value)} onChange={(v, row) => onChange(v, filledFrom(f, row))} />;
   }
 
   if (options) {
-    return <ComboField {...common} items={options} value={String(value)} onChange={onChange} />;
+    return <ComboField {...common} {...locked} items={options} value={String(value)} onChange={onChange} />;
   }
 
   if (f.data_type === 'date' || f.data_type === 'datetime') {
-    return <DatePicker {...common} withTime={f.data_type === 'datetime'} value={String(value)} onChange={onChange} />;
+    return <DatePicker {...common} withTime={f.data_type === 'datetime'} value={String(value)} {...limits} onChange={onChange} />;
+  }
+
+  // json_config.event_on 'blur': typing doesn't run the event script; leaving the field does.
+  const onBlurOnly = f.json_config?.event_on === 'blur' && !!onCommit;
+  const typing = onBlurOnly ? { onChange: (v: string) => onChange(v, undefined, true), onBlur: onCommit } : { onChange };
+
+  if (f.data_type === 'time') {
+    return <TimePicker {...common} value={String(value)} {...limits} onChange={onChange} />;
   }
 
   if (f.render_type === 'textarea' || f.data_type === 'text') {
-    return <TextArea {...common} rows={3} value={String(value)} onChange={onChange} />;
+    return <TextArea {...common} rows={3} value={String(value)} {...typing} />;
   }
 
   const type = f.data_type === 'integer' || f.data_type === 'decimal' ? 'number' : f.render_type === 'email' ? 'email' : 'text';
 
-  return <Input {...common} type={type} value={String(value)} onChange={onChange} />;
+  return <Input {...common} type={type} value={String(value)} {...typing} onKeyDown={onBlurOnly ? (e) => e.key === 'Enter' && onCommit?.() : undefined} />;
 }

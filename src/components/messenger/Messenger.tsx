@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowUpRight, Check, DotsVertical, Edit05, LogOut01, MessageChatCircle, SearchLg, Send01, Users01, UsersPlus, VolumeMax, VolumeX, XClose } from '@untitledui/icons';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowLeft, ArrowUpRight, Check, DotsVertical, Edit05, Expand01, LogOut01, Stars02, Trash01, MessageChatCircle, SearchLg, Send01, Users01, UsersPlus, VolumeMax, VolumeX, XClose } from '@untitledui/icons';
 import { Button as AriaButton } from 'react-aria-components';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
@@ -8,15 +8,18 @@ import { Input } from '@/components/base/input/input';
 import { cx } from '@/utils/cx';
 import { useAuth, type User } from '../../auth/AuthContext';
 import { api, ApiError } from '../../lib/api';
-import { Link } from 'react-router-dom';
-import { chatApi, SHOW_CHAT, type ChatMessage, type ChatSummary, type Person, type SharedRecord } from '../../lib/chatApi';
+import { Link, useNavigate } from 'react-router-dom';
+import { chatApi, chatAvatarOwner, SHOW_CHAT, type ChatMessage, type ChatSummary, type Person, type SharedRecord, type ShowChatTarget } from '../../lib/chatApi';
 import { initials } from '../../lib/initials';
 import { avatarUrl } from '../../lib/avatarApi';
 import { useMessenger, type OpenState } from './useMessenger';
+import { useMessagesHref } from '../../render/appContext';
+import { AssistantThread, useAssistantChat } from '../assistant/AssistantChat';
 import { panelPlace, useChatPosition } from './useChatPosition';
 import { t } from '@/i18n';
+import { EmptyArt } from '../EmptyArt';
 
-type View = { kind: 'list' } | { kind: 'chat' } | { kind: 'group'; addTo?: ChatSummary };
+type View = { kind: 'list' } | { kind: 'chat' } | { kind: 'group'; addTo?: ChatSummary } | { kind: 'assistant' };
 
 const iconButton =
   'flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2';
@@ -43,14 +46,15 @@ function dayLabel(iso: string) {
 function Sender({ msg }: { msg: ChatMessage }) {
   return (
     <span className="mb-0.5 flex items-center gap-1.5 px-1 text-xs font-medium text-tertiary">
-      <Avatar size="xs" src={avatarUrl({ avatar: msg.user_avatar })} initials={initials(msg.user_name ?? undefined)} alt="" />
+      <Avatar size="xs" src={avatarUrl({ avatar: msg.user_avatar, id: msg.user_id, name: msg.user_name })} initials={initials(msg.user_name ?? undefined)} alt="" />
       {msg.user_name}
     </span>
   );
 }
 
 function ChatAvatar({ chat, size = 'sm' }: { chat: ChatSummary; size?: 'xs' | 'sm' | 'md' }) {
-  return chat.type === 'group' ? <Avatar size={size} placeholderIcon={Users01} alt={chat.name} /> : <Avatar size={size} src={avatarUrl(chat)} initials={initials(chat.name)} alt={chat.name} />;
+  const { user } = useAuth();
+  return chat.type === 'group' ? <Avatar size={size} placeholderIcon={Users01} alt={chat.name} /> : <Avatar size={size} src={avatarUrl(chatAvatarOwner(chat, user?.id))} initials={initials(chat.name)} alt={chat.name} />;
 }
 
 function typingLine(names: string[]) {
@@ -67,11 +71,15 @@ function typingLine(names: string[]) {
  */
 export function Messenger({ menuRight }: { menuRight?: number }) {
   const { user, updateUser } = useAuth();
-  if (!user) return null;
+  // On the messages page (inside an app's frame too) the page is the messenger: no box as well.
+  const onPage = useContext(MessengerOnPage);
+  if (!user || onPage) return null;
   return <MessengerFor user={user} updateUser={updateUser} menuRight={menuRight} />;
 }
 
 function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser: (u: User) => void; menuRight?: number }) {
+  const navigate = useNavigate();
+  const messagesPage = useMessagesHref();
   const [isOpen, setOpen] = useState(false);
   const [view, setView] = useState<View>({ kind: 'list' });
   const sound = user.preferences?.chat_sound !== false;
@@ -95,13 +103,20 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
     setView({ kind: 'list' });
   };
 
-  // A record shared from a grid opens the messenger on the chat it went to.
+  // A record shared from a grid opens the messenger on the chat it went to; the command palette
+  // opens it on a chat, the list of chats or the new group form.
   const { openChat } = m;
   useEffect(() => {
     const onShow = (e: Event) => {
+      const target = (e as CustomEvent<ShowChatTarget>).detail;
       setOpen(true);
-      openChat((e as CustomEvent<number>).detail);
-      setView({ kind: 'chat' });
+      if (typeof target === 'number') {
+        openChat(target);
+        setView({ kind: 'chat' });
+      } else {
+        openChat(null);
+        setView(target === 'group' ? { kind: 'group' } : target === 'assistant' ? { kind: 'assistant' } : { kind: 'list' });
+      }
     };
     window.addEventListener(SHOW_CHAT, onShow);
     return () => window.removeEventListener(SHOW_CHAT, onShow);
@@ -142,7 +157,7 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
           onPointerDown={dragFromHeader}
           style={panelPlace(spot, screen)}
           className={cx(
-            'fixed z-40 flex flex-col overflow-hidden rounded-xl bg-primary shadow-xl ring-1 ring-secondary_alt animate-in fade-in duration-150 motion-reduce:animate-none',
+            'fixed z-40 flex flex-col overflow-hidden rounded-xl bg-primary shadow-xl dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] animate-in fade-in duration-150 motion-reduce:animate-none',
             dragging && 'select-none',
           )}
         >
@@ -153,8 +168,13 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
               sound={sound}
               onSound={toggleSound}
               onClose={close}
+              onExpand={() => {
+                setOpen(false);
+                navigate(messagesPage);
+              }}
               onOpen={show}
               onNewGroup={() => setView({ kind: 'group' })}
+              onAssistant={() => setView({ kind: 'assistant' })}
               onStarted={(chat) => {
                 m.upsert(chat);
                 show(chat.id);
@@ -179,6 +199,7 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
               }}
             />
           )}
+          {view.kind === 'assistant' && <AssistantConversation onBack={() => setView({ kind: 'list' })} onClose={close} />}
           {view.kind === 'group' && (
             <GroupForm
               addTo={view.addTo}
@@ -222,9 +243,16 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
   );
 }
 
+/** Whether the messenger's parts sit in the floating box (their headers drag it) or on the messages page. */
+export const MessengerOnPage = createContext(false);
+
 function PanelHeader({ title, sub, onBack, children }: { title: React.ReactNode; sub?: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
+  const onPage = useContext(MessengerOnPage);
   return (
-    <div data-drag-handle className="flex shrink-0 cursor-grab touch-none items-center gap-2 border-b border-secondary px-3 py-2.5 active:cursor-grabbing">
+    <div
+      data-drag-handle={onPage ? undefined : true}
+      className={cx('flex shrink-0 items-center gap-2 border-b border-secondary px-3 py-2.5', onPage ? 'min-h-14' : 'cursor-grab touch-none active:cursor-grabbing')}
+    >
       {onBack && (
         <AriaButton aria-label={t('Back')} onPress={onBack} className={iconButton}>
           <ArrowLeft className="size-4" />
@@ -249,23 +277,30 @@ function useDebounced<T>(value: T, ms = 250) {
   return v;
 }
 
-function ChatList({
+export function ChatList({
   chats,
   userId,
   sound,
   onSound,
   onClose,
+  onExpand,
   onOpen,
   onNewGroup,
+  onAssistant,
   onStarted,
 }: {
   chats: ChatSummary[] | null;
   userId: number;
   sound: boolean;
   onSound: () => void;
-  onClose: () => void;
+  /** The floating box's close; none on the page. */
+  onClose?: () => void;
+  /** Opens the messages page (from the floating box). */
+  onExpand?: () => void;
   onOpen: (chatId: number) => void;
   onNewGroup: () => void;
+  /** Opens the AI assistant's conversation, pinned at the top of the list. */
+  onAssistant?: () => void;
   onStarted: (chat: ChatSummary) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -305,9 +340,16 @@ function ChatList({
         <AriaButton aria-label={t('New group')} onPress={onNewGroup} className={iconButton}>
           <UsersPlus className="size-4" />
         </AriaButton>
-        <AriaButton aria-label={t('Close messages')} onPress={onClose} className={iconButton}>
-          <XClose className="size-4" />
-        </AriaButton>
+        {onExpand && (
+          <AriaButton aria-label={t('Open the messages page')} onPress={onExpand} className={iconButton}>
+            <Expand01 className="size-4" />
+          </AriaButton>
+        )}
+        {onClose && (
+          <AriaButton aria-label={t('Close messages')} onPress={onClose} className={iconButton}>
+            <XClose className="size-4" />
+          </AriaButton>
+        )}
       </PanelHeader>
       <div className="shrink-0 px-3 pt-3 pb-2">
         <Input size="sm" icon={SearchLg} aria-label={t('Search people and messages')} placeholder={t('Search people and messages')} value={query} onChange={setQuery} autoFocus />
@@ -321,6 +363,18 @@ function ChatList({
           </div>
         ) : (
           <>
+            {/* The AI assistant, always first; while searching, only when its name matches. */}
+            {onAssistant && (!lower || t('Assistant').toLowerCase().includes(lower) || 'assistant'.includes(lower)) && (
+              <AriaButton onPress={onAssistant} className={rowLook}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-fg-brand-primary" aria-hidden="true">
+                  <Stars02 className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-primary">{t('Assistant')}</span>
+                  <span className="block truncate text-xs text-tertiary">{t('Ask AI to find, count, open and change things')}</span>
+                </span>
+              </AriaButton>
+            )}
             {q && shown.length > 0 && <SectionLabel>{t('Chats')}</SectionLabel>}
             <ul>
               {shown.map((chat) => (
@@ -329,7 +383,7 @@ function ChatList({
                 </li>
               ))}
             </ul>
-            {!q && chats.length === 0 && <p className="px-3 py-8 text-center text-sm text-tertiary">{t('No chats yet. Search for someone to start one.')}</p>}
+            {!q && chats.length === 0 && <div className="px-3 py-8 text-center text-sm text-tertiary"><EmptyArt kind="chat" size="sm" className="mb-2" />{t('No chats yet. Search for someone to start one.')}</div>}
             {q && people.length > 0 && (
               <>
                 <SectionLabel>{t('People')}</SectionLabel>
@@ -370,7 +424,7 @@ function ChatList({
                 </ul>
               </>
             )}
-            {q && shown.length === 0 && people.length === 0 && found.length === 0 && <p className="px-3 py-8 text-center text-sm text-tertiary">{t('Nothing found.')}</p>}
+            {q && shown.length === 0 && people.length === 0 && found.length === 0 && <div className="px-3 py-8 text-center text-sm text-tertiary"><EmptyArt kind="chat" size="sm" className="mb-2" />{t('Nothing found.')}</div>}
           </>
         )}
       </div>
@@ -420,7 +474,7 @@ function ChatRow({ chat, userId, onOpen }: { chat: ChatSummary; userId: number; 
   );
 }
 
-function Conversation({
+export function Conversation({
   chat,
   open,
   userId,
@@ -436,8 +490,10 @@ function Conversation({
   chat?: ChatSummary;
   open: OpenState;
   userId: number;
-  onBack: () => void;
-  onClose: () => void;
+  /** Back to the list; none where the list is beside it. */
+  onBack?: () => void;
+  /** The floating box's close; none on the page. */
+  onClose?: () => void;
   onSend: (body: string) => Promise<void>;
   onTyping: () => void;
   onOlder: () => Promise<void>;
@@ -565,9 +621,11 @@ function Conversation({
               </Dropdown.Popover>
             </Dropdown.Root>
           )}
-          <AriaButton aria-label={t('Close messages')} onPress={onClose} className={iconButton}>
-            <XClose className="size-4" />
-          </AriaButton>
+          {onClose && (
+            <AriaButton aria-label={t('Close messages')} onPress={onClose} className={iconButton}>
+              <XClose className="size-4" />
+            </AriaButton>
+          )}
         </PanelHeader>
       )}
 
@@ -595,7 +653,7 @@ function Conversation({
                 </Button>
               </div>
             )}
-            {open.messages.length === 0 && <p className="py-8 text-center text-sm text-tertiary">{t('Say hello to start the chat.')}</p>}
+            {open.messages.length === 0 && <div className="py-8 text-center text-sm text-tertiary"><EmptyArt kind="chat" size="sm" className="mb-2" />{t('Say hello to start the chat.')}</div>}
             <Messages messages={open.messages} userId={userId} group={chat?.type === 'group'} seenId={seenText ? mineLast?.id : undefined} seenText={seenText} />
             {open.typing.length > 0 && (
               <div className="mt-2 flex items-center gap-2" aria-label={typingLine(open.typing)}>
@@ -748,7 +806,33 @@ function FragmentLi({ day, children }: { day: React.ReactNode; children: React.R
 }
 
 /** A new group (name and people) or people added to a group. */
-function GroupForm({ addTo, onBack, onDone }: { addTo?: ChatSummary; onBack: () => void; onDone: (chat: ChatSummary) => void }) {
+/**
+ * The AI assistant as one of the messenger's chats: the same conversation as the assistant page
+ * (kept for the tab), in the chat box (compact) or on the messages page.
+ */
+export function AssistantConversation({ onBack, onClose }: { onBack?: () => void; onClose?: () => void }) {
+  const chat = useAssistantChat();
+  const onPage = useContext(MessengerOnPage);
+  return (
+    <>
+      <PanelHeader title={t('Assistant')} sub={t('Works with your permissions; you confirm every change')} onBack={onBack}>
+        {chat.messages.length > 0 && (
+          <AriaButton aria-label={t('New conversation')} isDisabled={chat.busy} onPress={chat.startOver} className={iconButton}>
+            <Trash01 className="size-4" />
+          </AriaButton>
+        )}
+        {onClose && (
+          <AriaButton aria-label={t('Close messages')} onPress={onClose} className={iconButton}>
+            <XClose className="size-4" />
+          </AriaButton>
+        )}
+      </PanelHeader>
+      <AssistantThread chat={chat} compact={!onPage} />
+    </>
+  );
+}
+
+export function GroupForm({ addTo, onBack, onDone }: { addTo?: ChatSummary; onBack: () => void; onDone: (chat: ChatSummary) => void }) {
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim());

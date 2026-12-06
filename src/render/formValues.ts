@@ -9,10 +9,11 @@ export type Values = Record<string, string | boolean>;
 
 const isTrue = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
 
-/** A database value as an input expects it: dates as "YYYY-MM-DD", datetimes as "YYYY-MM-DDTHH:mm". */
+/** A database value as an input expects it: dates as "YYYY-MM-DD", datetimes as "YYYY-MM-DDTHH:mm", times as "HH:mm". */
 function inputValue(f: MetaParam, raw: unknown): string {
   if (f.data_type === 'date') return String(raw).slice(0, 10);
   if (f.data_type === 'datetime') return String(raw).replace(' ', 'T').slice(0, 16);
+  if (f.data_type === 'time') return String(raw).slice(0, 5);
   return String(raw);
 }
 

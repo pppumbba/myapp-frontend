@@ -12,6 +12,7 @@ import { ChartCard, DashboardGrid, HEIGHTS, WIDTHS, cardHeight, chartParams, pla
 import { clearRenderCache } from '../../render/definitions';
 import { MetaFormModal } from './MetaFormModal';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 const widthNames: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const heightNames: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
@@ -101,7 +102,7 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
   }
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="dashboard-designer-title">
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="dashboard-designer-title">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 id="dashboard-designer-title" className="text-lg font-semibold text-primary">
@@ -178,7 +179,8 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
             })}
           </DashboardGrid>
         ) : (
-          <div className="rounded-xl bg-primary px-6 py-12 text-center ring-1 ring-secondary">
+          <div className="rounded-xl bg-primary px-6 py-12 text-center shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+            <EmptyArt kind="pie" className="mb-4" />
             <p className="text-md font-semibold text-primary">{t("No charts on this dashboard yet")}</p>
             <p className="mt-1 text-sm text-tertiary">{t("Pick a chart above, or make a new one.")}</p>
           </div>

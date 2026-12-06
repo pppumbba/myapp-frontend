@@ -17,6 +17,7 @@ import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { useMetaDef } from '../../render/definitions';
 import { t, tLabels } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 type Event = 'created' | 'updated' | 'deleted' | 'status_changed' | 'manual';
 type Kind = 'info' | 'success' | 'alert' | 'danger';
@@ -129,7 +130,7 @@ const notificationApi = {
 
 function Panel({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={title}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={title}>
       <div className="border-b border-secondary px-4 py-3 sm:px-5">
         <h3 className="text-md font-semibold text-primary">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-tertiary">{description}</p>}
@@ -237,9 +238,9 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
           </h2>
           <p className="text-sm text-tertiary">{meta.is_active ? t('Active: it goes out whenever its moment comes.') : t('Inactive: it sends nothing until it is made active (Edit, above).')}</p>
         </div>
-        <Button size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
           {dirty ? t('Save notification') : t('Saved')}
-        </Button>
+        </SaveButton>
       </div>
       {error && (
         <div className="mb-4">

@@ -8,8 +8,10 @@ import { ThemeProvider } from './components/ThemeProvider';
 import { bootLocale, useLocale } from './i18n';
 import { siteHost } from './lib/siteApi';
 import { registerPwa } from './lib/pwa';
+import { installRubberBand } from './lib/rubberBand';
 import { SiteHostApp } from './pages/sites/SiteView';
 import { Notices } from './components/Notices';
+import { CommandPaletteProvider } from './components/AppPalette';
 import { FileViewerHost } from './render/FileViewer';
 import './index.css';
 
@@ -32,6 +34,8 @@ function LocaleRoot({ children }: { children: ReactNode }) {
 // On a website's own domain the browser shows that site, not the app (see siteHost).
 const host = siteHost();
 if (!host) registerPwa();
+// Scroll areas stretch past their edges and spring back, only when pushed on purpose (the app only, not websites).
+if (!host) installRubberBand();
 
 bootLocale().finally(() =>
   createRoot(document.getElementById('root')!).render(
@@ -44,11 +48,12 @@ bootLocale().finally(() =>
                 {host ? (
                   <SiteHostApp host={host} />
                 ) : (
-                  <>
+                  // Ctrl/⌘ K opens the command palette on any page.
+                  <CommandPaletteProvider>
                     <App />
                     <Notices />
                     <FileViewerHost />
-                  </>
+                  </CommandPaletteProvider>
                 )}
               </LocaleRoot>
             </ThemeProvider>

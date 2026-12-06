@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { api, backendUrl } from '../lib/api';
+import { backendUrl } from '../lib/api';
+import { useAuthProviders } from '../lib/authProviders';
 import { t } from '@/i18n';
 
 /** Google's "G" mark, as its sign-in buttons show it. */
@@ -19,13 +19,7 @@ function GoogleMark() {
  * Google through the backend, which sends the browser back to /login with a one-time code.
  */
 export function GoogleSignIn() {
-  const [enabled, setEnabled] = useState(false);
-
-  useEffect(() => {
-    api<{ google: boolean }>('/auth/providers')
-      .then((p) => setEnabled(p.google))
-      .catch(() => setEnabled(false));
-  }, []);
+  const enabled = useAuthProviders()?.google ?? false;
 
   if (!enabled) return null;
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../lib/metaApi';
 import { AppTile } from '../components/AppTile';
+import { Bone, useRowReveal } from '../components/RowReveal';
 import { HomeLayout } from '../components/HomeHeader';
 import { Plus } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
@@ -45,10 +46,12 @@ export default function Dashboard() {
 
   const firstName = (user?.name ?? '').split(' ')[0];
   const apps = metas.filter((m) => m.type?.code === 'app');
+  // Loaded: Your apps arrive a row at a time (components/RowReveal).
+  const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(apps.slice(0, 6), { ready: loaded });
 
   // Home has no sidebar: its own bar across the top, then the page.
   return (
-    <HomeLayout apps={apps}>
+    <HomeLayout>
       <section className="relative mb-6 overflow-hidden rounded-xl bg-brand-section px-5 py-6 text-white sm:px-7 sm:py-7">
         <div className="relative max-w-xl">
           <h1 className="text-display-xs font-semibold">
@@ -72,9 +75,12 @@ export default function Dashboard() {
               {t('See all apps')}
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {apps.slice(0, 6).map((a) => (
+          <div ref={revealRef} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ${revealClass}`}>
+            {drawn.map((a) => (
               <AppTile key={a.id} app={a} />
+            ))}
+            {Array.from({ length: waiting }, (_, i) => (
+              <Bone key={`bone-${i}`} className="h-44" />
             ))}
           </div>
         </section>

@@ -8,6 +8,8 @@ import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Toggle } from '@/components/base/toggle/toggle';
+import { LIST_HEIGHT } from './AccessListPages';
+import { useFitHeight } from '../components/AccessLooks';
 import { t } from '@/i18n';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -18,6 +20,8 @@ const message = (err: unknown, fallback: string) => (err instanceof ApiError ? e
  * these, get the default.
  */
 export function LanguagesCard() {
+  // Down to the bottom of the window, as the other User management lists; the languages scroll inside.
+  const fit = useFitHeight<HTMLElement>();
   const [languages, setLanguages] = useState<Language[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -55,19 +59,16 @@ export function LanguagesCard() {
   }
 
   return (
-    <section className="self-start rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={t("Languages")}>
-      <div className="flex items-start justify-between gap-3 border-b border-secondary px-4 py-3.5 sm:px-5">
-        <div>
-          <h2 className="text-md font-semibold text-primary">{t("Languages")}</h2>
-          <p className="text-sm text-tertiary">{t("Names and labels are written in the source language and translated on each meta, under Translations.")}</p>
-        </div>
-        {!adding && (
+    <section ref={fit.ref} style={fit.height ? { height: fit.height } : undefined} className={`flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ${LIST_HEIGHT}`} aria-label={t("Languages")}>
+      {/* The page says what this is (PageHeader); the card's top row holds only its button. */}
+      {!adding && (
+        <div className="flex shrink-0 justify-end border-b border-secondary px-4 py-3 sm:px-5">
           <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
             {t("Add language")}
           </Button>
-        )}
-      </div>
-      <div className="px-4 py-4 sm:px-5">
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
         {error && (
           <div className="mb-3">
             <Alert>{error}</Alert>

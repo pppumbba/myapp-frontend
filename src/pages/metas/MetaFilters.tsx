@@ -155,7 +155,9 @@ export function LoadMore({ shown, total, onMore, loading = false }: { shown: num
   useEffect(() => {
     const el = end.current;
     if (!more || loading || !el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMore(), { rootMargin: '0px 0px 600px 0px' });
+    // Measured in the box that scrolls the list (data-scroll-root) when there is one, so it still loads 600px early there.
+    const root = el.closest<HTMLElement>('[data-scroll-root]');
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMore(), { root, rootMargin: '0px 0px 600px 0px' });
     observer.observe(el);
     return () => observer.disconnect();
   }, [more, loading, shown, onMore]);

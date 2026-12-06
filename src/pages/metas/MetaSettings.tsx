@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DEFAULT_ROW_HEIGHT, ROW_HEIGHT_LABELS, rowHeightOf, type RowHeight } from '../../render/rowHeight';
 import { Link } from 'react-router-dom';
-import { CheckCircle, Download01, MagicWand01, Plus, Trash01, Upload01 } from '@untitledui/icons';
+import { Bold01, CheckCircle, Download01, Italic01, MagicWand01, Plus, Trash01, Underline01, Upload01 } from '@untitledui/icons';
+import { conditionProblem, ruleClasses, STYLE_COLOR_LABELS, STYLE_COLORS, styleRulesOf, type StyleColor, type StyleRule } from '../../render/cellStyles';
 import { ApiError } from '../../lib/api';
 import { GRID_VIEWS, GRID_VIEW_LABELS, gridViewOf, metaApi, RECORD_SLOTS, type GridViewName, type Meta, type MetaOption, type MetaParam, type MetaUse, type RecordSlot } from '../../lib/metaApi';
 import { ComboField } from '../../components/ComboField';
@@ -12,7 +14,8 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { Toggle } from '@/components/base/toggle/toggle';
-import { clearRenderCache, useMetaDef, visibleParams, type MetaDef } from '../../render/definitions';
+import { clearRenderCache, optionsOf, useMetaDef, visibleParams, type MetaDef } from '../../render/definitions';
+import { swatchFor } from '../../render/palette';
 import { drilldownOf, type Drilldown } from '../../render/drilldown';
 import { ImportView } from '../../render/ImportView';
 import { StatementView, aggregateOf } from '../../render/StatementView';
@@ -22,11 +25,13 @@ import type { Matrix, MatrixConfig } from '../../lib/matrixApi';
 import { MENU_STYLES, menuSideOf, menuStyleOf, type MenuSide, type MenuStyle } from '../../components/AppSidebar';
 import { menuSurface, useMenuStyles, type MenuSettings } from '../../lib/menuStyle';
 import { mobileApi, mobilePreviewUrl, type MobileSettings } from '../../lib/mobileApi';
-import { appImageApi, type AppImageKind, type AppImagePaths } from '../../lib/appImageApi';
+import { appImageApi, appImageUrl, type AppImageKind, type AppImagePaths } from '../../lib/appImageApi';
 import { AppImage } from '../../components/AppArt';
 import { cx } from '@/utils/cx';
 import { t, tLabels } from '@/i18n';
 import { SettingRow } from './SettingRow';
+import { TAB_STYLES, tabStyleOf, type TabStyle } from '../../render/tabStyle';
+import { SaveButton } from '@/components/SaveButton';
 
 /*
  * Builder panels for the meta-level settings in json_config: a grid's drilldown, a
@@ -56,7 +61,7 @@ const fieldSources = (params: MetaParam[]) =>
 
 function Panel({ title, description, actions, children }: { title: string; description: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={title}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={title}>
       <div className="flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-primary">{title}</h2>
@@ -113,7 +118,7 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
       title={t('Drilldown')}
       description={t('A row button that opens another meta with the row’s values.')}
       actions={
-        <Button
+        <SaveButton
           size="sm"
           isDisabled={!dirty}
           isLoading={busy}
@@ -126,7 +131,7 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
           }
         >
           {dirty ? t('Save drilldown') : t('Saved')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -189,9 +194,9 @@ export function StatementDesigner({ meta, options }: { meta: Meta; options: Meta
         title={t('Statement')}
         description={t('Groups, totals and what a row opens. Columns and filters are under Columns.')}
         actions={
-          <Button size="sm" isDisabled={!params} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!params} isLoading={busy} showTextWhileLoading onPress={save}>
             {t('Save settings')}
-          </Button>
+          </SaveButton>
         }
       >
         {error && (
@@ -324,9 +329,9 @@ export function ExcelImportDesigner({ meta }: { meta: Meta }) {
         title={t('Excel import')}
         description={t('Each row under Columns is a file column, saved into this meta’s table.')}
         actions={
-          <Button size="sm" isDisabled={!params} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!params} isLoading={busy} showTextWhileLoading onPress={save}>
             {t('Save settings')}
-          </Button>
+          </SaveButton>
         }
       >
         {error && (
@@ -392,9 +397,9 @@ export function MatrixDesigner({ meta, options }: { meta: Meta; options: MetaOpt
       title={t('Matrix')}
       description={t('One value per pair of records from two grids, saved in {table}.', { table })}
       actions={
-        <Button size="sm" isLoading={busy} showTextWhileLoading onPress={() => run(() => saveConfig(meta.id, { ...config }))}>
+        <SaveButton size="sm" isLoading={busy} showTextWhileLoading onPress={() => run(() => saveConfig(meta.id, { ...config }))}>
           {t('Save settings')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -496,7 +501,7 @@ export function WorkspaceDesigner({ meta }: { meta: Meta }) {
       title={t('Workspace')}
       description={meta.ref_meta_id ? t('The record’s name and the fields shown above the sections.') : t('Set “Refers to” to the record’s form first.')}
       actions={
-        <Button
+        <SaveButton
           size="sm"
           isDisabled={!meta.ref_meta_id}
           isLoading={busy}
@@ -504,7 +509,7 @@ export function WorkspaceDesigner({ meta }: { meta: Meta }) {
           onPress={() => run(() => saveConfig(meta.id, { title_field: titleField || null, header: header.filter(Boolean) }))}
         >
           {t('Save settings')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -585,7 +590,327 @@ function FilterLayoutSketch({ layout }: { layout: string }) {
   );
 }
 
+/** A tiny grey screen with the tabs drawn the way that style draws them (brand-tinted where the picked tab is). */
+function TabStyleSketch({ style }: { style: TabStyle }) {
+  const body = (
+    <div className="flex flex-1 flex-col gap-1 p-1.5">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-1.5 rounded-xs bg-primary ring-1 ring-secondary" />
+      ))}
+    </div>
+  );
+  const names = [0, 1, 2];
+  return (
+    <div aria-hidden="true" className="flex h-16 overflow-hidden rounded-md bg-secondary ring-1 ring-secondary">
+      {style === 'sidebar' && (
+        <div className="m-1 mr-0 flex w-8 flex-col gap-1 p-0.5">
+          {names.map((i) => (
+            <span key={i} className={cx('h-2 rounded-xs', i === 0 ? 'bg-brand-solid opacity-70' : 'bg-quaternary opacity-40')} />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-1 flex-col">
+        {style === 'underline' && (
+          <div className="mx-1.5 mt-1.5 flex gap-1.5 border-b border-secondary">
+            {names.map((i) => (
+              <span key={i} className={cx('mb-[-1px] h-2.5 w-5 border-b-2', i === 0 ? 'border-brand-solid' : 'border-transparent')}>
+                <span className={cx('block h-1 rounded-full', i === 0 ? 'bg-brand-solid opacity-70' : 'bg-quaternary opacity-40')} />
+              </span>
+            ))}
+          </div>
+        )}
+        {style === 'pill' && (
+          <div className="mx-1.5 mt-1.5 flex w-max gap-0.5 rounded-full bg-primary p-0.5 shadow-sm">
+            {names.map((i) => (
+              <span key={i} className={cx('h-2 w-5 rounded-full', i === 0 ? 'bg-brand-solid opacity-70' : 'bg-quaternary opacity-30')} />
+            ))}
+          </div>
+        )}
+        {body}
+      </div>
+    </div>
+  );
+}
+
+/** How a tabs meta draws its tabs: underline (the default), pill or sidebar (json_config.tab_style). */
+export function TabsSettingsPanel({ meta }: { meta: Meta }) {
+  const [style, setStyle] = useState<TabStyle>(tabStyleOf(meta.json_config?.tab_style));
+  const [saved, setSaved] = useState(style);
+  const { busy, error, run } = useSaving();
+
+  return (
+    <Panel
+      title={t('Tab style')}
+      description={t('How the tabs are drawn.')}
+      actions={
+        <SaveButton
+          size="sm"
+          isDisabled={style === saved}
+          isLoading={busy}
+          showTextWhileLoading
+          onPress={() =>
+            run(async () => {
+              await saveConfig(meta.id, { tab_style: style === 'underline' ? null : style });
+              setSaved(style);
+            })
+          }
+        >
+          {style === saved ? t('Saved') : t('Save')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div role="radiogroup" aria-label={t('Tab style')} className="grid gap-3 sm:grid-cols-3">
+        {TAB_STYLES.map((s) => {
+          const on = style === s.value;
+          return (
+            <button
+              key={s.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => setStyle(s.value)}
+              className={cx(
+                'relative flex flex-col gap-2 rounded-lg p-2.5 text-left outline-focus-ring transition-shadow duration-100 focus-visible:outline-2 focus-visible:outline-offset-2',
+                on ? 'ring-2 ring-brand' : 'ring-1 ring-secondary hover:ring-primary',
+              )}
+            >
+              <TabStyleSketch style={s.value} />
+              <span className="pr-6">
+                <span className="block text-sm font-semibold text-primary">{t(s.label)}</span>
+                <span className="block text-xs text-tertiary">{t(s.hint)}</span>
+              </span>
+              {on && <CheckCircle className="absolute right-2.5 bottom-3 size-5 text-fg-brand-primary" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
 /** Where a grid's filters sit: a dropdown from the Filters button (the default), a panel above it, or a sidebar beside it (json_config.filter_layout). */
+/** The calendar's colour names (render/palette), in the order offered. */
+const CALENDAR_COLORS = ['blue', 'green', 'amber', 'red', 'purple', 'gray'] as const;
+const CALENDAR_COLOR_LABELS: Record<string, string> = { blue: 'Blue', green: 'Green', amber: 'Amber', red: 'Red', purple: 'Purple', gray: 'Grey' };
+const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+
+/**
+ * A calendar's fields and look, all in json_config: start_field, end_field, duration_field,
+ * title_field, color_field + colors, group_field, item_label, default_view, day_start, day_end.
+ * Left empty, each key falls back the way CalendarView does (first date field, first text field…).
+ */
+export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
+  const config = meta.json_config ?? {};
+  const text = (key: string) => (typeof config[key] === 'string' ? (config[key] as string) : '');
+  const hour = (key: string) => (typeof config[key] === 'number' ? String(config[key]) : '');
+  const [start, setStart] = useState(text('start_field'));
+  const [end, setEnd] = useState(text('end_field'));
+  const [duration, setDuration] = useState(text('duration_field'));
+  const [titleField, setTitleField] = useState(text('title_field'));
+  const [colorField, setColorField] = useState(text('color_field'));
+  const [colors, setColors] = useState<Record<string, string>>(() =>
+    config.colors && typeof config.colors === 'object' && !Array.isArray(config.colors) ? { ...(config.colors as Record<string, string>) } : {},
+  );
+  const [newValue, setNewValue] = useState('');
+  const [legendField, setLegendField] = useState(text('legend_field'));
+  const [group, setGroup] = useState(text('group_field'));
+  const [itemLabel, setItemLabel] = useState(text('item_label'));
+  const [defaultView, setDefaultView] = useState(text('default_view'));
+  const [dayStart, setDayStart] = useState(hour('day_start'));
+  const [dayEnd, setDayEnd] = useState(hour('day_end'));
+  const state = JSON.stringify([start, end, duration, titleField, colorField, colors, legendField, group, itemLabel, defaultView, dayStart, dayEnd]);
+  const [saved, setSaved] = useState(state);
+  const { busy, error, run } = useSaving();
+  const dirty = state !== saved;
+  const params = useParams(meta.id);
+  // Resizing saves through the calendar's form, so its length field is one of the form's.
+  const formParams = useParams(meta.ref_meta_id ?? 0);
+
+  const fields = (params ?? []).filter((p) => p.data_type !== 'detail' && p.data_type !== 'subgrid');
+  const nameOf = (p: MetaParam) => p.label_name || p.field_path;
+  // A saved field that is not in the list any more stays picked (and shown as missing) rather than being dropped on Save.
+  const choices = (list: MetaParam[], none: string, current = '') => [
+    { value: '', label: none },
+    ...list.map((p) => ({ value: p.field_path, label: nameOf(p) })),
+    ...(current && !list.some((p) => p.field_path === current) ? [{ value: current, label: t('{field} (not found)', { field: current }) }] : []),
+  ];
+  const dates = fields.filter((p) => p.data_type === 'date' || p.data_type === 'datetime');
+  const numbers = (formParams ?? []).filter((p) => (p.data_type === 'integer' || p.data_type === 'decimal') && !p.is_primary);
+  const firstDate = dates[0];
+  const firstText = fields.find((p) => p.is_show && !p.is_primary && p.data_type === 'string');
+
+  // The colour field's values: its options when it has them, then any already given a colour.
+  const colorParam = fields.find((p) => p.field_path === colorField);
+  const listed = (colorParam && optionsOf(colorParam)) ?? [];
+  const colorRows = [...listed.map((o) => ({ value: o.id, label: o.label })), ...Object.keys(colors).filter((v) => !listed.some((o) => o.id === v)).map((v) => ({ value: v, label: v }))];
+  const setColor = (value: string, color: string) =>
+    setColors((current) => {
+      const next = { ...current };
+      if (color) next[value] = color;
+      else delete next[value];
+      return next;
+    });
+
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, {
+        start_field: start || null,
+        end_field: end || null,
+        duration_field: duration || null,
+        title_field: titleField || null,
+        color_field: colorField || null,
+        colors: colorField && Object.keys(colors).length ? colors : null,
+        legend_field: colorField && legendField ? legendField : null,
+        group_field: group || null,
+        item_label: itemLabel.trim() || null,
+        default_view: defaultView || null,
+        day_start: dayStart === '' ? null : Number(dayStart),
+        day_end: dayEnd === '' ? null : Number(dayEnd),
+      });
+      setSaved(state);
+    });
+
+  const hours = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: hourLabel((from + i) % 24) }));
+
+  return (
+    <Panel
+      title={t('Calendar')}
+      description={t('Which fields place each record on the calendar, what its bar says and its colour.')}
+      actions={
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          {dirty ? t('Save') : t('Saved')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {!params ? (
+        <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      ) : (
+        <div className="divide-y divide-secondary">
+          <SettingRow title={t('Starts')} hint={t('A date puts it on a day; a date and time also on an hour.')}>
+            <NativeSelect
+              aria-label={t('Starts')}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              options={choices(dates, firstDate ? t('Automatic ({field})', { field: nameOf(firstDate) }) : t('Pick a date field'), start)}
+            />
+          </SettingRow>
+          <SettingRow title={t('Ends')} hint={t('It shows on every day up to its end. Without one, only on its start day.')}>
+            <NativeSelect aria-label={t('Ends')} value={end} onChange={(e) => setEnd(e.target.value)} options={choices(dates.filter((p) => p.field_path !== start), t('None'), end)} />
+          </SettingRow>
+          <SettingRow title={t('Length in minutes')} hint={t('A number field on the form. Resizing a bar changes it when the form has no end field.')}>
+            <NativeSelect aria-label={t('Length in minutes')} value={duration} onChange={(e) => setDuration(e.target.value)} options={choices(numbers, meta.ref_meta_id ? t('None') : t('None (needs a form under Links & access)'), duration)} />
+          </SettingRow>
+          <SettingRow title={t('Bar text')} hint={t('What each bar says.')}>
+            <NativeSelect
+              aria-label={t('Bar text')}
+              value={titleField}
+              onChange={(e) => setTitleField(e.target.value)}
+              options={choices(fields, firstText ? t('Automatic ({field})', { field: nameOf(firstText) }) : t('Automatic'), titleField)}
+            />
+          </SettingRow>
+          <SettingRow title={t('Colour by')} hint={t('Each value of this field gets a colour; the rest are grey. A value that is a colour itself, like fe9a00 or red (e.g. a CASE … END AS color in the query), is used as it is.')}>
+            <div className="flex flex-col gap-3">
+              <NativeSelect aria-label={t('Colour by')} value={colorField} onChange={(e) => setColorField(e.target.value)} options={choices(fields, t('None (all grey)'), colorField)} />
+              {colorField && (
+                <div className="flex flex-col gap-2">
+                  {colorRows.map((r) => {
+                    const color = colors[r.value] ?? '';
+                    return (
+                      <div key={r.value} className="flex items-center gap-3">
+                        <span style={swatchFor(colors, r.value).style} className={cx('size-3 shrink-0 rounded-full', swatchFor(colors, r.value).dot)} aria-hidden="true" />
+                        <span className="w-36 shrink-0 truncate text-sm font-medium text-secondary">{r.label}</span>
+                        <NativeSelect
+                          className="min-w-0 flex-1"
+                          aria-label={t('Colour for {value}', { value: r.label })}
+                          value={color}
+                          onChange={(e) => setColor(r.value, e.target.value)}
+                          options={[{ value: '', label: t('Grey') }, ...CALENDAR_COLORS.filter((c) => c !== 'gray').map((c) => ({ value: c, label: t(CALENDAR_COLOR_LABELS[c]) }))]}
+                        />
+                        {/* Takes the value off the list (back to grey); a value from the field's options stays listed. */}
+                        <span className={cx('shrink-0', !(r.value in colors) && 'invisible')}>
+                          <IconAction icon={Trash01} danger label={t('Remove {value}', { value: r.label })} onPress={() => setColor(r.value, '')} />
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {/* A field without a list of values: type one in to give it a colour. */}
+                  <form
+                    className="flex items-end gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const v = newValue.trim();
+                      if (!v) return;
+                      setColor(v, colors[v] ?? 'blue');
+                      setNewValue('');
+                    }}
+                  >
+                    <div className="flex-1">
+                      <Input aria-label={t('Another value')} placeholder={t('Another value')} value={newValue} onChange={setNewValue} />
+                    </div>
+                    <Button type="submit" size="sm" color="secondary" iconLeading={Plus} isDisabled={!newValue.trim()}>
+                      {t('Add')}
+                    </Button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </SettingRow>
+          {colorField && (
+            <SettingRow title={t('Key names from')} hint={t('When the field holds colours itself, the colour key names each colour by this field, e.g. the status.')}>
+              <NativeSelect aria-label={t('Key names from')} value={legendField} onChange={(e) => setLegendField(e.target.value)} options={choices(fields, t('None'), legendField)} />
+            </SettingRow>
+          )}
+          <SettingRow title={t('Day view rows')} hint={t('A row for each value of this field, e.g. a row per stylist. Dragging a bar to another row changes it.')}>
+            <NativeSelect aria-label={t('Day view rows')} value={group} onChange={(e) => setGroup(e.target.value)} options={choices(fields, t('None (one row)'), group)} />
+          </SettingRow>
+          <SettingRow title={t('One record is called')} hint={t('Used in “Add {item}” and “3 {item}s”.', { item: itemLabel.trim() || t('event') })}>
+            <Input aria-label={t('One record is called')} placeholder={t('event')} value={itemLabel} onChange={setItemLabel} />
+          </SettingRow>
+          <SettingRow title={t('Opens on')} hint={t('The first time; after that each person gets the view they used last.')}>
+            <NativeSelect
+              aria-label={t('Opens on')}
+              value={defaultView}
+              onChange={(e) => setDefaultView(e.target.value)}
+              options={[
+                { value: '', label: t('Month') + ' ' + t('(default)') },
+                { value: 'week', label: t('Week') },
+                { value: 'day', label: t('Day') },
+              ]}
+            />
+          </SettingRow>
+          <SettingRow title={t('Hours shown')} hint={t('In the week and day views. Records outside them widen the range.')}>
+            <div className="flex items-center gap-2">
+              <NativeSelect
+                aria-label={t('From')}
+                value={dayStart}
+                onChange={(e) => setDayStart(e.target.value)}
+                options={[{ value: '', label: hourLabel(7) + ' ' + t('(default)') }, ...hours(0, 23).filter((h) => dayEnd === '' || Number(h.value) < Number(dayEnd))]}
+              />
+              <span className="text-sm text-tertiary">{t('to')}</span>
+              <NativeSelect
+                aria-label={t('To')}
+                value={dayEnd}
+                onChange={(e) => setDayEnd(e.target.value)}
+                options={[{ value: '', label: hourLabel(21) + ' ' + t('(default)') }, ...hours(1, 24).filter((h) => dayStart === '' || Number(h.value) > Number(dayStart))]}
+              />
+            </div>
+          </SettingRow>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
   const params = useParams(meta.id);
   const [layout, setLayout] = useState(FILTER_LAYOUTS.some((l) => l.value === meta.json_config?.filter_layout) ? String(meta.json_config?.filter_layout) : 'dropdown');
@@ -598,7 +923,7 @@ export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
       title={t('Filters')}
       description={t('Which fields filter the grid, and where the filters sit.')}
       actions={
-        <Button
+        <SaveButton
           size="sm"
           isDisabled={layout === saved}
           isLoading={busy}
@@ -611,7 +936,7 @@ export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
           }
         >
           {layout === saved ? t('Saved') : t('Save')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -728,10 +1053,12 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
   const [ticked, setTicked] = useState<unknown[]>(Array.isArray(config.view_buttons) ? config.view_buttons : []);
   const otherViews = GRID_VIEWS.filter((v) => v !== view && ticked.includes(v));
   const [rowNumbers, setRowNumbers] = useState(config.row_numbers === true);
+  const [rowActions, setRowActions] = useState(config.row_actions === true);
+  const [rowHeight, setRowHeight] = useState<RowHeight>(rowHeightOf(config));
   const [frozen, setFrozen] = useState(config.frozen_columns ? String(config.frozen_columns) : '0');
   const [height, setHeight] = useState(config.height ? String(config.height) : '');
   const [width, setWidth] = useState(config.width ? String(config.width) : '');
-  const state = JSON.stringify([view, otherViews, rowNumbers, frozen, height, width]);
+  const state = JSON.stringify([view, otherViews, rowNumbers, rowActions, rowHeight, frozen, height, width]);
   const [saved, setSaved] = useState(state);
   const { busy, error, run } = useSaving();
   const dirty = state !== saved;
@@ -746,6 +1073,8 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         view: view === 'table' ? null : view,
         view_buttons: otherViews.length ? otherViews : null,
         row_numbers: rowNumbers,
+        row_actions: rowActions || null,
+        row_height: rowHeight === DEFAULT_ROW_HEIGHT ? null : rowHeight,
         frozen_columns: Number(frozen) || null,
         height: px(height),
         width: px(width),
@@ -758,9 +1087,9 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
       title={t('Layout')}
       description={`${t('How the grid shows its records, and its size.')} ${nested ? t('Rows open their nested subgrid.') : t('To open a subgrid inside each row, give it {code}.', { code: '{ "display": "nested" }' })}`}
       actions={
-        <Button size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
           {dirty ? t('Save') : t('Saved')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -797,6 +1126,17 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         )}
         <SettingRow title={t('Row numbers')} hint={t('A # column counting rows.')}>
           <Toggle aria-label={t('Row numbers')} label={rowNumbers ? t('Shown') : t('Hidden')} isSelected={rowNumbers} onChange={setRowNumbers} />
+        </SettingRow>
+        <SettingRow title={t('Row height')} hint={t('How tall each row of the table is.')}>
+          <NativeSelect
+            aria-label={t('Row height')}
+            value={rowHeight}
+            onChange={(e) => setRowHeight(e.target.value as RowHeight)}
+            options={(Object.keys(ROW_HEIGHT_LABELS) as RowHeight[]).map((h) => ({ value: h, label: t(ROW_HEIGHT_LABELS[h]) }))}
+          />
+        </SettingRow>
+        <SettingRow title={t('Row actions')} hint={t('Buttons at the end of each row. Off: the same actions stay in the right-click menu.')}>
+          <Toggle aria-label={t('Row actions')} label={rowActions ? t('Shown') : t('Hidden')} isSelected={rowActions} onChange={setRowActions} />
         </SettingRow>
         <SettingRow title={t('Frozen columns')} hint={t('Stay in view when the table scrolls sideways.')}>
           <NativeSelect
@@ -837,7 +1177,7 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
       title={t('Layout and buttons')}
       description={t('Field layout and extra buttons.')}
       actions={
-        <Button
+        <SaveButton
           size="sm"
           isDisabled={!dirty}
           isLoading={busy}
@@ -850,7 +1190,7 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
           }
         >
           {dirty ? t('Save settings') : t('Saved')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -868,6 +1208,7 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
               { value: '', label: t('One page, no groups') },
               { value: 'sections', label: t('Sections: groups one under another') },
               { value: 'tabs', label: t('Tabs: one group at a time') },
+              { value: 'sidebar', label: t('Sidebar: groups listed at the side, one shown at a time') },
               { value: 'wizard', label: t('Wizard: steps with Back and Next') },
             ]}
           />
@@ -1103,7 +1444,7 @@ const packageIdFor = (code: string) =>
  */
 export function AppPicturePanel({ meta }: { meta: Meta }) {
   const [config, setConfig] = useState<Record<string, unknown>>(meta.json_config ?? {});
-  const [paths, setPaths] = useState<AppImagePaths>({ image_path: meta.image_path ?? null, cover_path: meta.cover_path ?? null });
+  const [paths, setPaths] = useState<AppImagePaths>({ image_path: meta.image_path ?? null, cover_path: meta.cover_path ?? null, background_path: meta.background_path ?? null });
   const [busy, setBusy] = useState<AppImageKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -1125,13 +1466,13 @@ export function AppPicturePanel({ meta }: { meta: Meta }) {
   // Where each picture shows (on unless turned off).
   const toggle = (kind: AppImageKind, on: boolean) =>
     change(kind, async () => {
-      const key = kind === 'icon' ? 'show_icon' : 'show_cover';
+      const key = `show_${kind}`;
       await saveConfig(meta.id, { [key]: on ? null : false });
       setConfig({ ...config, [key]: on ? null : false });
     });
 
   return (
-    <Panel title={t('Pictures')} description={t('The app’s logo and its card cover.')}>
+    <Panel title={t('Pictures')} description={t('The app’s logo, its card cover and the background behind its screens.')}>
       <div className="divide-y divide-secondary">
         <AppPictureRow
           kind="icon"
@@ -1159,10 +1500,34 @@ export function AppPicturePanel({ meta }: { meta: Meta }) {
           onRemove={remove}
           onToggle={toggle}
         />
+        <AppPictureRow
+          kind="background"
+          title={t('Background')}
+          hint={t('Behind the screens; their panels turn frosted over it. Large, about 16 × 9. None: the plain page.')}
+          preview={(faded) => <BackgroundPreview url={appImageUrl(paths, 'background')} faded={faded} />}
+          has={!!paths.background_path}
+          shown={config.show_background !== false}
+          busy={busy}
+          onUpload={upload}
+          onRemove={remove}
+          onToggle={toggle}
+        />
       </div>
       <p className="mt-3 text-sm text-tertiary">{t('A PNG, JPG or WebP up to 5 MB each, cut to fit.')}</p>
       {error && <p className="mt-2 text-sm text-error-primary">{error}</p>}
     </Panel>
+  );
+}
+
+/** The app's background picture, small; with none, an empty frame. */
+function BackgroundPreview({ url, faded }: { url: string | null; faded: boolean }) {
+  const frame = cx('block aspect-video w-full max-w-xs shrink-0 overflow-hidden rounded-xl ring-1 ring-secondary transition-opacity', faded && 'opacity-35');
+  return url ? (
+    <span className={frame} aria-hidden="true">
+      <img src={url} alt="" className="size-full object-cover" />
+    </span>
+  ) : (
+    <span className={cx(frame, 'flex items-center justify-center bg-secondary text-xs text-quaternary')}>{t('None')}</span>
   );
 }
 
@@ -1341,9 +1706,9 @@ export function MobileSettingsPanel({ meta }: { meta: Meta }) {
               {t('Open phone preview')}
             </a>
           )}
-          <Button size="sm" onClick={save} isLoading={busy} isDisabled={enabled && !validId}>
+          <SaveButton size="sm" onClick={save} isLoading={busy} isDisabled={enabled && !validId}>
             {t('Save')}
-          </Button>
+          </SaveButton>
         </div>
       }
     >
@@ -1546,5 +1911,127 @@ function MobileIconField({ appId, icon, color, onChange }: { appId: number; icon
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={t('Icon file')} onChange={(e) => pick(e.target.files?.[0])} />
       {error && <p className="text-sm text-error-primary">{error}</p>}
     </div>
+  );
+}
+
+/** A colour picker for a style rule: none, or one of the theme's adapting colours. */
+function StyleColorSelect({ label, value, onChange }: { label: string; value: StyleColor | null | undefined; onChange: (color: StyleColor | null) => void }) {
+  return (
+    <NativeSelect
+      label={label}
+      value={value ?? ''}
+      onChange={(e) => onChange((e.target.value || null) as StyleColor | null)}
+      options={[{ value: '', label: t('None') }, ...STYLE_COLORS.map((c) => ({ value: c, label: t(STYLE_COLOR_LABELS[c]) }))]}
+    />
+  );
+}
+
+/**
+ * A datagrid's style rules (json_config.styles): when a row meets a condition, one column's
+ * cells or the whole row turn bold, italic, underlined or coloured. Later rules win where they clash.
+ */
+export function GridStylesPanel({ meta }: { meta: Meta }) {
+  const [rules, setRules] = useState<StyleRule[]>(() => styleRulesOf(meta.json_config));
+  const state = JSON.stringify(rules);
+  const [saved, setSaved] = useState(state);
+  const { busy, error, run } = useSaving();
+  const params = useParams(meta.id);
+  const columns = params ? visibleParams(params) : [];
+  // Checked against all its fields (hidden ones too) once they are loaded.
+  const fields = (params ?? []).map((p) => p.field_path);
+  const problems = rules.map((r) => (params && r.when?.trim() ? conditionProblem(r.when, fields) : null));
+  const dirty = state !== saved;
+
+  const change = (i: number, patch: Partial<StyleRule>) => setRules((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const save = () =>
+    run(async () => {
+      // Kept short: only what each rule sets.
+      const clean = rules.map((r) =>
+        Object.fromEntries(
+          Object.entries({ ...r, when: r.when?.trim() || undefined }).filter(([, v]) => v !== undefined && v !== null && v !== false && v !== ''),
+        ),
+      );
+      await saveConfig(meta.id, { styles: clean.length ? clean : null });
+      setSaved(state);
+    });
+
+  return (
+    <Panel
+      title={t('Styles')}
+      description={t('Make a column or the whole row bold, italic or coloured when a row meets a condition. Later rules win where they clash.')}
+      actions={
+        <SaveButton size="sm" isDisabled={!dirty || problems.some(Boolean)} isLoading={busy} showTextWhileLoading onPress={save}>
+          {dirty ? t('Save') : t('Saved')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div className="space-y-3">
+        {rules.length === 0 && <p className="text-sm text-tertiary">{t('No rules yet: every row looks the same.')}</p>}
+        {rules.map((r, i) => {
+          const formats = [r.bold && 'bold', r.italic && 'italic', r.underline && 'underline'].filter(Boolean) as string[];
+          return (
+            <div key={i} className="rounded-lg bg-secondary_subtle p-3 ring-1 ring-secondary">
+              <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
+                <NativeSelect
+                  label={t('Applies to')}
+                  value={r.field ?? ''}
+                  onChange={(e) => change(i, { field: e.target.value || null })}
+                  options={[{ value: '', label: t('Whole row') }, ...columns.map((c) => ({ value: c.field_path, label: c.label_name || c.field_path }))]}
+                />
+                <Input
+                  label={t('When')}
+                  isOptional
+                  labelTooltip={t("A condition on the row's fields, e.g. amount > 1000000, due_date < '2026-11-26', due_date < today, status_id == 3 and paid == 0. An empty value counts as smaller than any date: add due_date != null to leave those out. Empty: every row.")}
+                  value={r.when ?? ''}
+                  onChange={(v) => change(i, { when: v })}
+                  inputClassName="font-mono"
+                  placeholder="amount > 1000000"
+                  isInvalid={!!problems[i]}
+                  hint={problems[i] ?? undefined}
+                />
+                <IconAction icon={Trash01} danger label={t('Remove this rule')} onPress={() => setRules((list) => list.filter((_, j) => j !== i))} className="self-end sm:mb-1.5" />
+              </div>
+              <div className="mt-3 flex flex-wrap items-end gap-3">
+                <div>
+                  <p className="mb-1.5 text-sm font-medium text-secondary">{t('Text')}</p>
+                  <ButtonGroup
+                    size="sm"
+                    aria-label={t('Text')}
+                    selectionMode="multiple"
+                    selectedKeys={formats}
+                    onSelectionChange={(keys) => {
+                      const on = new Set([...keys].map(String));
+                      change(i, { bold: on.has('bold'), italic: on.has('italic'), underline: on.has('underline') });
+                    }}
+                  >
+                    <ButtonGroupItem id="bold" iconLeading={Bold01} aria-label={t('Bold')} />
+                    <ButtonGroupItem id="italic" iconLeading={Italic01} aria-label={t('Italic')} />
+                    <ButtonGroupItem id="underline" iconLeading={Underline01} aria-label={t('Underline')} />
+                  </ButtonGroup>
+                </div>
+                <div className="w-36">
+                  <StyleColorSelect label={t('Text colour')} value={r.color} onChange={(color) => change(i, { color })} />
+                </div>
+                <div className="w-36">
+                  <StyleColorSelect label={t('Background')} value={r.background} onChange={(background) => change(i, { background })} />
+                </div>
+                {/* How a styled cell looks. */}
+                <span className={cx('flex h-10 items-center rounded-md bg-primary px-3 text-sm text-secondary tabular-nums ring-1 ring-secondary', ruleClasses(r))}>
+                  {t('Sample 1,250,000')}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+        <Button size="sm" color="link-color" iconLeading={Plus} onPress={() => setRules((list) => [...list, { when: '', field: null, bold: true }])}>
+          {t('Add a rule')}
+        </Button>
+      </div>
+    </Panel>
   );
 }

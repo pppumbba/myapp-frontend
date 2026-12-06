@@ -11,6 +11,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const shown = (v: unknown) => (v === null || v === undefined ? 'empty' : String(v));
@@ -196,7 +197,8 @@ function SessionValueModal({
 
   return (
     <Modal title={row ? t('Edit {name}', { name: row.path }) : t("New session value")} description={t("Worked out for each user when they sign in.")} onClose={onClose} size="lg">
-      <form onSubmit={onSubmit} className="space-y-5">
+      <form onSubmit={onSubmit} className="modal-split space-y-5">
+        <div className="modal-scroll space-y-5">
         {error && <Alert>{error}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
@@ -245,13 +247,14 @@ function SessionValueModal({
               </p>
             ))}
         </div>
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-          <Button size="md" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t("Cancel")}
           </Button>
-          <Button size="md" type="submit" isLoading={saving} showTextWhileLoading>
+          <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
             {row ? t("Save changes") : t("Add session value")}
-          </Button>
+          </SaveButton>
         </div>
       </form>
     </Modal>

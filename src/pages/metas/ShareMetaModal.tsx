@@ -13,16 +13,29 @@ import { Button } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 /**
  * Who a meta is shared with: tick admins and builders of this workspace. It shows in their
  * Shared with me, they get a notification, and builders may change it as if they had made it.
  */
-export function ShareMetaModal({ meta, onClose, onShared }: { meta: Meta; onClose: () => void; onShared?: (notice: string) => void }) {
+export function ShareMetaModal({
+  meta,
+  onClose,
+  onShared,
+  onShareFailed,
+}: {
+  meta: Meta;
+  onClose: () => void;
+  /** Called at once on Save, before the server answers. */
+  onShared?: (notice: string) => void;
+  /** The save failed: take back the notice onShared showed. */
+  onShareFailed?: (notice: string) => void;
+}) {
   const [shares, setShares] = useState<MetaShares | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,17 +62,15 @@ export function ShareMetaModal({ meta, onClose, onShared }: { meta: Meta; onClos
       return next;
     });
 
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
-      await libraryApi.share(meta.id, [...picked]);
-      onShared?.(picked.size ? t('{name} is shared with {count} people.', { name: meta.name, count: picked.size }) : t('{name} is no longer shared.', { name: meta.name }));
-      onClose();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('Sharing could not be saved.'));
-      setBusy(false);
-    }
+  // Optimistic: the dialog closes and the notice shows at once; the save runs after. If it fails, the
+  // notice goes back (onShareFailed) and api() says why in its error dialog, even after leaving the page.
+  // Nothing else to undo: the people it is shared with are read again the next time this opens.
+  function save() {
+    const ids = [...picked];
+    const notice = ids.length ? t('{name} is shared with {count} people.', { name: meta.name, count: ids.length }) : t('{name} is no longer shared.', { name: meta.name });
+    onShared?.(notice);
+    onClose();
+    libraryApi.share(meta.id, ids).catch(() => onShareFailed?.(notice));
   }
 
   return (
@@ -92,7 +103,7 @@ export function ShareMetaModal({ meta, onClose, onShared }: { meta: Meta; onClos
                   </li>
                 );
               })}
-              {people.length === 0 && <li className="px-3 py-6 text-center text-sm text-tertiary">{t('Nobody matches.')}</li>}
+              {people.length === 0 && <li className="px-3 py-6 text-center text-sm text-tertiary"><EmptyArt kind="link" size="sm" className="mb-2" />{t('Nobody matches.')}</li>}
             </ul>
           </>
         )}
@@ -100,9 +111,9 @@ export function ShareMetaModal({ meta, onClose, onShared }: { meta: Meta; onClos
           <Button size="sm" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" isLoading={busy} showTextWhileLoading isDisabled={!shares || shares.people.length === 0} onPress={save}>
+          <SaveButton size="sm" isDisabled={!shares || shares.people.length === 0} onPress={save}>
             {t('Save')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
     </Modal>

@@ -4,6 +4,7 @@ import type { MetaParam } from '../lib/metaApi';
 import { Badge, BadgeWithDot } from '@/components/base/badges/badges';
 import { useLookup } from './definitions';
 import { t } from '@/i18n';
+import { dateFormats, formatLocale } from '../lib/dateFormat';
 
 type StatusColor = 'gray' | 'brand' | 'success' | 'warning' | 'error';
 
@@ -27,19 +28,36 @@ const statusColors: Record<string, StatusColor> = {
   blocked: 'error',
 };
 
-/** "2026-11-03" -> "Nov 3, 2026", read as a local date so it never shifts a day. */
+/**
+ * "2026-11-03" -> "Nov 3, 2026", read as a local date so it never shifts a day. With a date
+ * format picked in the profile (lib/dateFormat) it is written that way: "03/11/2026" etc.
+ */
 export function formatDate(value: string): string {
   const [y, m, d] = value.slice(0, 10).split('-').map(Number);
   if (!y || !m || !d) return value;
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const at = new Date(y, m - 1, d);
+  return dateFormats().date === 'auto'
+    ? at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    : at.toLocaleDateString(formatLocale(), { year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** A time of day the way the profile says (12- or 24-hour), else the browser's way. */
+function timeOfDay(h: number, min: number): string {
+  return new Date(2000, 0, 1, h, min).toLocaleTimeString(dateFormats().time === 'auto' ? undefined : formatLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** "2026-11-03 09:30:00" -> "Nov 3, 2026, 9:30 AM"; midnight shows the date alone. */
 export function formatDateTime(value: string): string {
   const [h, min] = value.slice(11, 16).split(':').map(Number);
   if (!h && !min) return formatDate(value);
-  const item = new Date(2000, 0, 1, h, min).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return `${formatDate(value)}, ${item}`;
+  return `${formatDate(value)}, ${timeOfDay(h, min)}`;
+}
+
+/** "HH:mm[:ss]" the way the profile (or else the browser) writes times: "9:30 AM" or "09:30". */
+export function formatTime(value: string): string {
+  const [h, min] = value.slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(min)) return value;
+  return timeOfDay(h, min);
 }
 
 export function formatNumber(value: unknown, decimals = 2): string {
@@ -82,6 +100,8 @@ export function Cell({ param, value, lookup }: { param: MetaParam; value: unknow
       return <>{formatDate(String(value))}</>;
     case 'datetime':
       return <>{formatDateTime(String(value))}</>;
+    case 'time':
+      return <span className="tabular-nums">{formatTime(String(value))}</span>;
     case 'decimal':
       return <span className="tabular-nums">{formatNumber(value)}</span>;
     case 'integer':

@@ -3,12 +3,12 @@ import { PageHeader } from '../../components/AppShell';
 import { Alert } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { paymentApi, type Fee } from '../../lib/marketApi';
-import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { kindLabel } from './labels';
 import { Card, Pulse, Success } from './parts';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
 
@@ -77,9 +77,9 @@ export default function MarketFeesPage() {
                 </div>
               ))}
               <div className="flex justify-end border-t border-secondary pt-4">
-                <Button size="sm" isLoading={busy} onPress={save}>
+                <SaveButton size="sm" isLoading={busy} onPress={save}>
                   {t('Save')}
-                </Button>
+                </SaveButton>
               </div>
             </div>
           </Card>

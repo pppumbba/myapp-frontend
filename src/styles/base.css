@@ -9,8 +9,11 @@
   body {
     overflow-x: clip;
   }
-  html {
-    scrollbar-color: var(--color-border-primary) transparent;
+  /* Only where ::-webkit-scrollbar isn't supported: setting it turns off index.css's slim scrollbar in Chrome. */
+  @supports not selector(::-webkit-scrollbar) {
+    html {
+      scrollbar-color: var(--color-border-primary) transparent;
+    }
   }
   body {
     -webkit-font-smoothing: antialiased;

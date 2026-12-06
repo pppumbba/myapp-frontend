@@ -1,8 +1,10 @@
-import { dataApi, type DataRow } from '../lib/dataApi';
+import { dataApi, onDataWrite, type DataRow } from '../lib/dataApi';
+import { tokenStore } from '../lib/api';
 import { sessionValue } from '../lib/sessionApi';
-import type { Meta } from '../lib/metaApi';
+import type { Meta, MetaParam } from '../lib/metaApi';
 import type { Values } from './formValues';
 import type { Line } from './DetailLines';
+import { lookupFields } from './definitions';
 import { t } from '@/i18n';
 
 /**
@@ -58,6 +60,16 @@ export interface ScriptEvent {
   mode: 'new' | 'edit';
 }
 
+/** What the form knows about itself, for helpers that need its fields or must build lines. */
+export interface ScriptContext {
+  /** The form's own fields. */
+  params: MetaParam[];
+  /** Each detail (by field, e.g. "lines"): its line fields, and lines made from rows (with the line form's defaults). */
+  details: Record<string, { params: MetaParam[]; build: (rows: DataRow[]) => Line[] }>;
+  /** The record being edited: its key field (e.g. "id", hidden on the form) and id; null id while adding. */
+  record?: { key: string; id: string | null };
+}
+
 export interface ScriptResult {
   state: ScriptState;
   messages: string[];
@@ -80,10 +92,27 @@ const compiled = new Map<string, (...args: unknown[]) => Promise<unknown>>();
 
 /** The helper names, in the order the compiled function takes them. */
 const NAMES = [
-  'values', 'get', 'set', 'lines', 'line', 'sum', 'setLine', 'header',
-  'num', 'round', 'today', 'hide', 'show', 'readonly', 'message', 'error', 'fill', 'session',
+  'values', 'get', 'set', 'lines', 'line', 'sum', 'setLine', 'removeLine', 'header',
+  'num', 'round', 'today', 'hide', 'show', 'readonly', 'message', 'error', 'fill', 'session', 'run',
+  'exec', 'getConfig', 'getLookupValue',
   'field', 'value', 'detail', 'index', 'row', 'mode',
 ] as const;
+
+/**
+ * Settings from the config tables for getConfig(code): read once per signed-in person, again
+ * after any save (a setting may have changed), and only for scripts that call getConfig.
+ */
+let configs: { token: string | null; values: Promise<Record<string, string | null>> } | null = null;
+onDataWrite(() => {
+  configs = null;
+});
+function loadConfigs() {
+  const token = tokenStore.get();
+  if (!configs || configs.token !== token) {
+    configs = { token, values: dataApi.configs().catch(() => ({})) };
+  }
+  return configs.values;
+}
 
 function compile(shared: string, body: string) {
   const source = `${shared}\n;\n${body}`;
@@ -93,6 +122,25 @@ function compile(shared: string, body: string) {
     compiled.set(source, fn);
   }
   return fn;
+}
+
+/**
+ * run(code, params, field): runs the get, form or stage query with that code and gives what it
+ * answered: a get its first row, a form the record it saved, a stage query {affected, ...}.
+ * With field, just that value (a dot path for nested ones; null when it is not there):
+ *   const total = await run('cm_act_from_contract_get', { contract_no: 'CON-001' }, 'total_amount');
+ * Refusals (no such meta, no permission, a failed check) throw, so the script stops with the reason.
+ */
+async function runMeta(code: string, params: Record<string, unknown> = {}, field?: string): Promise<unknown> {
+  let result: unknown;
+  try {
+    result = await dataApi.run(code, params);
+  } catch (err) {
+    throw new ScriptStop(err instanceof Error ? err.message : String(err));
+  }
+  if (field === undefined || field === null || field === '') return result;
+  const value = field.split('.').reduce<unknown>((v, key) => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined), result);
+  return value === undefined ? null : value;
 }
 
 /** A value as an input holds it: text, or true/false for a toggle. */
@@ -121,6 +169,7 @@ function draft(state: ScriptState): ScriptState {
  * Runs one of a form's scripts on a copy of its state and returns the changed copy.
  * lineOf: for a line form's script, the line it runs on (detail and index); get and set then
  * work on that line, and header.get/header.set on the form above.
+ * context: the form's fields and details, for fill() into lines and getLookupValue().
  */
 export async function runScript(
   scripts: FormScripts,
@@ -128,6 +177,7 @@ export async function runScript(
   state: ScriptState,
   event: ScriptEvent,
   lineOf?: { detail: string; index: number },
+  context?: ScriptContext,
 ): Promise<ScriptResult> {
   const body = scripts[kind];
   if (!body) return { state, messages: [] };
@@ -137,6 +187,84 @@ export async function runScript(
   const own = lineOf ? (next.lines[lineOf.detail]?.[lineOf.index] as Values | undefined) : next.values;
   if (!own) return { state, messages };
 
+  // getConfig is plain (no await), so its settings are read before the script starts.
+  const settings = /\bgetConfig\b/.test(`${scripts.var_fnc ?? ''}\n${body}`) ? await loadConfigs() : {};
+  // Lines fill() is still bringing in: the script waits for them before the form takes its changes,
+  // so fill(…) works with or without await.
+  const pending: Promise<unknown>[] = [];
+
+  /**
+   * fill(code, filter, detail, map): adds to `detail` a line for each row the datagrid `code`
+   * shows with exactly the values in `filter`, after the lines already there. map {lineField: 'rowField'} (or a
+   * function of the row) says what goes where; without it, fields of the same name are copied.
+   * A row already in the lines is skipped: one whose line would match an existing line in every
+   * field fill sets, or only in `key` (a line field or a list of them) when given:
+   *   fill('salon_crm_services_grid', { category: 'Cuts' }, 'lines', { service: 'name', price: 'price' }, 'service');
+   * Gives the number of lines added. fill(getMetaId, params) still gives a get meta's values, as before.
+   */
+  const fill = (
+    meta: number | string,
+    filter: Record<string, unknown> = {},
+    detail?: string,
+    map?: Record<string, string | ((row: DataRow) => unknown)>,
+    key?: string | string[],
+  ) => {
+    if (typeof meta === 'number') return dataApi.fill(meta, filter as Record<string, string>);
+    const into = detail ?? '';
+    const filling = (async () => {
+      const target = context?.details[into];
+      if (!target) throw new ScriptStop(t('This form has no lines called "{detail}".', { detail: into }));
+      let rows: DataRow[];
+      try {
+        rows = await dataApi.rows(meta, filter);
+      } catch (err) {
+        throw new ScriptStop(err instanceof Error ? err.message : String(err));
+      }
+      const given = map
+        ? rows.map((r) => Object.fromEntries(Object.entries(map).map(([to, from]) => [to, typeof from === 'function' ? from(r) : r[from]])))
+        : rows;
+      // Compared as built, so numbers and dates read the same way on both sides.
+      const by = key === undefined ? Object.keys(map ?? given[0] ?? {}) : Array.isArray(key) ? key : [key];
+      const signature = (l: Line) => JSON.stringify(by.map((f) => String(l[f] ?? '')));
+      const kept = next.lines[into] ?? [];
+      const seen = new Set(kept.map(signature));
+      const added = target.build(given).filter((l) => !seen.has(signature(l)) && Boolean(seen.add(signature(l))));
+      next.lines[into] = [...kept, ...added];
+      return added.length;
+    })();
+    pending.push(filling);
+    // Marked as looked after now; a failure still stops the script when it is waited for.
+    filling.catch(() => undefined);
+    return filling;
+  };
+
+  /**
+   * getLookupValue(path, field): the record a lookup field has picked, or one of its fields:
+   *   await getLookupValue('client_id', 'phone')   // the picked client's phone
+   *   await getLookupValue('lines.service', 'price') // on the line this event is for
+   * Without field, the whole record. null when nothing is picked or the record is gone.
+   */
+  const getLookupValue = async (path: string, field?: string) => {
+    const dot = path.indexOf('.');
+    const detailName = dot > 0 ? path.slice(0, dot) : lineOf?.detail;
+    const name = dot > 0 ? path.slice(dot + 1) : path;
+    const params = detailName ? context?.details[detailName]?.params : context?.params;
+    const source = dot > 0 ? (linesOf(path.slice(0, dot))[event.line ?? lineOf?.index ?? -1] as Values | undefined) : own;
+    const param = params?.find((p) => p.field_path === name);
+    if (!param?.ref_meta_id) throw new ScriptStop(t('"{path}" is not a lookup field.', { path }));
+    const picked = source?.[name];
+    if (picked === undefined || picked === '' || picked === null) return null;
+    const { value } = lookupFields(param);
+    let found: DataRow | undefined;
+    try {
+      found = (await dataApi.list(param.ref_meta_id, { scope: { [value]: String(picked) }, per_page: 1 })).data[0];
+    } catch (err) {
+      throw new ScriptStop(err instanceof Error ? err.message : String(err));
+    }
+    if (!found) return null;
+    return field ? (found[field] ?? null) : found;
+  };
+
   const header = {
     get: (f: string) => next.values[f],
     set: (f: string, v: unknown) => void (next.values[f] = asInput(v)),
@@ -144,7 +272,8 @@ export async function runScript(
   const linesOf = (detail: string) => (next.lines[detail] ?? []) as Values[];
   const api: Record<(typeof NAMES)[number], unknown> = {
     values: own,
-    get: (f: string) => own[f],
+    // The hidden key (e.g. get('id')) answers with the edited record's id; a line has no such fallback.
+    get: (f: string) => (f in own || lineOf || f !== context?.record?.key ? own[f] : (context.record.id ?? '')),
     set: (f: string, v: unknown) => void (own[f] = asInput(v)),
     lines: linesOf,
     line: (detail: string, i: number) => linesOf(detail)[i],
@@ -153,6 +282,11 @@ export async function runScript(
     setLine: (detail: string, i: number, f: string, v: unknown) => {
       const l = linesOf(detail)[i];
       if (l) l[f] = asInput(v);
+    },
+    // Takes line i out of the detail (e.g. a duplicate); the lines after it move up.
+    removeLine: (detail: string, i: number) => {
+      const ls = next.lines[detail];
+      if (ls && i >= 0 && i < ls.length) next.lines[detail] = ls.filter((_, j) => j !== i);
     },
     header,
     num,
@@ -165,9 +299,16 @@ export async function runScript(
     error: (text: unknown) => {
       throw new ScriptStop(String(text));
     },
-    fill: (getMetaId: number, params: Record<string, string> = {}) => dataApi.fill(getMetaId, params),
+    fill,
     // A custom session value of the signed-in user, e.g. session('sessionemployeeid').
     session: (path: string) => sessionValue(path) ?? null,
+    run: runMeta,
+    // exec(code, params): runs a get, form or stage query and goes on at once, without its answer.
+    // "Done" shows when it worked; a refusal opens the error dialog.
+    exec: (code: string, params: Record<string, unknown> = {}) => void dataApi.exec(code, params),
+    // getConfig(code, fallback?): a setting from the config tables, as text (this person's own, else everyone's).
+    getConfig: (code: string, fallback: unknown = null) => settings[code] ?? fallback,
+    getLookupValue,
     field: event.field ?? '',
     value: event.value,
     detail: event.detail ?? '',
@@ -179,12 +320,31 @@ export async function runScript(
   try {
     const fn = compile(scripts.var_fnc ?? '', body);
     const returned = await fn(...NAMES.map((n) => api[n]));
+    await Promise.all(pending);
     if (kind === 'before_save' && returned === false) return { state: next, messages, stopped: messages.pop() ?? t('The form stopped the save.') };
     return { state: next, messages };
   } catch (err) {
     if (err instanceof ScriptStop) return { state: next, messages, stopped: err.message };
     throw new ScriptFailure(kind, err);
   }
+}
+
+/**
+ * What a script changed (from before to after), laid over now: the form as it is when the
+ * script finishes. Values and lines it did not touch keep what came in meanwhile; hidden and
+ * readonly fields are the script's.
+ */
+export function scriptChanges(before: ScriptState, after: ScriptState, now: ScriptState): ScriptState {
+  if (before === after) return now;
+  const values = { ...now.values };
+  for (const [k, v] of Object.entries(after.values)) {
+    if (v !== before.values[k]) values[k] = v;
+  }
+  const lines = { ...now.lines };
+  for (const [k, ls] of Object.entries(after.lines)) {
+    if (JSON.stringify(ls) !== JSON.stringify(before.lines[k])) lines[k] = ls;
+  }
+  return { values, lines, hidden: after.hidden, readonly: after.readonly };
 }
 
 /**

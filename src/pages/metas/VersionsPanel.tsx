@@ -10,6 +10,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -100,7 +101,7 @@ export function VersionsPanel({ meta, onRestored }: { meta: Meta; onRestored: ()
   const visible = showAll ? list : list.slice(0, 5);
 
   return (
-    <section className="mb-8 rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="versions-title">
+    <section className="mb-8 rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="versions-title">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="flex items-center gap-2">
           <GitCommit className="size-5 text-fg-quaternary" aria-hidden="true" />
@@ -122,9 +123,9 @@ export function VersionsPanel({ meta, onRestored }: { meta: Meta; onRestored: ()
           <div className="min-w-0 flex-1 sm:w-72">
             <Input aria-label={t("What changed")} placeholder={t("What changed? (optional)")} value={note} onChange={setNote} size="sm" />
           </div>
-          <Button size="sm" type="submit" isDisabled={!changed} isLoading={saving} showTextWhileLoading>
+          <SaveButton size="sm" type="submit" isDisabled={!changed} isLoading={saving} showTextWhileLoading>
             {t("Save version")}
-          </Button>
+          </SaveButton>
         </form>
       </div>
 

@@ -16,7 +16,10 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { cx } from '@/utils/cx';
 import { RoleModal } from './AdminPage';
 import { MetaTreePicker } from './MetaTreePicker';
+import { useFitHeight } from '../components/AccessLooks';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -65,9 +68,9 @@ export default function RoleWorkspacePage() {
 
   return (
     <>
-      <Link to="/admin" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary hover:text-tertiary_hover">
+      <Link to="/admin/roles" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary hover:text-tertiary_hover">
         <ArrowLeft className="size-4 text-fg-quaternary" aria-hidden="true" />
-        {t('Users & roles')}
+        {t('Roles')}
       </Link>
       <PageHeader
         title={ws?.role.name ?? (error ? t('Not available') : t('Loading…'))}
@@ -103,6 +106,8 @@ export default function RoleWorkspacePage() {
             <ButtonGroupItem id="log">{t('Log')}</ButtonGroupItem>
           </ButtonGroup>
 
+          {/* Each tab's card reaches the bottom of the window: its title, filters and buttons stay
+              put and only its list scrolls, inside the card's border (Card fit). */}
           {tab === 'people' && (
             <PeopleTab
               ws={ws}
@@ -134,18 +139,28 @@ export default function RoleWorkspacePage() {
   );
 }
 
-function Card({ title, description, actions, footer, children }: { title: string; description: string; actions?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+/**
+ * A tab's card. With fit it reaches down to the bottom of the window: its title and footer stay
+ * put and its content fills the rest (a list there scrolls inside the card's border).
+ */
+function Card({ title, description, actions, footer, children, fit = false }: { title: string; description: string; actions?: ReactNode; footer?: ReactNode; children: ReactNode; fit?: boolean }) {
+  const fitted = useFitHeight<HTMLElement>();
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={title}>
-      <div className="flex items-start justify-between gap-3 border-b border-secondary px-4 py-3.5 sm:px-5">
+    <section
+      ref={fit ? fitted.ref : undefined}
+      style={fit && fitted.height ? { height: fitted.height } : undefined}
+      className={cx('rounded-xl bg-primary shadow-xs ring-1 ring-secondary', fit && 'flex h-[max(24rem,calc(100dvh-14rem))] flex-col overflow-hidden')}
+      aria-label={title}
+    >
+      <div className={cx('flex items-start justify-between gap-3 border-b border-secondary px-4 py-3.5 sm:px-5', fit && 'shrink-0')}>
         <div>
           <h2 className="text-md font-semibold text-primary">{title}</h2>
           <p className="max-w-prose text-sm text-tertiary">{description}</p>
         </div>
         {actions}
       </div>
-      {children}
-      {footer && <div className="flex items-center justify-end gap-3 border-t border-secondary px-4 py-3 sm:px-5">{footer}</div>}
+      {fit ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : children}
+      {footer && <div className={cx('flex items-center justify-end gap-3 border-t border-secondary px-4 py-3 sm:px-5', fit && 'shrink-0')}>{footer}</div>}
     </section>
   );
 }
@@ -161,9 +176,9 @@ function SaveRow({ busy, done, dirty, error, onSave }: { busy: boolean; done: bo
         </p>
       )}
       {dirty > 0 && <p className="text-sm text-tertiary">{t('{n} changed', { n: dirty })}</p>}
-      <Button size="sm" isLoading={busy} showTextWhileLoading isDisabled={!dirty} onPress={onSave}>
+      <SaveButton size="sm" isLoading={busy} showTextWhileLoading isDisabled={!dirty} onPress={onSave}>
         {t('Save permissions')}
-      </Button>
+      </SaveButton>
     </>
   );
 }
@@ -214,8 +229,8 @@ function PeopleTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (users: RoleWo
   }
 
   return (
-    <Card title={t('People')} description={t('Everyone with this role. Adding or removing someone saves at once.')}>
-      <div className="relative px-4 pt-4 sm:px-5">
+    <Card fit title={t('People')} description={t('Everyone with this role. Adding or removing someone saves at once.')}>
+      <div className="relative shrink-0 px-4 pt-4 sm:px-5">
         <Input aria-label={t('Add someone')} placeholder={t('Search people to add, by name or email')} icon={SearchLg} value={search} onChange={setSearch} />
         {found.length > 0 && (
           <ul className="mt-2 divide-y divide-secondary rounded-lg ring-1 ring-secondary">
@@ -234,11 +249,11 @@ function PeopleTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (users: RoleWo
         )}
       </div>
       {error && (
-        <div className="px-4 pt-4 sm:px-5">
+        <div className="shrink-0 px-4 pt-4 sm:px-5">
           <Alert>{error}</Alert>
         </div>
       )}
-      <ul className="mt-3 divide-y divide-secondary border-t border-secondary">
+      <ul className="mt-3 min-h-0 flex-1 divide-y divide-secondary overflow-auto border-t border-secondary">
         {ws.users.map((u) => (
           <li key={u.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
             <div className="min-w-0 flex-1">
@@ -248,7 +263,7 @@ function PeopleTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (users: RoleWo
             <IconAction icon={X} label={t('Remove {name} from the role', { name: u.name })} onPress={() => !busy && save([...ids].filter((id) => id !== u.id))} />
           </li>
         ))}
-        {ws.users.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5">{t('No one has this role yet.')}</li>}
+        {ws.users.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5"><EmptyArt kind="key" size="sm" className="mb-2" />{t('No one has this role yet.')}</li>}
       </ul>
     </Card>
   );
@@ -321,6 +336,7 @@ function MetasTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWorksp
 
   return (
     <Card
+      fit
       title={t('Metas')}
       description={t('What people with this role may do with each meta. A meta no role may use is for administrators only, unless it is public.')}
       actions={
@@ -338,7 +354,7 @@ function MetasTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWorksp
         <Empty text={t('This role may not use any meta yet. Add the metas its people work with.')} />
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-3 px-4 pt-4 sm:px-5">
+          <div className="flex shrink-0 flex-wrap items-end gap-3 px-4 pt-4 sm:px-5">
             <div className="min-w-48 flex-1">
               <Input aria-label={t('Search metas')} placeholder={t('Search by name or code')} icon={SearchLg} value={search} onChange={setSearch} />
             </div>
@@ -351,10 +367,11 @@ function MetasTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWorksp
               />
             </div>
           </div>
-          <div className="mt-3 max-h-[60vh] overflow-auto">
+          <div className="mt-3 min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10 bg-primary">
-                <tr className="border-y border-secondary text-left text-xs font-medium text-tertiary">
+              {/* Its lines are shadows: table borders scroll away from a pinned header. */}
+              <thead className="sticky top-0 z-10 bg-primary shadow-[inset_0_1px_0_var(--color-border-secondary),inset_0_-1px_0_var(--color-border-secondary)]">
+                <tr className="text-left text-xs font-medium text-tertiary">
                   <th scope="col" className="px-4 py-2.5 font-medium sm:px-5">
                     {t('Meta')}
                   </th>
@@ -390,6 +407,7 @@ function MetasTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWorksp
                 {shown.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-sm text-tertiary sm:px-5">
+                      <EmptyArt kind="key" size="sm" className="mb-2" />
                       {t('No metas match.')}
                     </td>
                   </tr>
@@ -485,7 +503,8 @@ function AddMetasModal({
 
   return (
     <Modal size="lg" title={t('Add metas')} description={t('The metas people with this role may use, and what they may do with them. It can be changed per meta afterwards.')} onClose={onClose}>
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         {treeError && <Alert>{treeError}</Alert>}
         {tree ? (
@@ -501,12 +520,13 @@ function AddMetasModal({
             ))}
           </div>
         </fieldset>
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
           <Button
-            size="sm"
+            size="xs"
             isLoading={busy}
             showTextWhileLoading
             isDisabled={!picked.length || !abilities.view}
@@ -562,6 +582,7 @@ function StatusesTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWor
 
   return (
     <Card
+      fit
       title={t('Workflow statuses')}
       description={t('A status nobody is ticked on is open to everyone. Ticking the first role on one closes it to every other role, for moving in or for seeing.')}
       actions={
@@ -578,7 +599,7 @@ function StatusesTab({ ws, onSaved }: { ws: RoleWorkspace; onSaved: (ws: RoleWor
       ) : listed.length === 0 ? (
         <Empty text={t('This role has no status permissions, so it goes by the statuses open to everyone.')} />
       ) : (
-        <div className="divide-y divide-secondary">
+        <div className="min-h-0 flex-1 divide-y divide-secondary overflow-auto">
           {workflows.map((w) => (
             <div key={w.id} className="px-4 py-3 sm:px-5">
               <h3 className="mb-2 text-sm font-semibold text-primary">{w.name}</h3>
@@ -667,7 +688,8 @@ function AddStatusesModal({
 
   return (
     <Modal title={t('Add statuses')} description={t('The statuses people with this role may move records into, or see records in.')} onClose={onClose}>
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         {workflows.length === 0 ? (
           <p className="text-sm text-tertiary">{t('This role is already on every status.')}</p>
@@ -704,12 +726,13 @@ function AddStatusesModal({
         {closing.length > 0 && (
           <Alert>{t('{names} will close to every other role for what is ticked here, as no role is ticked on them yet.', { names: closing.map((s) => s.name).join(', ') })}</Alert>
         )}
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
           <Button
-            size="sm"
+            size="xs"
             isLoading={busy}
             showTextWhileLoading
             isDisabled={!picked.length || (!abilities.can_enter && !abilities.can_see)}
@@ -724,7 +747,12 @@ function AddStatusesModal({
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="px-4 py-8 text-center text-sm text-tertiary sm:px-5">{text}</p>;
+  return (
+    <div className="px-4 py-8 text-center text-sm text-tertiary sm:px-5">
+      <EmptyArt kind="key" size="sm" className="mb-2" />
+      {text}
+    </div>
+  );
 }
 
 /** The abilities a log entry gave (+) and took (−). */
@@ -760,12 +788,13 @@ function LogTab({ roleId }: { roleId: number }) {
   }, [more]);
 
   return (
-    <Card title={t('Log')} description={t('Every change to this role, wherever it was made: here, on a person, or in a meta’s permissions.')}>
+    <Card fit title={t('Log')} description={t('Every change to this role, wherever it was made: here, on a person, or in a meta’s permissions.')}>
       {error && (
-        <div className="p-4 sm:px-5">
+        <div className="shrink-0 p-4 sm:px-5">
           <Alert>{error}</Alert>
         </div>
       )}
+      <div className="min-h-0 flex-1 overflow-auto">
       <ul className="divide-y divide-secondary">
         {entries?.map((e) => (
           <li key={e.id} className="px-4 py-3 sm:px-5">
@@ -802,7 +831,7 @@ function LogTab({ roleId }: { roleId: number }) {
             </div>
           </li>
         ))}
-        {entries?.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5">{t('Nothing has changed yet.')}</li>}
+        {entries?.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5"><EmptyArt kind="key" size="sm" className="mb-2" />{t('Nothing has changed yet.')}</li>}
       </ul>
       {page.current < page.last && (
         <div className="border-t border-secondary px-4 py-3 text-center sm:px-5">
@@ -811,6 +840,7 @@ function LogTab({ roleId }: { roleId: number }) {
           </Button>
         </div>
       )}
+      </div>
     </Card>
   );
 }

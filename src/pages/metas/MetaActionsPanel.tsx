@@ -13,6 +13,9 @@ import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
+import { IconPicker } from '../../components/IconPicker';
+import { actionIcons } from '../../render/GridView';
 
 const KINDS: { value: ActionKind; label: string; hint: string }[] = [
   { value: 'add', label: 'Add', hint: 'Opens the form empty (or filled by the get) to add a record.' },
@@ -26,7 +29,6 @@ const KINDS: { value: ActionKind; label: string; hint: string }[] = [
 
 /** The kind of meta a button points at: a form, an Excel import or a stage query. */
 const targetOf = (kind: ActionKind) => (kind === 'import' || kind === 'stage_query' ? kind : 'form');
-const ICONS = ['', 'plus', 'edit', 'trash', 'copy', 'eye', 'check', 'file', 'upload'];
 
 interface ActionForm {
   action: ActionKind;
@@ -196,7 +198,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
       )}
 
       {loading ? (
-        <div className="h-24 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <div className="h-24 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />
       ) : actions.length ? (
         <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {actions.map((a) => (
@@ -242,7 +244,8 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
 
       {editing !== undefined && (
         <Modal title={editing ? t('Edit {name}', { name: editing.label }) : t('Add a toolbar button')} onClose={() => setEditing(undefined)} size="lg">
-          <form onSubmit={onSave} className="space-y-5">
+          <form onSubmit={onSave} className="modal-split space-y-5">
+            <div className="modal-scroll space-y-5">
             {error && <Alert>{error}</Alert>}
             <Section title={t('Button')}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -254,11 +257,12 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
                   options={KINDS.map((k) => ({ label: t(k.label), value: k.value }))}
                 />
                 <Input label={t('Label')} isRequired value={form.label} onChange={(v) => set('label', v)} isInvalid={!!fe('label')} hint={fe('label')} />
-                <NativeSelect
+                <IconPicker
                   label={t('Icon')}
+                  icons={actionIcons}
                   value={form.icon_cls}
-                  onChange={(e) => set('icon_cls', e.target.value)}
-                  options={ICONS.map((i) => ({ label: i || t('Usual for this kind'), value: i }))}
+                  onChange={(v) => set('icon_cls', v ?? '')}
+                  noneLabel={t('Usual for this kind')}
                 />
                 <Input label={t('Order')} type="number" value={form.order_number} onChange={(v) => set('order_number', v)} isInvalid={!!fe('order_number')} hint={fe('order_number')} />
               </div>
@@ -345,13 +349,14 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
               </div>
             </Section>
 
+            </div>
             <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-              <Button size="md" color="secondary" onPress={() => setEditing(undefined)}>
+              <Button size="xs" color="secondary" onPress={() => setEditing(undefined)}>
                 {t('Cancel')}
               </Button>
-              <Button size="md" type="submit" isLoading={saving} showTextWhileLoading>
+              <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
                 {editing ? t('Save changes') : t('Add button')}
-              </Button>
+              </SaveButton>
             </div>
           </form>
         </Modal>

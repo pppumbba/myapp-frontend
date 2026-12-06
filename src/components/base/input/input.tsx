@@ -251,6 +251,8 @@ export interface InputProps
     hideRequiredIndicator?: boolean;
     /** Shows "(optional)" after the label. */
     isOptional?: boolean;
+    /** A help icon after the label, showing this on hover (tooltip puts one inside the field instead). */
+    labelTooltip?: string;
 }
 
 export const Input = ({
@@ -262,6 +264,7 @@ export const Input = ({
     shortcut,
     hideRequiredIndicator,
     isOptional,
+    labelTooltip,
     className,
     ref,
     groupRef,
@@ -278,7 +281,7 @@ export const Input = ({
             {({ isRequired, isInvalid }) => (
                 <>
                     {label && (
-                        <Label isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} isInvalid={isInvalid} isOptional={isOptional}>
+                        <Label isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} isInvalid={isInvalid} isOptional={isOptional} tooltip={labelTooltip}>
                             {label}
                         </Label>
                     )}

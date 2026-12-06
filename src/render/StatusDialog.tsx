@@ -106,15 +106,14 @@ export function StatusDialog({
 
   return (
     <Modal title={title} onClose={onClose} size="md">
-      {error && (
-        <div className="mb-4">
-          <Alert>{error}</Alert>
-        </div>
-      )}
+      {/* Only .modal-scroll scrolls, so the scrollbar stops above Close (index.css). */}
+      <div className="modal-split space-y-5">
+      <div className="modal-scroll space-y-5">
+      {error && <Alert>{error}</Alert>}
       {!state ? (
         !error && <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
       ) : (
-        <div className="space-y-5">
+        <>
           <div className="flex items-center gap-2 text-sm text-tertiary">
             {t("Now")} <StatusBadge status={state.status} />
           </div>
@@ -179,14 +178,17 @@ export function StatusDialog({
               <p className="text-sm text-tertiary">{t("No moves yet.")}</p>
             )}
           </section>
-
+        </>
+      )}
+      </div>
+      {state && (
           <div className="modal-footer flex justify-end border-t border-secondary pt-4">
-            <Button size="sm" color="secondary" onPress={onClose}>
+            <Button size="xs" color="secondary" onPress={onClose}>
               {t("Close")}
             </Button>
           </div>
-        </div>
       )}
+      </div>
     </Modal>
   );
 }

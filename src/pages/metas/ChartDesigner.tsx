@@ -16,6 +16,7 @@ import { ChartCard } from '../../render/DashboardView';
 import { DrilldownEditor, chartSources } from './DrilldownEditor';
 import { useMetaDef, visibleParams } from '../../render/definitions';
 import { t, tLabels } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const types: { id: ChartType; label: string; icon: FC<{ className?: string }> }[] = [
   { id: 'column', label: 'Columns', icon: BarChart01 },
@@ -107,9 +108,9 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
   return (
     <Panel
       actions={
-        <Button size="sm" isDisabled={!dirty} isLoading={saving} showTextWhileLoading onPress={save}>
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={saving} showTextWhileLoading onPress={save}>
           {saving ? t('Saving…') : dirty ? t('Save chart') : t('Saved')}
-        </Button>
+        </SaveButton>
       }
     >
       {error && (
@@ -353,7 +354,7 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
 
 function Panel({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="chart-designer-title">
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="chart-designer-title">
       <div className="flex items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div>
           <h2 id="chart-designer-title" className="text-lg font-semibold text-primary">

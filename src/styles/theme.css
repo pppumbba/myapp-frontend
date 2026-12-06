@@ -375,6 +375,8 @@
     --color-bg-primary_alt: var(--color-white);
     --color-bg-brand-primary_alt: var(--color-brand-50);
     --color-bg-secondary_alt: var(--color-neutral-50);
+    /* Between primary and secondary, opaque (sticky headers sit on it); follows light and dark through both. */
+    --color-bg-secondary_subtle: color-mix(in srgb, var(--color-bg-secondary) 50%, var(--color-bg-primary));
     --color-bg-overlay: var(--color-neutral-950);
     --color-bg-brand-section: var(--color-brand-800);
     --color-bg-brand-section_subtle: var(--color-brand-700);
@@ -429,6 +431,7 @@
     --background-color-primary_alt: var(--color-bg-primary_alt);
     --background-color-brand-primary_alt: var(--color-bg-brand-primary_alt);
     --background-color-secondary_alt: var(--color-bg-secondary_alt);
+    --background-color-secondary_subtle: var(--color-bg-secondary_subtle);
     --background-color-overlay: var(--color-bg-overlay);
     --background-color-brand-section: var(--color-bg-brand-section);
     --background-color-brand-section_subtle: var(--color-bg-brand-section_subtle);

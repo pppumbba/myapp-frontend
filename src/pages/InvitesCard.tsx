@@ -10,6 +10,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -90,7 +91,7 @@ export function InvitesCard({ roles, card }: { roles: Role[]; card: (props: { ti
               </li>
             );
           })}
-          {invites?.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5">{t('No invite codes yet.')}</li>}
+          {invites?.length === 0 && <li className="px-4 py-6 text-center text-sm text-tertiary sm:px-5"><EmptyArt kind="ticket" size="sm" className="mb-2" />{t('No invite codes yet.')}</li>}
         </ul>
         {making && (
           <InviteModal
@@ -142,7 +143,8 @@ function InviteModal({ roles, onClose, onMade }: { roles: Role[]; onClose: () =>
 
   return (
     <Modal title={t('New invite code')} description={t('Whoever joins with it gets these roles.')} onClose={onClose} size="sm">
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <div className="space-y-3">
           {roles.map((r) => (
@@ -153,11 +155,12 @@ function InviteModal({ roles, onClose, onMade }: { roles: Role[]; onClose: () =>
           <Input label={t('Works for (days)')} type="number" inputMode="numeric" value={days} onChange={setDays} hint={t('Empty: no end')} />
           <Input label={t('Times it can be used')} type="number" inputMode="numeric" value={maxUses} onChange={setMaxUses} hint={t('Empty: any number')} />
         </div>
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" isLoading={busy} showTextWhileLoading onPress={make}>
+          <Button size="xs" isLoading={busy} showTextWhileLoading onPress={make}>
             {t('Make the code')}
           </Button>
         </div>

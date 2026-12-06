@@ -10,6 +10,7 @@ import { FormView } from './FormView';
 import { primaryKey, title, useLookup, type MetaDef } from './definitions';
 import { addDays, parseLocal, swatchFor, ymd, type Swatch } from './palette';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 const WEEKS = 12;
 const DAYS = WEEKS * 7;
@@ -138,7 +139,7 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
         </div>
       )}
 
-      <div className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+      <div className="rounded-xl bg-primary tabular-nums shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
         <div className="flex flex-col gap-4 border-b border-secondary px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-primary">
@@ -207,7 +208,7 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
               {!groups.length && (
                 <div className="relative flex">
                   <div className="sticky left-0 w-48 shrink-0 border-r border-secondary bg-primary sm:w-60" />
-                  <p className="flex-1 px-6 py-12 text-center text-sm text-tertiary">{rows ? t("Nothing scheduled in these weeks.") : t("Loading…")}</p>
+                  <div className="flex-1 px-6 py-12 text-center text-sm text-tertiary">{rows ? <><EmptyArt kind="calendar" className="mb-3" />{t("Nothing scheduled in these weeks.")}</> : t("Loading…")}</div>
                 </div>
               )}
             </div>
@@ -282,9 +283,9 @@ function GroupRows({ group, from, showHeader, onOpen }: { group: Group; from: Da
                   title={`${entry.name}: ${when}${done}`}
                   aria-label={`${entry.name}, ${when}${done}`}
                   className={`absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded-md ring-1 ring-inset outline-focus-ring focus-visible:outline-2 ${entry.swatch.track}`}
-                  style={at}
+                  style={{ ...entry.swatch.style, ...at }}
                 >
-                  {entry.progress !== null && <span className={`absolute inset-y-0 left-0 opacity-40 ${entry.swatch.dot}`} style={{ width: `${entry.progress}%` }} />}
+                  {entry.progress !== null && <span className={`absolute inset-y-0 left-0 opacity-40 ${entry.swatch.dot}`} style={{ ...entry.swatch.style, width: `${entry.progress}%` }} />}
                   {/* Shown in full on long bars, clipped on short ones; the tooltip always has it. */}
                   <span className="relative block truncate px-2 text-left text-xs leading-6 font-medium text-primary" aria-hidden="true">
                     {entry.name}

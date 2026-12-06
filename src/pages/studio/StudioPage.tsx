@@ -86,6 +86,8 @@ import {
 } from './tree';
 import { useAuth } from '../../auth/AuthContext';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 /** What is being edited: the app (its fields and menu) and the screens opened or made in it. Undo steps through these. */
 interface Doc {
@@ -855,9 +857,9 @@ export default function StudioPage() {
               {t('Run')}
             </Button>
           )}
-          <Button size="sm" iconLeading={Save01} isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
             {dirty ? t('Save') : t('Saved')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 
@@ -1324,7 +1326,8 @@ function NewAppDialog({ types, onClose, onCreated }: { types: MetaType[]; onClos
 
   return (
     <Modal title={t('New app')} description={t('Its menu, screens, fields and buttons are built in the studio.')} onClose={onClose}>
-      <div className="space-y-5">
+      <div className="modal-split space-y-5">
+        <div className="modal-scroll space-y-5">
         {error && <Alert>{error}</Alert>}
         <Input label={t('Name')} value={name} onChange={setName} isRequired autoFocus />
         <Input
@@ -1336,9 +1339,10 @@ function NewAppDialog({ types, onClose, onCreated }: { types: MetaType[]; onClos
           }}
           hint={t('Unique; letters, digits and _.')}
         />
+        </div>
         <div className="modal-footer flex justify-end gap-3">
-          <Button color="secondary" onPress={onClose}>{t('Cancel')}</Button>
-          <Button isDisabled={!name.trim() || !shownCode} isLoading={busy} showTextWhileLoading onPress={create}>{t('Create and open')}</Button>
+          <Button size="xs" color="secondary" onPress={onClose}>{t('Cancel')}</Button>
+          <Button size="xs" isDisabled={!name.trim() || !shownCode} isLoading={busy} showTextWhileLoading onPress={create}>{t('Create and open')}</Button>
         </div>
       </div>
     </Modal>
@@ -1361,7 +1365,7 @@ function OpenDialog({ options, onClose, onOpen }: { options: MetaOption[]; onClo
             </button>
           </li>
         ))}
-        {!list.length && <li className="px-3 py-6 text-center text-sm text-tertiary">{t('Nothing matches.')}</li>}
+        {!list.length && <li className="px-3 py-6 text-center text-sm text-tertiary"><EmptyArt kind="sparkles" size="sm" className="mb-2" />{t('Nothing matches.')}</li>}
       </ul>
     </Modal>
   );

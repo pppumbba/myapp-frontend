@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileSearch02 } from '@untitledui/icons';
 import { PageHeader } from '../../../components/AppShell';
 import { Alert } from '../../../components/ui';
 import { ApiError } from '../../../lib/api';
@@ -11,6 +10,7 @@ import { money } from '../labels';
 import { Pulse } from '../parts';
 import { BidStatusBadge, tenderStatusLabel } from './tenderLabels';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../../components/EmptyArt';
 
 /** Bids the user sent, as themselves or for their companies. */
 export default function MyBidsPage() {
@@ -42,7 +42,7 @@ export default function MyBidsPage() {
         <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {result.data.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <FileSearch02 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
+              <EmptyArt kind="tag" className="" />
               <p className="mt-2 text-sm text-tertiary">
                 {t('No bids yet.')}{' '}
                 <Link to="/market/tenders" className="font-semibold text-brand-secondary hover:underline">

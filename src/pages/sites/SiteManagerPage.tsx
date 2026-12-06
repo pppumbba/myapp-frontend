@@ -52,6 +52,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 type Tab = 'pages' | 'settings' | 'domains' | 'forms' | 'visits';
 
@@ -219,9 +220,9 @@ export default function SiteManagerPage() {
             <Button size="sm" color="secondary" iconLeading={LinkExternal01} href={publicPath(customer, `/site/${site.meta.code}`)} target="_blank">
               {t('Open site')}
             </Button>
-            <Button size="sm" isDisabled={!dirty} isLoading={saving} showTextWhileLoading onPress={save}>
+            <SaveButton size="sm" isDisabled={!dirty} isLoading={saving} showTextWhileLoading onPress={save}>
               {t('Save')}
-            </Button>
+            </SaveButton>
           </>
         }
       />

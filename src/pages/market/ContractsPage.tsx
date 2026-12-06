@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { File06, Plus } from '@untitledui/icons';
+import { Plus } from '@untitledui/icons';
 import { PageHeader } from '../../components/AppShell';
 import { Alert } from '../../components/ui';
 import { ApiError } from '../../lib/api';
@@ -10,6 +10,7 @@ import { Button } from '@/components/base/buttons/button';
 import { money, sideLabel, StatusBadge } from './labels';
 import { Pulse } from './parts';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 /** The user's contracts on either side, newest change first. */
 export default function ContractsPage() {
@@ -50,7 +51,7 @@ export default function ContractsPage() {
         <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {result.data.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <File06 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
+              <EmptyArt kind="signature" className="" />
               <p className="mt-2 text-sm text-tertiary">{t('No contracts yet.')}</p>
             </div>
           ) : (

@@ -4,17 +4,21 @@ import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { ComboField } from '../components/ComboField';
 import { DatePicker } from '../components/DatePicker';
+import { TimePicker } from '../components/TimePicker';
+import { limitsOf } from './dateLimits';
 import { IconAction } from '../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Toggle } from '@/components/base/toggle/toggle';
-import { formatNumber } from './Cell';
+import { Checkbox } from '@/components/base/checkbox/checkbox';
+import { Cell, formatNumber } from './Cell';
 import { formulaOf } from './formula';
 import { filledFrom, isOneToOne, lookupFields, optionsOf, primaryKey, title, visibleParams, type DetailNode } from './definitions';
 import { startValues, toPayload } from './formValues';
 import { LookupDialog, LookupField } from './LookupField';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** Where a line keeps its own lines, by sub-detail field. A symbol, so it never mixes with field values. */
 export const SUBLINES: unique symbol = Symbol('sublines');
@@ -104,7 +108,7 @@ const numeric = (f: MetaParam) => (f.data_type === 'integer' || f.data_type === 
 const choice = (f: MetaParam) => (f.is_select && !!f.ref_meta_id) || Array.isArray(f.json_config?.options);
 
 /** Column widths, so names and prices aren't cut off. */
-const width = (f: MetaParam) => (choice(f) ? 'min-w-56' : f.data_type === 'datetime' ? 'min-w-60' : f.data_type === 'date' ? 'min-w-44' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'min-w-40');
+const width = (f: MetaParam) => (choice(f) ? 'min-w-56' : f.data_type === 'datetime' ? 'min-w-60' : f.data_type === 'date' ? 'min-w-44' : f.data_type === 'time' ? 'min-w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'min-w-40');
 
 /**
  * A detail as an editable table: one row per line, one column per visible param of the line
@@ -137,17 +141,32 @@ export function DetailLines({
   const name = detail.label_name || title(def.meta);
   const listError = errors[`${prefix}${detail.field_path}`]?.[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  // The first lookup column: the button above the table fills its basket, a line per record.
-  const basketField = columns.find((c) => c.is_select && !!c.ref_meta_id);
-  const [choosing, setChoosing] = useState(false);
+  // Every lookup column gets a button above the table that fills its basket: records go into the
+  // lines still empty in that field (picking stylists for services already chosen), then new lines.
+  const basketFields = columns.filter((c) => c.is_select && !!c.ref_meta_id);
+  const [choosing, setChoosing] = useState<MetaParam | null>(null);
+  // Lines ticked (by _key): a Choose button above fills these, one record going into all of them.
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set());
+  const tickedAt = lines.flatMap((l, j) => (ticked.has(l._key) ? [j] : []));
+  const tick = (key: string, on: boolean) =>
+    setTicked((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
 
   /**
    * A line for each record picked in a lookup's basket. They go into line `at` when given (a
-   * cell's own basket), else into new lines still empty in that field; the rest are added.
+   * cell's own basket), else into the ticked lines (one record: every ticked line gets it), else
+   * into new lines still empty in that field; the rest are added.
    */
   const pickMany = (f: MetaParam, rows: DataRow[], at?: number) => {
-    const values = rows.map((r) => ({ [f.field_path]: String(r[lookupFields(f).value] ?? ''), ...filledFrom(f, r) }));
-    const free = at !== undefined ? [at] : lines.flatMap((l, j) => (!l._id && !l[f.field_path] ? [j] : []));
+    let values = rows.map((r) => ({ [f.field_path]: String(r[lookupFields(f).value] ?? ''), ...filledFrom(f, r) }));
+    const toTicked = at === undefined && tickedAt.length > 0;
+    if (toTicked && values.length === 1) values = tickedAt.map(() => values[0]);
+    const free = at !== undefined ? [at] : toTicked ? tickedAt : lines.flatMap((l, j) => (!l._id && !l[f.field_path] ? [j] : []));
+    if (toTicked) setTicked(new Set());
     const kept = lines.map((l, j) => (free.includes(j) && free.indexOf(j) < values.length ? ({ ...l, ...values[free.indexOf(j)] } as Line) : l));
     const added = values.slice(free.length).map((v) => ({ ...blankLine(node), ...v }) as Line);
     onChange([...kept, ...added]);
@@ -177,27 +196,43 @@ export function DetailLines({
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-primary">{name}</h3>
         <div className="flex items-center gap-4">
-          {basketField && (
-            <Button size="sm" color="link-color" iconLeading={ShoppingCart01} onPress={() => setChoosing(true)}>
-              {t('Choose {name}', { name: basketField.label_name || basketField.param_name })}
+          {tickedAt.length > 0 && (
+            <Button
+              size="sm"
+              color="link-destructive"
+              iconLeading={Trash01}
+              onPress={() => {
+                onChange(lines.filter((l) => !ticked.has(l._key)));
+                setTicked(new Set());
+              }}
+            >
+              {t('Remove {n}', { n: tickedAt.length })}
             </Button>
           )}
+          {basketFields.map((f) => (
+            <Button key={f.field_path} size="sm" color="link-color" iconLeading={ShoppingCart01} onPress={() => setChoosing(f)}>
+              {tickedAt.length
+                ? t('Choose {name} for {n} lines', { name: f.label_name || f.param_name, n: tickedAt.length })
+                : t('Choose {name}', { name: f.label_name || f.param_name })}
+            </Button>
+          ))}
           <Button size="sm" color="link-color" iconLeading={Plus} onPress={() => onChange([...lines, blankLine(node)])}>
             {t('Add line')}
           </Button>
         </div>
       </div>
-      {choosing && basketField && (
+      {choosing && (
         <LookupDialog
-          refId={basketField.ref_meta_id!}
+          key={choosing.field_path}
+          refId={choosing.ref_meta_id!}
           value=""
-          valueField={lookupFields(basketField).value}
+          valueField={lookupFields(choosing).value}
           onPick={() => {}}
           onPickMany={(rows) => {
-            pickMany(basketField, rows);
-            setChoosing(false);
+            pickMany(choosing, rows);
+            setChoosing(null);
           }}
-          onClose={() => setChoosing(false)}
+          onClose={() => setChoosing(null)}
         />
       )}
 
@@ -205,7 +240,19 @@ export function DetailLines({
         <table className="w-full min-w-[44rem] text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
             <tr>
-              <th className="w-8 py-2 pl-3 font-medium">#</th>
+              <th className="w-14 py-2 pl-3 font-medium">
+                <span className="flex items-center gap-2">
+                  {lines.length > 0 && (
+                    <Checkbox
+                      aria-label={t('Tick all lines')}
+                      isSelected={tickedAt.length === lines.length}
+                      isIndeterminate={tickedAt.length > 0 && tickedAt.length < lines.length}
+                      onChange={(on) => setTicked(on ? new Set(lines.map((l) => l._key)) : new Set())}
+                    />
+                  )}
+                  #
+                </span>
+              </th>
               {columns.map((c) => (
                 <th key={c.field_path} className={`px-2 py-2 font-medium ${numeric(c) || subTotals.has(c.field_path) ? 'text-right' : ''}`}>
                   {c.label_name || c.param_name}
@@ -227,8 +274,13 @@ export function DetailLines({
               const expanded = open.has(line._key) || subErrors;
               return (
                 <Fragment key={line._key}>
-                  <tr className="align-top">
-                    <td className="py-3.5 pl-3 text-tertiary tabular-nums">{i + 1}</td>
+                  <tr className={cx('align-top', ticked.has(line._key) && 'bg-brand-primary_alt')}>
+                    <td className="py-3.5 pl-3 text-tertiary tabular-nums">
+                      <span className="flex items-center gap-2">
+                        <Checkbox aria-label={t('Tick line {line}', { line: i + 1 })} isSelected={ticked.has(line._key)} onChange={(on) => tick(line._key, on)} />
+                        {i + 1}
+                      </span>
+                    </td>
                     {columns.map((c) => {
                       const sum = subTotals.get(c.field_path);
                       return (
@@ -242,6 +294,7 @@ export function DetailLines({
                               param={c}
                               label={t('{field}, line {line}', { field: c.label_name || c.param_name, line: i + 1 })}
                               value={line[c.field_path]}
+                              limits={limitsOf(c, line)}
                               error={errors[`${at}${c.field_path}`]?.[0]}
                               onChange={(v, fill) => update(i, { [c.field_path]: v, ...fill })}
                               onPickMany={(rows) => pickMany(c, rows, i)}
@@ -295,6 +348,7 @@ export function DetailLines({
             {!lines.length && (
               <tr>
                 <td colSpan={span} className="px-4 py-8 text-center text-sm text-tertiary">
+                  <EmptyArt kind="rows" size="sm" className="mb-2" />
                   {t('No lines yet. Add the first one.')}
                 </td>
               </tr>
@@ -320,7 +374,55 @@ export function DetailLines({
 
 /** A detail in a form: its lines as a table, or a one-to-one's record as a section of fields. */
 export function DetailSection(props: { node: DetailNode; lines: Line[]; errors: Record<string, string[]>; prefix?: string; onChange: (lines: Line[]) => void }) {
+  if (isViewOnly(props.node.detail)) return <ViewOnlyLines node={props.node} lines={props.lines} />;
   return isOneToOne(props.node.detail) ? <OneRecord {...props} /> : <DetailLines {...props} />;
+}
+
+/** A detail with json_config.view_only: lines a form script puts there to show; never loaded or saved. */
+export const isViewOnly = (detail: MetaParam) => detail.json_config?.view_only === true;
+
+/** A view-only detail's lines as a plain table, formatted the way grids show values. */
+function ViewOnlyLines({ node, lines }: { node: DetailNode; lines: Line[] }) {
+  const { detail, def } = node;
+  const columns = visibleParams(def.params).filter((p) => p.field_path !== detail.json_config?.foreign_key);
+  const name = detail.label_name || title(def.meta);
+
+  return (
+    <section aria-label={name} className="sm:col-span-2">
+      <h3 className="mb-2 text-sm font-semibold text-primary">{name}</h3>
+      <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
+        <table className="w-full text-sm">
+          <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
+            <tr>
+              {columns.map((c) => (
+                <th key={c.field_path} className={cx('px-3 py-2 font-medium', numeric(c) && 'text-right')}>
+                  {c.label_name || c.param_name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-secondary">
+            {lines.map((l) => (
+              <tr key={l._key}>
+                {columns.map((c) => (
+                  <td key={c.field_path} className={cx('px-3 py-2 text-secondary', numeric(c) && 'text-right tabular-nums')}>
+                    <Cell param={c} value={l[c.field_path]} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {lines.length === 0 && (
+              <tr>
+                <td colSpan={columns.length || 1} className="px-3 py-4 text-center text-tertiary">
+                  {t('Nothing here yet.')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -351,6 +453,7 @@ function OneRecord({ node, lines, errors, prefix = '', onChange }: { node: Detai
               param={f}
               label={`${f.label_name || f.param_name}, ${name}`}
               value={line[f.field_path]}
+              limits={limitsOf(f, line)}
               error={errors[`${at}${f.field_path}`]?.[0]}
               onChange={(v, fill) => onChange([{ ...line, [f.field_path]: v, ...fill } as Line])}
             />
@@ -377,12 +480,15 @@ function LineField({
   label,
   value,
   error,
+  limits,
   onChange,
   onPickMany,
 }: {
   param: MetaParam;
   label: string;
   value: string | boolean | undefined;
+  /** A date or time field's earliest and latest (render/dateLimits). */
+  limits?: { min?: string; max?: string };
   error?: string;
   onChange: (value: string | boolean, fill?: Record<string, string>) => void;
   /** A lookup in a lines table: its browse dialog gets a basket, picking several records at once. */
@@ -414,7 +520,11 @@ function LineField({
   }
 
   if (f.data_type === 'date' || f.data_type === 'datetime') {
-    return <DatePicker {...common} withTime={f.data_type === 'datetime'} value={String(value ?? '')} onChange={onChange} />;
+    return <DatePicker {...common} withTime={f.data_type === 'datetime'} value={String(value ?? '')} {...limits} onChange={onChange} />;
+  }
+
+  if (f.data_type === 'time') {
+    return <TimePicker {...common} value={String(value ?? '')} {...limits} onChange={onChange} />;
   }
 
   return (

@@ -33,6 +33,7 @@ import { clearRenderCache } from '../../render/definitions';
 import { ResultTable } from '../../render/QueryView';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const BOX_W = 216;
 const HEAD_H = 36;
@@ -76,7 +77,7 @@ const OPERATORS: { value: Operator; label: string }[] = [
   { value: 'exists', label: 'rows exist in' },
   { value: 'not_exists', label: 'no rows in' },
 ];
-const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime'];
+const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time'];
 
 const field = 'rounded-md bg-primary px-2 py-1 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand';
 const blankGroup = (): ConditionGroup => ({ logic: 'and', items: [] });
@@ -446,7 +447,7 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
     <StoredQueries.Provider value={stored}>
     <Inlines.Provider value={inlines}>
     {/* Tall: full screen under the query builder's title bar, its buttons a toolbar as in the studio. */}
-    <section className={tall ? 'bg-primary' : 'rounded-xl bg-primary shadow-xs ring-1 ring-secondary'} aria-label={t('Query builder')}>
+    <section className={tall ? 'bg-primary' : 'rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'} aria-label={t('Query builder')}>
       <div
         className={cx(
           'flex flex-wrap items-center justify-between gap-3 border-b border-secondary',
@@ -468,9 +469,9 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
           <Button size="sm" color="secondary" isLoading={busy === 'grid'} showTextWhileLoading onPress={makeGrid} isDisabled={dirty || !savedSql}>
             {t('Make a grid')}
           </Button>
-          <Button size="sm" isLoading={busy === 'save'} showTextWhileLoading onPress={save} isDisabled={!dirty}>
+          <SaveButton size="sm" isLoading={busy === 'save'} showTextWhileLoading onPress={save} isDisabled={!dirty}>
             {dirty ? t('Save') : t('Saved')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 

@@ -14,6 +14,7 @@ import { eventLabel, middlemanLabel, money, sideLabel, StatusBadge, statusLabel,
 import { Card, Pulse, Success } from './parts';
 import { PayModal } from './PayModal';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
 
@@ -146,13 +147,13 @@ export default function ContractPage() {
               <Button size="sm" color="secondary" onPress={() => setEditing(null)}>
                 {t('Cancel')}
               </Button>
-              <Button
+              <SaveButton
                 size="sm"
                 isLoading={busy === 'save'}
                 onPress={() => void run('save', () => contractApi.update(id, editing), t('Saved. Both sides sign again.')).then(() => setEditing(null), () => undefined)}
               >
                 {t('Save the terms')}
-              </Button>
+              </SaveButton>
             </div>
           </>
         ) : (
@@ -536,14 +537,16 @@ function PromptModal({ prompt, onClose }: { prompt: Prompt; onClose: () => void 
   const [busy, setBusy] = useState(false);
   return (
     <Modal title={prompt.title} onClose={onClose} size="sm">
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         <TextArea label={prompt.label} value={text} onChange={setText} rows={3} isRequired={prompt.required} />
+        </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Back')}
           </Button>
           <Button
-            size="sm"
+            size="xs"
             color={prompt.danger ? 'primary-destructive' : 'primary'}
             isLoading={busy}
             isDisabled={prompt.required && !text.trim()}

@@ -14,6 +14,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { palette } from '../../render/palette';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const NODE_W = 176;
 const NODE_H = 56;
@@ -183,7 +184,7 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
     saveLayout(next);
   }
 
-  if (loading) return <div className="h-96 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />;
+  if (loading) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
 
   const forms = options.filter((o) => o.type === 'form');
   const grids = options.filter((o) => o.type === 'datagrid');
@@ -221,7 +222,7 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
 
       <div
         ref={canvas}
-        className="relative h-[30rem] overflow-auto rounded-xl bg-primary shadow-xs ring-1 ring-secondary select-none"
+        className="relative h-[30rem] overflow-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] select-none"
         style={{ backgroundImage: 'radial-gradient(var(--color-border-secondary) 1px, transparent 1px)', backgroundSize: '20px 20px' }}
       >
         <div className="relative" style={{ width: size.w, height: size.h }}>
@@ -507,9 +508,9 @@ function StatusEditor({
               <Button size="sm" color="secondary" onPress={onClose}>
                 {t("Cancel")}
               </Button>
-              <Button size="sm" type="submit" isLoading={save.busy} showTextWhileLoading>
+              <SaveButton size="sm" type="submit" isLoading={save.busy} showTextWhileLoading>
                 {status ? t("Save changes") : t("Add status")}
-              </Button>
+              </SaveButton>
             </div>
           </div>
         </form>
@@ -624,9 +625,9 @@ function TransitionEditor({
             <Button size="sm" color="secondary" onPress={onClose}>
               {t("Cancel")}
             </Button>
-            <Button size="sm" type="submit" isLoading={save.busy} showTextWhileLoading>
+            <SaveButton size="sm" type="submit" isLoading={save.busy} showTextWhileLoading>
               {t("Save changes")}
-            </Button>
+            </SaveButton>
           </div>
         </div>
       </form>

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeftDouble, ChevronRightDouble, Circle, LogIn01 } from '@untitledui/icons';
+import { motion, useReducedMotion } from 'motion/react';
 import { Button as AriaButton, Link as AriaLink } from 'react-aria-components';
 import { MobileNavigationHeader } from '@/components/application/app-navigation/base-components/mobile-header';
 import { NavItemBase } from '@/components/application/app-navigation/base-components/nav-item';
@@ -38,6 +39,66 @@ function saveCollapsed(collapsed: boolean) {
   }
 }
 
+const TOGGLE_TOP_KEY = 'sidebar_toggle_top';
+/** How far the pointer moves before a press on the fold button becomes a drag. */
+const DRAG_PX = 4;
+
+function readToggleTop(): number | null {
+  try {
+    const value = Number(localStorage.getItem(TOGGLE_TOP_KEY));
+    return localStorage.getItem(TOGGLE_TOP_KEY) !== null && Number.isFinite(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the fold button on the screen: a little in from the top and bottom. */
+const clampToggleTop = (top: number) => Math.min(Math.max(top, 8), window.innerHeight - 32);
+
+/**
+ * The fold button's height on the menu's edge, which can be dragged up or down (remembered).
+ * A press that moved further than DRAG_PX is a drag, so it doesn't fold the menu.
+ */
+function useDraggableToggle(defaultTop: number) {
+  const [top, setTop] = useState(readToggleTop);
+  const dragged = useRef(false);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    dragged.current = false;
+    const startY = e.clientY;
+    const startTop = top ?? defaultTop;
+    let last = startTop;
+    const move = (ev: PointerEvent) => {
+      const dy = ev.clientY - startY;
+      if (!dragged.current && Math.abs(dy) < DRAG_PX) return;
+      dragged.current = true;
+      last = clampToggleTop(startTop + dy);
+      setTop(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!dragged.current) return;
+      try {
+        localStorage.setItem(TOGGLE_TOP_KEY, String(Math.round(last)));
+      } catch {
+        // Storage can be blocked; the button stays where it was dropped for this visit.
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  /** True once for the press that ended a drag. */
+  const wasDrag = () => {
+    const was = dragged.current;
+    dragged.current = false;
+    return was;
+  };
+  return { top: top === null ? defaultTop : clampToggleTop(top), onPointerDown, wasDrag };
+}
+
 type Item = NavItemType | NavItemDividerType;
 
 /** How an app's menu sits on the page (an app meta's json_config.menu_style). */
@@ -62,11 +123,12 @@ export const menuSideOf = (value: unknown): MenuSide => (value === 'right' ? 'ri
 
 /** Per side style: the menu panel, the fixed column holding it, the space it takes, and the main area. The top bar is drawn by TopBar. */
 const LOOKS: Record<Exclude<MenuStyle, 'topbar' | 'header'>, { aside: string; column: string; gap: number; frame: string; main: string }> = {
-  classic: { aside: 'border-secondary bg-primary md:border-r', column: '', gap: 0, frame: '', main: '' },
-  floating: { aside: 'border-secondary bg-primary md:border-r lg:rounded-xl lg:border-r-0 lg:shadow-lg lg:ring-1 lg:ring-secondary', column: 'lg:p-3', gap: 12, frame: '', main: '' },
+  // On large screens no line at its edge, a soft shadow instead (every side style).
+  classic: { aside: 'border-secondary bg-primary md:border-r lg:border-r-0 lg:shadow-md', column: '', gap: 0, frame: '', main: '' },
+  floating: { aside: 'border-secondary bg-primary md:border-r lg:rounded-xl lg:border-r-0 lg:shadow-lg', column: 'lg:p-3', gap: 12, frame: '', main: '' },
   // Floating, but always the icon rail, as tall as its icons and centred top to bottom (up to the screen's height, then the icons scroll).
   compact: {
-    aside: 'border-secondary bg-primary md:border-r lg:h-auto lg:max-h-full lg:rounded-xl lg:border-r-0 lg:shadow-lg lg:ring-1 lg:ring-secondary',
+    aside: 'border-secondary bg-primary md:border-r lg:h-auto lg:max-h-full lg:rounded-xl lg:border-r-0 lg:shadow-lg',
     column: 'lg:items-center lg:p-3',
     gap: 12,
     frame: '',
@@ -81,16 +143,16 @@ const LOOKS: Record<Exclude<MenuStyle, 'topbar' | 'header'>, { aside: string; co
     main: 'lg:my-2 lg:mr-2 lg:rounded-xl lg:bg-secondary lg:ring-1 lg:ring-secondary',
   },
   // The Untitled UI dark tokens, scoped to the menu.
-  dark: { aside: 'dark-mode border-secondary bg-primary scheme-dark md:border-r', column: '', gap: 0, frame: '', main: '' },
+  dark: { aside: 'dark-mode border-secondary bg-primary scheme-dark md:border-r lg:border-r-0 lg:shadow-md', column: '', gap: 0, frame: '', main: '' },
 };
 
-/** What a style adds with the menu on the right: the line moves to the menu's other edge, and the inset screen's margin with it. */
+/** What a style adds with the menu on the right: the inset screen's margin moves to the other side. */
 const ON_RIGHT: Record<Exclude<MenuStyle, 'topbar' | 'header'>, { aside: string; main: string }> = {
-  classic: { aside: 'lg:border-r-0 lg:border-l', main: '' },
+  classic: { aside: '', main: '' },
   floating: { aside: '', main: '' },
   compact: { aside: '', main: '' },
   inset: { aside: '', main: 'lg:mr-0 lg:ml-2' },
-  dark: { aside: 'lg:border-r-0 lg:border-l', main: '' },
+  dark: { aside: '', main: '' },
 };
 
 /**
@@ -145,6 +207,7 @@ export function AppSidebar({
   menuStyle = 'classic',
   menuSide = 'left',
   customMenu = null,
+  background = null,
   children,
 }: {
   logo: ReactNode;
@@ -160,6 +223,8 @@ export function AppSidebar({
   menuSide?: MenuSide;
   /** A menu style meta's settings; when set they replace menuStyle (side menus only). */
   customMenu?: MenuSettings | null;
+  /** The app's background picture (a URL), behind its screens; their panels turn frosted over it. */
+  background?: string | null;
   children: ReactNode;
 }) {
   const { user } = useAuth();
@@ -179,9 +244,19 @@ export function AppSidebar({
       ? { ...LOOKS[sideStyle], aside: cx(LOOKS[sideStyle].aside, ON_RIGHT[sideStyle].aside), main: cx(LOOKS[sideStyle].main, ON_RIGHT[sideStyle].main) }
       : LOOKS[sideStyle]);
   const fullWidth = custom?.width ?? WIDTH;
+  // The background picture covers the page and stays put as it scrolls; like a menu style's
+  // backdrop, the screens' panels go frosted over it (data-menu-backdrop, menu-style.css). A veil
+  // of the page's colour keeps the text drawn straight on it (breadcrumb, tabs) readable.
+  const veil = 'color-mix(in srgb, var(--color-bg-primary) 55%, transparent)';
+  const picture = background ? { backgroundImage: `linear-gradient(${veil}, ${veil}), url("${background}")` } : undefined;
+  const pictureClass = background && 'bg-cover bg-center bg-no-repeat lg:bg-fixed';
+  const backdrop = !!background || !!custom?.backdrop;
   // The arrows point the way the menu folds: towards its own edge.
   const FoldIcon = onRight ? ChevronRightDouble : ChevronLeftDouble;
-  const UnfoldIcon = onRight ? ChevronLeftDouble : ChevronRightDouble;
+  // Where the menu is heading: flips the moment the button is pressed (collapsed only flips once
+  // a fold has finished), so the arrows turn round with the click.
+  const [aim, setAim] = useState(folded);
+  const reducedMotion = useReducedMotion();
   // While folding, the full menu shows at the width it is moving to (see toggle); null otherwise.
   const [foldWidth, setFoldWidth] = useState<number | null>(null);
   const timers = useRef<number[]>([]);
@@ -193,6 +268,7 @@ export function AppSidebar({
    */
   const toggle = (next: boolean) => {
     if (!foldable) return;
+    setAim(next);
     saveCollapsed(next);
     timers.current.forEach((id) => clearTimeout(id));
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -213,38 +289,38 @@ export function AppSidebar({
       later(() => setFoldWidth(null), FOLD_MS + 40);
     }
   };
+  // Stable, so the memoized rail pieces don't render again on every fold step.
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+  const expand = useCallback(() => toggleRef.current(false), []);
   const folding = foldWidth !== null;
   const menuWidth = foldWidth ?? (collapsed ? RAIL_WIDTH : fullWidth);
   const growing = folding && foldWidth === fullWidth;
+  const toggleButton = useDraggableToggle(look.gap + 68);
 
-  const full = (withToggle: boolean) => (
+  const fullRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  useFoldSlide(fullRef, railRef, folding, aim);
+
+  const full = (withToggle: boolean, hide = false) => (
     // Only the menu scrolls: the app name, the collapse button and the profile stay put.
     <aside
+      ref={withToggle ? fullRef : undefined}
       className={cx(
-        'flex h-full w-full max-w-full flex-col overflow-hidden pt-4',
+        'flex h-full w-full max-w-full flex-col overflow-hidden pt-6',
         // On large screens the width moves while folding; the phone drawer is always full.
         withToggle && 'menu-motion lg:w-(--menu-now)',
         withToggle && folding && (growing ? 'menu-folding menu-folding-in' : 'menu-folding'),
         !withToggle && 'lg:w-(--width)',
         look.aside,
+        hide && 'hidden',
       )}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 lg:px-4">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-4 lg:px-4">
         <div className="min-w-0 flex-1">{logo}</div>
-        {withToggle && foldable && (
-          <Tooltip title={t("Collapse menu")} placement="right">
-            <TooltipTrigger aria-label={t("Collapse menu")} onPress={() => toggle(true)} className={railButton}>
-              <FoldIcon className="size-4" />
-            </TooltipTrigger>
-          </Tooltip>
-        )}
       </div>
 
-      <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto">
-        <SpringList activeUrl={activeUrl} items={items} markClassName="rounded-md">
-          <NavList activeUrl={activeUrl} items={items} className="px-3 py-4" />
-        </SpringList>
-      </nav>
+      <FullMenuNav label={label} items={items} activeUrl={activeUrl} />
 
       <div className="flex shrink-0 flex-col gap-2 border-t border-secondary px-3 py-3">
         {footerItems.length > 0 && (
@@ -271,35 +347,38 @@ export function AppSidebar({
   );
 
   // Folded: one icon per top-level item. A group's icon opens a dropdown of its screens. Bare (under the header): only the items.
-  const rail = (bare = false) => (
+  // [motion]: while folding, the rail lies over the moving menu with no box of its own and its
+  // icons cross-fade with the menu's (in when folding, out when unfolding), so nothing blinks.
+  const rail = (bare = false, hide = false, motion?: 'in' | 'still' | 'out') => (
     // The compact rail blurs in (after the header's first pill), its icons after it (SpringRailList).
     <aside
-      className={cx('flex h-full w-(--rail) flex-col items-center overflow-hidden border-r py-4', look.aside, bare ? 'blur-in lg:rounded-full lg:py-2 [&_a]:rounded-full [&_button]:rounded-full' : 'menu-rail-in')}
-      style={bare ? ({ '--i': 1 } as React.CSSProperties) : undefined}
-    >
-      {!bare && <div className="mb-3 shrink-0">{logoMark}</div>}
-      {foldable && (
-        <Tooltip title={t("Expand menu")} placement="right">
-          <TooltipTrigger aria-label={t("Expand menu")} onPress={() => toggle(false)} className={cx(railButton, 'mb-3 shrink-0')}>
-            <UnfoldIcon className="size-4" />
-          </TooltipTrigger>
-        </Tooltip>
+      ref={bare ? undefined : railRef}
+      className={cx(
+        'flex h-full w-(--rail) flex-col items-center overflow-hidden border-r pt-6',
+        // The foot's bell and avatar sit level with the full menu's (pb and the avatar's mt below).
+        bare ? 'pb-4' : 'pb-[21px]',
+        look.aside,
+        bare && 'blur-in lg:rounded-full lg:py-2 [&_a]:rounded-full [&_button]:rounded-full',
+        motion && cx('menu-rail-cross absolute', motion === 'in' && 'menu-rail-cross-in', motion === 'out' && 'menu-rail-cross-out'),
+        hide && 'hidden',
       )}
+      // Over the menu exactly: inside the column's padding (floating, custom gap), not at its edge.
+      style={bare ? ({ '--i': 1 } as React.CSSProperties) : motion ? { top: look.gap, bottom: look.gap, height: 'auto', [onRight ? 'right' : 'left']: look.gap } : undefined}
+    >
+      {/* Level with the full menu's logo, and its first icon with the full menu's first. */}
+      {!bare && <div className="mt-[3px] mb-[19px] shrink-0">{logoMark}</div>}
 
-      {/* The pill fits its icons: no scrollbar (it showed while they rose in); a long menu still scrolls. */}
-      <nav aria-label={label} className={cx('min-h-0 w-full flex-1 overflow-y-auto', bare && 'no-scrollbar')}>
-        <SpringRailList items={items} activeUrl={activeUrl} onExpand={() => toggle(false)} bare={bare} />
-      </nav>
+      <RailNav label={label} items={items} activeUrl={activeUrl} onExpand={expand} bare={bare} />
 
       {!bare && (
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-secondary pt-3">
           {footerItems.map((item) => (
-            <RailItem key={item.label} item={item} activeUrl={activeUrl} onExpand={() => toggle(false)} />
+            <RailItem key={item.label} item={item} activeUrl={activeUrl} onExpand={expand} />
           ))}
           {user && (
             <>
               <NotificationsMenu collapsed />
-              <div className="border-t border-secondary pt-3">
+              <div className="mt-[7px] border-t border-secondary pt-3">
                 <UserMenu collapsed />
               </div>
             </>
@@ -311,14 +390,33 @@ export function AppSidebar({
 
   const width = menuWidth + look.gap;
 
+  // The page beside a folding menu moves with a transform, not a width: it is laid out once at
+  // its new width and then only slides (FLIP), instead of being laid out again every frame.
+  const mainRef = useRef<HTMLElement>(null);
+  const lastWidth = useRef(width);
+  useLayoutEffect(() => {
+    const from = lastWidth.current;
+    lastWidth.current = width;
+    const main = mainRef.current;
+    if (!main || from === width || !folding) return;
+    main.style.transition = 'none';
+    main.style.transform = `translateX(${(onRight ? -1 : 1) * (from - width)}px)`;
+    void main.offsetWidth; // start from there
+    main.style.transition = `transform ${FOLD_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+    main.style.transform = '';
+    const done = () => (main.style.transition = '');
+    main.addEventListener('transitionend', done, { once: true });
+    return () => main.removeEventListener('transitionend', done);
+  }, [width, folding, onRight]);
+
   // The header across the top, the compact rail of icons under it on the left. Phones keep the drawer.
   if (menuStyle === 'header') {
     return (
-      <div className="min-h-screen" style={{ '--rail': `${RAIL_WIDTH}px` } as React.CSSProperties}>
+      <div className={cx('min-h-screen', pictureClass)} data-menu-backdrop={backdrop || undefined} style={{ ...picture, '--rail': `${RAIL_WIDTH}px` } as React.CSSProperties}>
         <MobileNavigationHeader key={activeUrl} logo={logo}>
           {full(false)}
         </MobileNavigationHeader>
-        <AppHeader logo={logo} items={items} signedIn={!!user} />
+        <AppHeader logo={logo} signedIn={!!user} />
         <div className="lg:flex">
           <div className={cx('sidebar-fixed hidden lg:fixed lg:top-19 lg:bottom-0 lg:left-0 lg:z-20 lg:flex', look.column)}>{rail(true)}</div>
           <div className="hidden shrink-0 lg:block" style={{ width }} />
@@ -334,7 +432,7 @@ export function AppSidebar({
   // Across the top on large screens; phones keep the same top bar and drawer as every style.
   if (menuStyle === 'topbar') {
     return (
-      <div className="min-h-screen">
+      <div className={cx('min-h-screen', pictureClass)} data-menu-backdrop={backdrop || undefined} style={picture}>
         <MobileNavigationHeader key={activeUrl} logo={logo}>
           {full(false)}
         </MobileNavigationHeader>
@@ -349,31 +447,63 @@ export function AppSidebar({
 
   return (
     <div
-      className={cx('min-h-screen lg:flex', onRight && 'lg:flex-row-reverse', look.frame)}
+      // overflow-x-clip: the page sliding out past the edge while the menu folds makes no scrollbar.
+      className={cx('min-h-screen overflow-x-clip lg:flex', onRight && 'lg:flex-row-reverse', look.frame, pictureClass)}
       data-menu-item={custom?.item}
-      data-menu-backdrop={custom?.backdrop || undefined}
-      style={{ ...custom?.vars, '--width': `${fullWidth}px`, '--rail': `${RAIL_WIDTH}px`, '--menu-now': `${menuWidth}px` } as React.CSSProperties}
+      data-menu-backdrop={backdrop || undefined}
+      style={{ ...custom?.vars, ...picture, '--width': `${fullWidth}px`, '--rail': `${RAIL_WIDTH}px`, '--menu-now': `${menuWidth}px` } as React.CSSProperties}
     >
       {/* Keyed on the page so the drawer closes once a link is followed. */}
       <MobileNavigationHeader key={activeUrl} logo={logo}>
         {full(false)}
       </MobileNavigationHeader>
       <div className={cx('sidebar-fixed hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex', onRight ? 'lg:right-0' : 'lg:left-0', look.column)}>
-        {collapsed && !folding ? rail() : full(true)}
+        {/* Both stay mounted, so folding mounts nothing (that was the hitch at each fold). One shows
+            at rest; while folding both do, the rail's icons cross-fading over the moving menu. */}
+        {foldable && full(true, collapsed && !folding)}
+        {rail(false, !collapsed && !folding, folding ? (aim ? 'in' : growing ? 'out' : 'still') : undefined)}
+        {/* Folds or unfolds the menu: a round button on its outer edge, level with the gap under the logo
+            until it is dragged up or down the edge. */}
+        {foldable && (
+          <div
+            onPointerDownCapture={toggleButton.onPointerDown}
+            // Centred on the menu's own edge, inside the column's padding (floating, inset).
+            style={{ [onRight ? 'left' : 'right']: look.gap - 12, top: toggleButton.top }}
+            className="absolute z-10 cursor-grab touch-none active:cursor-grabbing"
+          >
+            <Tooltip title={collapsed ? t('Expand menu') : t('Collapse menu')} placement={onRight ? 'left' : 'right'}>
+              <TooltipTrigger
+                aria-label={collapsed ? t('Expand menu') : t('Collapse menu')}
+                onPress={() => {
+                  if (!toggleButton.wasDrag()) toggle(!collapsed);
+                }}
+                className="flex size-6 cursor-[inherit] items-center justify-center rounded-full bg-primary text-fg-quaternary shadow-xs ring-1 ring-secondary outline-focus-ring transition duration-100 ease-linear hover:text-fg-quaternary_hover focus-visible:outline-2"
+              >
+                {/* One pair of arrows that turns round as the menu folds or unfolds. */}
+                <motion.span
+                  className="flex"
+                  initial={false}
+                  animate={{ rotate: aim ? 180 : 0 }}
+                  transition={reducedMotion ? { duration: 0 } : { duration: FOLD_MS / 1000, ease: [0.2, 0.8, 0.2, 1] }}
+                >
+                  <FoldIcon className="size-3.5" />
+                </motion.span>
+              </TooltipTrigger>
+            </Tooltip>
+          </div>
+        )}
       </div>
-      {/* Takes the fixed sidebar's space in the layout, and moves with it while folding. */}
-      <div className="menu-motion hidden shrink-0 lg:block" style={{ width }} />
+      {/* Takes the fixed sidebar's space in the layout. It jumps while folding; the page slides instead (see mainRef). */}
+      <div className="hidden shrink-0 lg:block" style={{ width }} />
 
-      <main className={cx('sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6', look.main)}>
+      {/* Over a picture the inset screen is a glass pane, so the picture shows through it. */}
+      <main ref={mainRef} className={cx('sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6', look.main, background && !custom && sideStyle === 'inset' && 'menu-glass-pane lg:ring-white/15')}>
         <div className="page-enter">{children}</div>
       </main>
       <Messenger menuRight={onRight ? width : 0} />
     </div>
   );
 }
-
-const railButton =
-  'flex size-8 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2';
 
 /**
  * The menu as a bar across the top: the logo, one entry per top-level item (a group opens a
@@ -486,31 +616,16 @@ function markOf(el: HTMLElement, root: HTMLElement): Mark | null {
 const sameMark = (a: Mark | null, b: Mark | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
 
 /**
- * Springs the highlight from where it was to where it is drawn now, stretching as it goes: the
- * edge in front races ahead, the one behind catches up, it overshoots a little and settles.
- * Only transforms move, so a busy page doesn't make it stutter.
+ * Slides the highlight from where it was to where it is drawn now: it keeps its size and just
+ * moves (no stretching or overshoot). Only transforms move, so a busy page doesn't make it stutter.
  */
 function spring(el: HTMLElement, axis: 'x' | 'y', before: Mark, next: Mark) {
   const p0 = axis === 'y' ? before.y : before.x;
-  const s0 = axis === 'y' ? before.h : before.w;
   const p1 = axis === 'y' ? next.y : next.x;
-  const s1 = axis === 'y' ? next.h : next.w;
   if (p0 === p1) return;
-  // Drawn at the new place; offsets and sizes are from there.
-  const at = (offset: number, size: number) => (axis === 'y' ? `translateY(${offset}px) scaleY(${size / s1})` : `translateX(${offset}px) scaleX(${size / s1})`);
-  const forward = p1 > p0;
-  // Each phase eases on its own, so the stretch gets its share of the time.
-  el.animate(
-    [
-      { transform: at(p0 - p1, s0), offset: 0, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
-      // Stretched between the two: the edge in front is nearly there, the one behind still far back.
-      { transform: forward ? at(0.6 * (p0 - p1), s1 - 0.6 * (p0 - p1)) : at(-2, s1 + 2 + 0.6 * (p0 + s0 - p1 - s1)), offset: 0.4, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' },
-      // Past the item and squashed, then back.
-      { transform: forward ? at(5, s1 - 3) : at(-5, s1 - 3), offset: 0.72, easing: 'ease-out' },
-      { transform: at(0, s1), offset: 1 },
-    ],
-    { duration: 620 },
-  );
+  // Drawn at the new place; it starts offset back to the old one and slides home.
+  const from = axis === 'y' ? `translateY(${p0 - p1}px)` : `translateX(${p0 - p1}px)`;
+  el.animate([{ transform: from }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
 }
 
 /**
@@ -601,15 +716,17 @@ function SpringRailList({ items, activeUrl, onExpand, bare = false }: { items: I
       markClassName={bare ? 'blur-in rounded-full' : 'rounded-md'}
       markStyle={enter(Math.max(0, items.findIndex((item) => isCurrent(item, activeUrl))))}
     >
-      <ul className="flex flex-col items-center gap-1 px-2 py-1">
+      {/* Spaced as the full menu's list (NavList: py-4, rows 36px + 1px each side, dividers py-2),
+          its icons on the same line, so folding only slides them (see useFoldSlide). */}
+      <ul className={cx('flex flex-col items-center', bare ? 'gap-1 px-2 py-1' : 'pr-3 pl-2 py-4')}>
         {items.map((item, i) =>
           item.divider ? (
-            <li key={i} className={cx('w-full py-1.5', bare && 'blur-in')} style={enter(i)} aria-hidden="true">
+            <li key={i} className={cx('w-full', bare ? 'py-1.5' : 'py-2', bare && 'blur-in')} style={enter(i)} aria-hidden="true">
               <hr className="h-px border-none bg-border-secondary" />
             </li>
           ) : (
-            <li key={item.label} className={cx('relative', bare && 'blur-in')} style={enter(i)}>
-              <RailItem item={item} activeUrl={activeUrl} onExpand={onExpand} plain />
+            <li key={item.label} className={cx('relative', bare ? 'blur-in' : 'py-px')} style={enter(i)}>
+              <RailItem item={item} activeUrl={activeUrl} onExpand={onExpand} plain short={!bare} />
             </li>
           ),
         )}
@@ -618,11 +735,27 @@ function SpringRailList({ items, activeUrl, onExpand, bare = false }: { items: I
   );
 }
 
-function RailItem({ item, activeUrl, onExpand, plain = false }: { item: NavItemType; activeUrl?: string; onExpand: () => void; /** The highlight is drawn behind it (SpringList). */ plain?: boolean }) {
+// Memoized, like the other menu pieces: a fold step changes none of their props.
+const RailItem = memo(function RailItem({
+  item,
+  activeUrl,
+  onExpand,
+  plain = false,
+  short = false,
+}: {
+  item: NavItemType;
+  activeUrl?: string;
+  onExpand: () => void;
+  /** The highlight is drawn behind it (SpringList). */
+  plain?: boolean;
+  /** As tall as a full menu row (36px), so the two menus line up. */
+  short?: boolean;
+}) {
   const Icon = item.icon ?? Circle;
   const current = item.href === activeUrl || !!item.items?.some((c) => c.href === activeUrl);
   const look = cx(
-    'flex size-10 items-center justify-center rounded-md outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2',
+    'flex items-center justify-center rounded-md outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2',
+    short ? 'h-9 w-10' : 'size-10',
     current
       ? cx('text-fg-quaternary_hover', !plain && 'bg-secondary')
       : 'text-fg-quaternary hover:bg-primary_hover hover:text-fg-quaternary_hover',
@@ -669,4 +802,124 @@ function RailItem({ item, activeUrl, onExpand, plain = false }: { item: NavItemT
       )}
     </Tooltip>
   );
+});
+
+/** The first icon in a menu row (a group's own icon, not its chevron), or the row itself. */
+const iconOf = (row: Element) => row.querySelector('svg, img') ?? row;
+
+/**
+ * Slides the rail's icons between their places and the full menu's while the menu folds: from
+ * the full menu's icons to their own when folding, back out to them when unfolding. Rows match by
+ * place in the list (both lists hold one row per item, dividers too), so an open group, whose
+ * screens push the full menu's rows down, slides as well. The highlight goes with its row.
+ */
+function useFoldSlide(fullRef: React.RefObject<HTMLElement | null>, railRef: React.RefObject<HTMLElement | null>, folding: boolean, folds: boolean) {
+  useLayoutEffect(() => {
+    const full = fullRef.current;
+    const rail = railRef.current;
+    if (!full || !rail) return;
+    const railRows = [...rail.querySelectorAll<HTMLElement>('nav ul > li')];
+    railRows.forEach((li) => li.getAnimations().forEach((a) => a.cancel()));
+    const railMark = rail.querySelector<HTMLElement>('nav .spring-mark');
+    railMark?.getAnimations().forEach((a) => a.cancel());
+    if (!folding || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const fullRows = [...(full.querySelector('nav ul')?.children ?? [])];
+    const timing: KeyframeAnimationOptions = { duration: FOLD_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: folds ? 'none' : 'forwards' };
+    const slide = (el: HTMLElement, dx: number, dy: number) => {
+      // Already in place (the two lists are spaced alike): nothing to slide.
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      const away = `translate(${dx}px, ${dy}px)`;
+      el.animate(folds ? [{ transform: away }, { transform: 'none' }] : [{ transform: 'none' }, { transform: away }], timing);
+    };
+    railRows.forEach((li, i) => {
+      const row = fullRows[i];
+      if (!row || li.getAttribute('aria-hidden')) return;
+      const from = iconOf(row).getBoundingClientRect();
+      const to = iconOf(li).getBoundingClientRect();
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      slide(li, dx, dy);
+      if (railMark && li.querySelector(CURRENT)) slide(railMark, dx, dy);
+    });
+  }, [fullRef, railRef, folding, folds]);
 }
+
+/** How close to the menu's top or bottom edge an item starts to shrink and fade. */
+const EDGE_ZONE = 56;
+
+/**
+ * The menu scrolls without a scrollbar: an item nearing the top or bottom edge (with more of the
+ * menu beyond it) shrinks and fades away, so the edge shows there is more. Rows are links,
+ * group headers and buttons, plus the springing highlight behind the current one.
+ */
+function useEdgeShrink() {
+  const nav = useRef<HTMLElement>(null);
+
+  const paint = useCallback(() => {
+    const box = nav.current;
+    if (!box) return;
+    const edge = box.getBoundingClientRect();
+    const below = box.scrollHeight - box.clientHeight - box.scrollTop;
+    // At the very top (or bottom) nothing is hidden there, so that edge leaves items alone.
+    const topPull = Math.min(1, box.scrollTop / EDGE_ZONE);
+    const bottomPull = Math.min(1, below / EDGE_ZONE);
+    for (const el of Array.from(box.querySelectorAll<HTMLElement>('a[href], summary, button, .spring-mark'))) {
+      // Measured untransformed: the scale is around the middle, so the middle doesn't move.
+      const r = el.getBoundingClientRect();
+      const middle = (r.top + r.bottom) / 2;
+      const fromTop = Math.max(0, Math.min(1, (middle - edge.top) / EDGE_ZONE));
+      const fromBottom = Math.max(0, Math.min(1, (edge.bottom - middle) / EDGE_ZONE));
+      const near = Math.min(1 - topPull * (1 - fromTop), 1 - bottomPull * (1 - fromBottom));
+      if (near >= 1) {
+        el.style.removeProperty('scale');
+        el.style.removeProperty('opacity');
+      } else {
+        el.style.scale = String(0.6 + 0.4 * near);
+        el.style.opacity = String(near);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const box = nav.current;
+    if (!box) return;
+    paint();
+    box.addEventListener('scroll', paint, { passive: true });
+    // A group opening, the menu changing size or the items changing.
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(paint);
+    resize?.observe(box);
+    const list = box.firstElementChild;
+    if (list) resize?.observe(list);
+    const changes = new MutationObserver(paint);
+    changes.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => {
+      box.removeEventListener('scroll', paint);
+      resize?.disconnect();
+      changes.disconnect();
+    };
+  }, [paint]);
+
+  return nav;
+}
+
+/** The full menu's list: scrolls with no scrollbar, its edge items shrinking away. */
+const FullMenuNav = memo(function FullMenuNav({ label, items, activeUrl }: { label: string; items: Item[]; activeUrl?: string }) {
+  const nav = useEdgeShrink();
+  return (
+    <nav ref={nav} aria-label={label} className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      <SpringList activeUrl={activeUrl} items={items} markClassName="rounded-md">
+        <NavList activeUrl={activeUrl} items={items} className="px-3 py-4" />
+      </SpringList>
+    </nav>
+  );
+});
+
+/** The rail's icons: scrolls with no scrollbar, its edge icons shrinking away. */
+const RailNav = memo(function RailNav({ label, items, activeUrl, onExpand, bare }: { label: string; items: Item[]; activeUrl?: string; onExpand: () => void; bare: boolean }) {
+  const nav = useEdgeShrink();
+  return (
+    <nav ref={nav} aria-label={label} className="no-scrollbar min-h-0 w-full flex-1 overflow-y-auto">
+      <SpringRailList items={items} activeUrl={activeUrl} onExpand={onExpand} bare={bare} />
+    </nav>
+  );
+});

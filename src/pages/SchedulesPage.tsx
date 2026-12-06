@@ -12,6 +12,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -197,7 +198,8 @@ export default function SchedulesPage() {
 
       {runs && (
         <Modal title={t('{name} ran', { name: runs.schedule.name })} onClose={() => setRuns(null)}>
-          <ul className="space-y-4">
+          <div className="modal-split">
+          <ul className="modal-scroll space-y-4">
             {runs.results.map((r, i) => (
               <li key={i} className="space-y-2">
                 <p className="text-sm font-medium text-primary">
@@ -224,9 +226,10 @@ export default function SchedulesPage() {
             ))}
           </ul>
           <div className="modal-footer mt-6 flex justify-end">
-            <Button size="md" color="secondary" onPress={() => setRuns(null)}>
+            <Button size="xs" color="secondary" onPress={() => setRuns(null)}>
               {t("Close")}
             </Button>
+          </div>
           </div>
         </Modal>
       )}
@@ -273,7 +276,8 @@ function ScheduleModal({ schedule, onClose, onSaved }: { schedule: Schedule | nu
 
   return (
     <Modal title={schedule ? t('Edit {name}', { name: schedule.name }) : t("New schedule")} onClose={onClose}>
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <Input label={t("Name")} isRequired value={name} onChange={setName} isInvalid={!!fieldErrors.name} hint={fieldErrors.name?.[0]} />
         <NativeSelect
@@ -290,13 +294,14 @@ function ScheduleModal({ schedule, onClose, onSaved }: { schedule: Schedule | nu
           isInvalid={!!fieldErrors.code}
           hint={fieldErrors.code?.[0] ?? t("A keyword above, or cron: minute hour day month weekday, e.g. \"0 6 * * 1\" for Mondays at 06:00.")}
         />
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-          <Button size="md" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t("Cancel")}
           </Button>
-          <Button size="md" type="submit" isLoading={saving} showTextWhileLoading>
+          <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
             {schedule ? t("Save changes") : t("Add schedule")}
-          </Button>
+          </SaveButton>
         </div>
       </form>
     </Modal>
@@ -332,15 +337,17 @@ function AddFormModal({ schedule, metas, onClose, onSaved }: { schedule: Schedul
 
   return (
     <Modal title={t('Add a form to {name}', { name: schedule.name })} description={t("The form is saved (or the stage query runs) once for every row of the grid. Each field or parameter takes the grid column with the same name.")} onClose={onClose}>
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <NativeSelect label={t("For each row of (datagrid)")} value={viewId} onChange={(e) => setViewId(e.target.value)} options={pick(grids, t("Pick a grid…"))} hint={fieldErrors.view_id?.[0] ?? t("A grid with a query can rename its columns to fit the form.")} />
         <NativeSelect label={t("Save a form or run a stage query")} value={processId} onChange={(e) => setProcessId(e.target.value)} options={pick(forms, t("Pick one…"))} hint={fieldErrors.process_id?.[0]} />
+        </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-          <Button size="md" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t("Cancel")}
           </Button>
-          <Button size="md" type="submit" isDisabled={!processId || !viewId} isLoading={saving} showTextWhileLoading>
+          <Button size="xs" type="submit" isDisabled={!processId || !viewId} isLoading={saving} showTextWhileLoading>
             {t("Add form")}
           </Button>
         </div>

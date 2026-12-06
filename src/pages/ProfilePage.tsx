@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { customerApi, type MyCustomer } from '../lib/customerApi';
 import { ConfirmDialog } from '../components/Modal';
+import { CustomerModal } from '../components/CustomerForms';
 import { Badge } from '@/components/base/badges/badges';
-import { CheckCircle, Monitor01, Moon01, Sun, Upload01 } from '@untitledui/icons';
+import { ArrowLeft, CheckCircle, Monitor01, Moon01, Sun, Upload01 } from '@untitledui/icons';
 import { useAuth, type User } from '../auth/AuthContext';
 import { api, ApiError } from '../lib/api';
 import { initials } from '../lib/initials';
 import { avatarApi, avatarUrl } from '../lib/avatarApi';
 import { languageApi, type Language } from '../lib/languageApi';
-import { clearRenderCache } from '../render/definitions';
+import { clearRenderCache, useMetaDef } from '../render/definitions';
+import { AppView } from '../render/AppView';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { PageHeader } from '../components/AppShell';
+import { HomeLayout } from '../components/HomeHeader';
 import { Alert } from '../components/ui';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
@@ -22,48 +25,79 @@ import { cx } from '@/utils/cx';
 import { useTheme } from '../components/ThemeProvider';
 import type { UiSize } from '../lib/theme';
 import { ThemeSwatch } from '../components/ThemeSwatch';
+import { SettingRow } from './metas/SettingRow';
+import { ChoiceCarousel } from '@/components/ChoiceCarousel';
+import { DATE_FORMATS, TIME_FORMATS } from '../lib/dateFormat';
+import { SideSections, type SideSection } from './metas/SideSections';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
-/** The signed-in user's own account: name and email, appearance, language, and password. */
+/** The profile's sections, in menu order. Labels are translation keys, translated when shown. */
+const SECTIONS: SideSection[] = [
+  { id: 'general', label: 'Personal info', group: '', node: <DetailsCard /> },
+  { id: 'customers', label: 'Customers', group: 'Account', node: <CustomersCard /> },
+  { id: 'password', label: 'Password', group: 'Account', node: <PasswordCard /> },
+  { id: 'appearance', label: 'Appearance', group: 'Preferences', node: <AppearanceCard /> },
+  { id: 'forms', label: 'Forms', group: 'Preferences', node: <FormsCard /> },
+  { id: 'language', label: 'Language', group: 'Preferences', node: <LanguageCard /> },
+];
+
+/**
+ * The signed-in user's own account; inside, sections down the side as on a meta's page. Opened
+ * from an app (?app=), it shows in that app's frame, its menu around it. Otherwise it is like
+ * home: no sidebar or app menus, the top bar over the page.
+ */
 export default function ProfilePage() {
-  const { user } = useAuth();
-  const since = user?.created_at ? new Date(user.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : null;
+  const [search] = useSearchParams();
+  const appId = Number(search.get('app')) || null;
+  const { def, error } = useMetaDef(appId);
+
+  // An app that can't be opened (gone, or not yours to view): the profile on its own instead.
+  if (appId && !error) {
+    if (!def) return <div className="min-h-screen" aria-busy="true" />;
+    return (
+      <AppView def={def}>
+        <ProfileContent />
+      </AppView>
+    );
+  }
 
   return (
+    <HomeLayout>
+      {/* Under the sticky top bar (h-16 + pt-3), so the side list never slides beneath it. */}
+      <ProfileContent back={{ to: '/', label: t('Home') }} stickyTop="lg:top-24" />
+    </HomeLayout>
+  );
+}
+
+/** The page itself, whatever frame it is in: the way back (none inside an app: its menu is there), the title and the sections. */
+function ProfileContent({ back, stickyTop }: { back?: { to: string; label: string }; stickyTop?: string }) {
+  return (
     <>
+      {back && (
+        <Link to={back.to} className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-tertiary hover:text-tertiary_hover">
+          <ArrowLeft className="size-5 text-fg-quaternary" />
+          {back.label}
+        </Link>
+      )}
       <PageHeader title={t("Profile")} subtitle={t("Your name, email and password.")} />
-
-      <div className="mb-5 flex items-center gap-3">
-        <Avatar size="lg" src={avatarUrl(user)} initials={initials(user?.name)} alt={user?.name} />
-        <div className="min-w-0">
-          <p className="truncate text-md font-semibold text-primary">{user?.name}</p>
-          <p className="truncate text-sm text-tertiary">
-            {user?.email}
-            {since && ` · ${t('Member since {date}', { date: since })}`}
-          </p>
-        </div>
-      </div>
-
-      <div className="max-w-3xl space-y-5">
-        <DetailsCard />
-        <CustomersCard />
-        <AppearanceCard />
-        <FormsCard />
-        <LanguageCard />
-        <PasswordCard />
-      </div>
+      <SideSections label={t('Profile sections')} stickyTop={stickyTop} sections={SECTIONS.map((s) => ({ ...s, label: t(s.label) }))} />
     </>
   );
 }
 
-function Card({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+/** One section, as a meta's panels: title and description, its own buttons top right, then the rows. */
+function Panel({ title, description, actions, children }: { title: string; description: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={title}>
-      <div className="border-b border-secondary px-4 py-3.5 sm:px-5">
-        <h2 className="text-md font-semibold text-primary">{title}</h2>
-        <p className="text-sm text-tertiary">{description}</p>
+      <div className="flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold text-primary">{title}</h2>
+          <p className="mt-0.5 max-w-prose text-sm text-tertiary">{description}</p>
+        </div>
+        {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
       </div>
-      <div className="px-4 py-4 sm:px-5">{children}</div>
+      <div className="px-4 py-5 sm:px-5">{children}</div>
     </section>
   );
 }
@@ -118,45 +152,59 @@ function DetailsCard() {
   }
 
   return (
-    <Card title={t("Personal info")} description={t("How you appear in the app, and the email you log in with.")}>
-      <PhotoField />
-      <form onSubmit={onSubmit} className="mt-4 space-y-4 border-t border-secondary pt-4">
-        {save.error && <Alert>{save.error}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Input
-            label={t("Name")}
-            isRequired
-            value={name}
-            onChange={(v) => {
-              setName(v);
-              save.reset();
-            }}
-            isInvalid={!!save.fe('name')}
-            hint={save.fe('name')}
-            autoComplete="name"
-          />
-          <Input
-            label={t("Email")}
-            type="email"
-            isRequired
-            value={email}
-            onChange={(v) => {
-              setEmail(v);
-              save.reset();
-            }}
-            isInvalid={!!save.fe('email')}
-            hint={save.fe('email')}
-            autoComplete="email"
-          />
+    <form onSubmit={onSubmit}>
+      <Panel
+        title={t("Personal info")}
+        description={t("How you appear in the app, and the email you log in with.")}
+        actions={
+          <SaveButton size="sm" type="submit" isLoading={save.busy} showTextWhileLoading isDisabled={!changed}>
+            {changed ? t("Save changes") : t("Saved")}
+          </SaveButton>
+        }
+      >
+        {save.error && (
+          <div className="mb-4">
+            <Alert>{save.error}</Alert>
+          </div>
+        )}
+        <div className="divide-y divide-secondary">
+          <SettingRow title={t('Photo')} hint={t('A PNG, JPG, WebP or GIF up to 5 MB. It shows round, so keep your face in the middle.')}>
+            <PhotoField />
+          </SettingRow>
+          <SettingRow title={t("Name")}>
+            <Input
+              aria-label={t("Name")}
+              size="sm"
+              isRequired
+              value={name}
+              onChange={(v) => {
+                setName(v);
+                save.reset();
+              }}
+              isInvalid={!!save.fe('name')}
+              hint={save.fe('name')}
+              autoComplete="name"
+            />
+          </SettingRow>
+          <SettingRow title={t("Email")} hint={t("The email you log in with.")}>
+            <Input
+              aria-label={t("Email")}
+              size="sm"
+              type="email"
+              isRequired
+              value={email}
+              onChange={(v) => {
+                setEmail(v);
+                save.reset();
+              }}
+              isInvalid={!!save.fe('email')}
+              hint={save.fe('email')}
+              autoComplete="email"
+            />
+          </SettingRow>
         </div>
-        <div className="flex items-center justify-end gap-3 border-t border-secondary pt-4">
-          {save.done && <Saved>{t("Saved")}</Saved>}
-          <Button size="sm" type="submit" isLoading={save.busy} showTextWhileLoading isDisabled={!changed}>
-            {t("Save changes")}
-          </Button>
-        </div>
-      </form>
-    </Card>
+      </Panel>
+    </form>
   );
 }
 
@@ -186,7 +234,6 @@ function PhotoField() {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-secondary">{t('Photo')}</span>
       <div className="flex items-center gap-4">
         <Avatar size="xl" src={avatarUrl(user)} initials={initials(user?.name)} alt={user?.name} />
         <div className="flex gap-1.5">
@@ -201,7 +248,6 @@ function PhotoField() {
         </div>
       </div>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label={t('Photo file')} onChange={(e) => pick(e.target.files?.[0])} />
-      <p className="text-sm text-tertiary">{t('A PNG, JPG, WebP or GIF up to 5 MB. It shows round, so keep your face in the middle.')}</p>
       {error && <p className="text-sm text-error-primary">{error}</p>}
     </div>
   );
@@ -211,6 +257,7 @@ function CustomersCard() {
   const { customer, customers, setCustomers } = useAuth();
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState<MyCustomer | null>(null);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -233,7 +280,15 @@ function CustomersCard() {
   }
 
   return (
-    <Card title={t('Customers')} description={t('The companies you work in. Each has its own apps, people and data.')}>
+    <Panel
+      title={t('Customers')}
+      description={t('The companies you work in. Each has its own apps, people and data.')}
+      actions={
+        <Button size="sm" color="secondary" onPress={() => setAdding(true)}>
+          {t('New or join a customer')}
+        </Button>
+      }
+    >
       {error && (
         <div className="mb-4">
           <Alert>{error}</Alert>
@@ -257,11 +312,15 @@ function CustomersCard() {
           </li>
         ))}
       </ul>
-      <div className="mt-4">
-        <Button size="sm" color="secondary" onPress={() => navigate('/start')}>
-          {t('New or join a customer')}
-        </Button>
-      </div>
+      {adding && (
+        <CustomerModal
+          onClose={() => setAdding(false)}
+          onOpened={() => {
+            setAdding(false);
+            navigate('/', { replace: true });
+          }}
+        />
+      )}
       {leaving && (
         <ConfirmDialog
           title={t('Leave {name}?', { name: leaving.name })}
@@ -272,7 +331,7 @@ function CustomersCard() {
           onCancel={() => setLeaving(null)}
         />
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -298,13 +357,29 @@ function PasswordCard() {
   }
 
   return (
-    <Card title={t("Password")} description={t("Changing it signs you out everywhere else; you stay signed in here.")}>
-      <form onSubmit={onSubmit} className="space-y-4">
-        {save.error && <Alert>{save.error}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
+    <form onSubmit={onSubmit}>
+      <Panel
+        title={t("Password")}
+        description={t("Changing it signs you out everywhere else; you stay signed in here.")}
+        actions={
+          <>
+            {save.done && <Saved>{t("Password changed")}</Saved>}
+            <Button size="sm" type="submit" isLoading={save.busy} showTextWhileLoading isDisabled={!current || !next || !confirm || mismatch}>
+              {t("Change password")}
+            </Button>
+          </>
+        }
+      >
+        {save.error && (
+          <div className="mb-4">
+            <Alert>{save.error}</Alert>
+          </div>
+        )}
+        <div className="divide-y divide-secondary">
+          <SettingRow title={t("Current password")}>
             <Input
-              label={t("Current password")}
+              aria-label={t("Current password")}
+              size="sm"
               type="password"
               isRequired
               value={current}
@@ -313,36 +388,39 @@ function PasswordCard() {
               hint={save.fe('current_password')}
               autoComplete="current-password"
             />
-          </div>
-          <Input
-            label={t("New password")}
-            type="password"
-            isRequired
-            value={next}
-            onChange={setNext}
-            isInvalid={!!save.fe('password')}
-            hint={save.fe('password') ?? t("At least 8 characters.")}
-            autoComplete="new-password"
-          />
-          <Input
-            label={t("Confirm new password")}
-            type="password"
-            isRequired
-            value={confirm}
-            onChange={setConfirm}
-            isInvalid={mismatch}
-            hint={mismatch ? t("The passwords don't match.") : undefined}
-            autoComplete="new-password"
-          />
+          </SettingRow>
+          {/* The new one and its confirmation side by side (one above the other on a phone). */}
+          <SettingRow title={t("New password")} hint={t("At least 8 characters.")}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                aria-label={t("New password")}
+                placeholder={t("New password")}
+                size="sm"
+                type="password"
+                isRequired
+                value={next}
+                onChange={setNext}
+                isInvalid={!!save.fe('password')}
+                hint={save.fe('password')}
+                autoComplete="new-password"
+              />
+              <Input
+                aria-label={t("Confirm new password")}
+                placeholder={t("Confirm new password")}
+                size="sm"
+                type="password"
+                isRequired
+                value={confirm}
+                onChange={setConfirm}
+                isInvalid={mismatch}
+                hint={mismatch ? t("The passwords don't match.") : undefined}
+                autoComplete="new-password"
+              />
+            </div>
+          </SettingRow>
         </div>
-        <div className="flex items-center justify-end gap-3 border-t border-secondary pt-4">
-          {save.done && <Saved>{t("Password changed")}</Saved>}
-          <Button size="sm" type="submit" isLoading={save.busy} showTextWhileLoading isDisabled={!current || !next || !confirm || mismatch}>
-            {t("Change password")}
-          </Button>
-        </div>
-      </form>
-    </Card>
+      </Panel>
+    </form>
   );
 }
 
@@ -367,11 +445,14 @@ function AppearanceCard() {
   }
 
   return (
-    <Card title={t("Appearance")} description={t("How the app looks for you. Some apps have their own theme, used while they are open.")}>
-      <div className="space-y-5">
-        {error && <Alert>{error}</Alert>}
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-secondary">{t("Light or dark")}</p>
+    <Panel title={t("Appearance")} description={t("How the app looks for you. Some apps have their own theme, used while they are open.")}>
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div className="divide-y divide-secondary">
+        <SettingRow title={t("Light or dark")}>
           <ButtonGroup
             size="sm"
             aria-label={t("Light or dark")}
@@ -388,11 +469,10 @@ function AppearanceCard() {
             <ButtonGroupItem id="light" iconLeading={Sun}>{t("Light")}</ButtonGroupItem>
             <ButtonGroupItem id="dark" iconLeading={Moon01}>{t("Dark")}</ButtonGroupItem>
           </ButtonGroup>
-          {forced && forced !== 'any' && <p className="mt-1.5 text-sm text-tertiary">{t('Your theme is always {mode}.', { mode: t(forced) })}</p>}
-        </div>
+          {forced && forced !== 'any' && <p className="text-sm text-tertiary">{t('Your theme is always {mode}.', { mode: t(forced) })}</p>}
+        </SettingRow>
 
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-secondary">{t("Text size")}</p>
+        <SettingRow title={t("Text size")} hint={t("Text, buttons and spacing grow or shrink together.")}>
           <ButtonGroup
             size="sm"
             aria-label={t("Text size")}
@@ -409,17 +489,15 @@ function AppearanceCard() {
             <ButtonGroupItem id="md">{t("Medium")}</ButtonGroupItem>
             <ButtonGroupItem id="lg">{t("Large")}</ButtonGroupItem>
           </ButtonGroup>
-          <p className="mt-1.5 text-sm text-tertiary">{t("Text, buttons and spacing grow or shrink together.")}</p>
-        </div>
+        </SettingRow>
 
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-secondary">{t("Theme")}</p>
+        <SettingRow title={t("Theme")} hint={t("Some apps have their own theme, used while they are open.")} wide>
           {!list ? (
             <div className="h-24 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
           ) : list.themes.length === 0 ? (
             <p className="text-sm text-tertiary">{t("There are no themes yet. An admin can add them as Theme metas.")}</p>
           ) : (
-            <div role="radiogroup" aria-label={t("Theme")} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+            <ChoiceCarousel label={t("Theme")}>
               {list.themes.map((item) => {
                 const on = picked === item.id;
                 return (
@@ -431,7 +509,7 @@ function AppearanceCard() {
                     disabled={busy}
                     onClick={() => !on && pick(mode, item.id === list.default_id ? null : item.id)}
                     className={cx(
-                      'rounded-xl p-1.5 text-left ring-1 outline-focus-ring focus-visible:outline-2 disabled:opacity-60',
+                      'w-38 shrink-0 rounded-xl p-1.5 text-left ring-1 outline-focus-ring focus-visible:outline-2 disabled:opacity-60',
                       on ? 'ring-2 ring-brand' : 'ring-secondary hover:bg-primary_hover',
                     )}
                   >
@@ -446,11 +524,11 @@ function AppearanceCard() {
                   </button>
                 );
               })}
-            </div>
+            </ChoiceCarousel>
           )}
-        </div>
+        </SettingRow>
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -461,10 +539,14 @@ function FormsCard() {
   const [busy, setBusy] = useState(false);
 
   async function set(formSavedNotice: boolean) {
+    await save({ form_saved_notice: formSavedNotice });
+  }
+
+  async function save(prefs: Record<string, unknown>) {
     setBusy(true);
     setError(null);
     try {
-      updateUser(await api<User>('/user/preferences', { method: 'PUT', body: JSON.stringify({ form_saved_notice: formSavedNotice }) }));
+      updateUser(await api<User>('/user/preferences', { method: 'PUT', body: JSON.stringify(prefs) }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("This could not be saved."));
     } finally {
@@ -473,18 +555,45 @@ function FormsCard() {
   }
 
   return (
-    <Card title={t("Forms")} description={t("What a form shows after it is saved.")}>
-      <div className="space-y-3">
-        {error && <Alert>{error}</Alert>}
-        <Toggle
-          label={t("Show a saved message in the form")}
+    <Panel title={t("Forms")} description={t("What a form shows after it is saved.")}>
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div className="divide-y divide-secondary">
+        <SettingRow
+          title={t("Show a saved message in the form")}
           hint={t("A green note stays at the top of the form after each save. A short notice in the corner appears either way.")}
-          isSelected={!!user?.preferences?.form_saved_notice}
-          isDisabled={busy}
-          onChange={(v) => void set(v)}
-        />
+        >
+          <Toggle
+            aria-label={t("Show a saved message in the form")}
+            label={user?.preferences?.form_saved_notice ? t('On') : t('Off')}
+            isSelected={!!user?.preferences?.form_saved_notice}
+            isDisabled={busy}
+            onChange={(v) => void set(v)}
+          />
+        </SettingRow>
+        <SettingRow title={t('Date format')} hint={t('How every date field writes dates.')}>
+          <NativeSelect
+            aria-label={t('Date format')}
+            value={user?.preferences?.date_format ?? 'auto'}
+            disabled={busy}
+            onChange={(e) => void save({ date_format: e.target.value })}
+            options={DATE_FORMATS.map((f) => ({ value: f, label: f === 'auto' ? t('Browser default') : f }))}
+          />
+        </SettingRow>
+        <SettingRow title={t('Time format')} hint={t('How every time field writes times.')}>
+          <NativeSelect
+            aria-label={t('Time format')}
+            value={user?.preferences?.time_format ?? 'auto'}
+            disabled={busy}
+            onChange={(e) => void save({ time_format: e.target.value })}
+            options={TIME_FORMATS.map((f) => ({ value: f, label: f === 'auto' ? t('Browser default') : f === '24h' ? t('24-hour (14:30)') : t('12-hour (2:30 PM)') }))}
+          />
+        </SettingRow>
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -530,31 +639,36 @@ function LanguageCard() {
 
   const browser = languages?.find((l) => l.code === current)?.name;
   return (
-    <Card title={t("Language")} description={t("The language of screen names, field labels, buttons and statuses, where they have been translated.")}>
-      <div className="space-y-3">
-        {error && <Alert>{error}</Alert>}
-        {!languages ? (
-          <div className="h-10 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full sm:w-72">
-              <NativeSelect
-                aria-label={t("Language")}
-                size="sm"
-                disabled={busy}
-                value={user?.locale ?? ''}
-                onChange={(e) => void pick(e.target.value)}
-                options={[
-                  { value: '', label: !user?.locale && browser ? t('As my browser is ({language})', { language: browser }) : t('As my browser is') },
-                  ...languages.map((l) => ({ value: l.code, label: l.name })),
-                ]}
-              />
+    <Panel title={t("Language")} description={t("The language of screen names, field labels, buttons and statuses, where they have been translated.")}>
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <div className="divide-y divide-secondary">
+        <SettingRow title={t("Language")} hint={t("The app's own menus and buttons follow it too.")}>
+          {!languages ? (
+            <div className="h-10 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="w-full sm:w-72">
+                <NativeSelect
+                  aria-label={t("Language")}
+                  size="sm"
+                  disabled={busy}
+                  value={user?.locale ?? ''}
+                  onChange={(e) => void pick(e.target.value)}
+                  options={[
+                    { value: '', label: !user?.locale && browser ? t('As my browser is ({language})', { language: browser }) : t('As my browser is') },
+                    ...languages.map((l) => ({ value: l.code, label: l.name })),
+                  ]}
+                />
+              </div>
+              {done && <Saved>{t("Saved")}</Saved>}
             </div>
-            {done && <Saved>{t("Saved")}</Saved>}
-          </div>
-        )}
-        <p className="text-sm text-tertiary">{t("The app's own menus and buttons follow it too.")}</p>
+          )}
+        </SettingRow>
       </div>
-    </Card>
+    </Panel>
   );
 }

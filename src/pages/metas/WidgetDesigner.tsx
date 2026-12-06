@@ -3,13 +3,13 @@ import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption } from '../../lib/metaApi';
 import { pageApi, propValues, type Widget } from '../../lib/pageApi';
 import { Alert } from '../../components/ui';
-import { Button } from '@/components/base/buttons/button';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { clearRenderCache } from '../../render/definitions';
 import { DrilldownHost } from '../../render/DrilldownHost';
 import { WidgetBlock } from '../../render/WidgetView';
 import { PropField } from './PageDesigner';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 /**
  * A widget meta on its own: which library entry it is (widget_id) and its settings
@@ -45,7 +45,7 @@ export function WidgetDesigner({ meta, options, onSaved }: { meta: Meta; options
   }
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="widget-designer-title">
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="widget-designer-title">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 id="widget-designer-title" className="text-lg font-semibold text-primary">
@@ -56,9 +56,9 @@ export function WidgetDesigner({ meta, options, onSaved }: { meta: Meta; options
             {t('Changes show everywhere it’s placed.')}
           </p>
         </div>
-        <Button size="sm" isDisabled={!dirty || !widgetId} isLoading={busy} showTextWhileLoading onPress={save}>
+        <SaveButton size="sm" isDisabled={!dirty || !widgetId} isLoading={busy} showTextWhileLoading onPress={save}>
           {dirty ? t("Save widget") : t("Saved")}
-        </Button>
+        </SaveButton>
       </div>
       {error && (
         <div className="px-4 pt-4 sm:px-5">

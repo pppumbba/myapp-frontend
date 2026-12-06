@@ -9,6 +9,8 @@ import { cx } from '@/utils/cx';
 import { formatNumber } from './Cell';
 import { title, type MetaDef } from './definitions';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 const cellKey = (row: number, column: number) => `${row}:${column}`;
 
@@ -85,6 +87,7 @@ export function MatrixView({ def, scope }: { def: MetaDef; scope?: Record<string
   if (!matrix.rows.length || !matrix.columns.length) {
     return (
       <div className="rounded-xl border border-dashed border-primary px-5 py-8 text-center text-sm text-tertiary">
+        <EmptyArt kind="matrix" size="sm" className="mb-2" />
         {t('{name} fills in once there are both rows and columns to pair up.', { name: title(def.meta) })}
       </div>
     );
@@ -129,9 +132,9 @@ export function MatrixView({ def, scope }: { def: MetaDef; scope?: Record<string
                 {t('Discard')}
               </Button>
             )}
-            <Button size="sm" isDisabled={!changed} isLoading={saving} showTextWhileLoading onPress={save}>
+            <SaveButton size="sm" isDisabled={!changed} isLoading={saving} showTextWhileLoading onPress={save}>
               {changed ? t('Save {count} changes', { count: changed }) : t('Saved')}
-            </Button>
+            </SaveButton>
           </div>
         )}
       </div>

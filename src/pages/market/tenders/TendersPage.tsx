@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell01, BellOff01, FileSearch02, Plus, SearchLg } from '@untitledui/icons';
+import { Bell01, BellOff01, Plus, SearchLg } from '@untitledui/icons';
 import { PageHeader } from '../../../components/AppShell';
 import { Alert } from '../../../components/ui';
 import { ApiError } from '../../../lib/api';
@@ -13,6 +13,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { Pulse } from '../parts';
 import { closesIn, typeLabel } from './tenderLabels';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../../components/EmptyArt';
 
 /** Open tenders anyone signed in can bid on, with a search, filters and category follows. */
 export default function TendersPage() {
@@ -107,7 +108,7 @@ export default function TendersPage() {
         <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {result.data.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <FileSearch02 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
+              <EmptyArt kind="briefcase" className="" />
               <p className="mt-2 text-sm text-tertiary">{search || type || categoryId ? t('No open tender matches.') : t('No open tenders right now.')}</p>
             </div>
           ) : (

@@ -13,13 +13,13 @@ type Edge = 'e' | 's' | 'se';
 const MIN_W = 320;
 const MIN_H = 200;
 const KEEP_VISIBLE = 80;
-/** Longest a modal waits, hidden, for its content to load before it shows anyway. */
-const MAX_WAIT = 1500;
+/** Longest the skeleton stands in before the content shows anyway (its own placeholders, then). */
+const MAX_WAIT = 8000;
 
 /**
  * Whether a modal's body has loaded: nothing in it is a loading placeholder (aria-busy) any more.
- * Once loaded it stays so, so a later refetch in a grid never hides the modal again. Until then
- * the overlay takes .modal-waiting; one that had to wait takes .modal-reveal to appear (index.css).
+ * Once loaded it stays so, so a later refetch in a grid never brings the skeleton back. Until
+ * then ModalLoading shows bones over the content; one that had to wait fades its content in.
  */
 export function useModalLoaded(body: HTMLElement | null) {
   const [loaded, setLoaded] = useState(false);
@@ -41,6 +41,103 @@ export function useModalLoaded(body: HTMLElement | null) {
   return { loaded, waited };
 }
 
+export type SkeletonShape = 'form' | 'table';
+
+const bone = 'bone rounded bg-tertiary';
+
+/** Bones standing in for a modal's content while it loads: a form's fields, or a table's rows. */
+export function ModalSkeleton({ shape = 'form' }: { shape?: SkeletonShape }) {
+  // Not aria-busy: useModalLoaded waits for those to go, and this one leaves only when it says so.
+  return (
+    <div role="status" aria-label={t('Loading')} className="motion-safe:[&_.bone]:animate-pulse">
+      {shape === 'table' ? (
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <div className={cx(bone, 'h-9 w-56 rounded-lg')} />
+            <div className="flex-1" />
+            <div className={cx(bone, 'h-9 w-20 rounded-lg')} />
+          </div>
+          <div className="overflow-hidden rounded-xl ring-1 ring-secondary">
+            <div className="flex gap-4 border-b border-secondary bg-secondary/50 px-4 py-3">
+              {[18, 28, 16, 22].map((w, i) => (
+                <div key={i} className={cx(bone, 'h-3 bg-quaternary')} style={{ width: `${w}%` }} />
+              ))}
+            </div>
+            {Array.from({ length: 7 }, (_, row) => (
+              <div key={row} className="flex gap-4 border-b border-secondary px-4 py-3.5 last:border-b-0">
+                {[18, 28, 16, 22].map((w, i) => (
+                  <div key={i} className={cx(bone, 'h-3.5')} style={{ width: `${w - ((row * 3 + i * 5) % 8)}%` }} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+          {[38, 52, 30, 45, 34, 48].map((w, i) => (
+            <div key={i}>
+              <div className={cx(bone, 'mb-2 h-3 bg-quaternary')} style={{ width: `${w}%` }} />
+              <div className={cx(bone, 'h-10 rounded-lg')} />
+            </div>
+          ))}
+          <div className="sm:col-span-2">
+            <div className={cx(bone, 'mb-2 h-3 w-1/4 bg-quaternary')} />
+            <div className={cx(bone, 'h-20 rounded-lg')} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A modal body's content with the skeleton over it until it has loaded. The content is drawn
+ * (unseen) underneath all along, so it loads and measures itself as usual, then fades in.
+ */
+export function ModalLoading({ loaded, waited, shape, className, children }: { loaded: boolean; waited: boolean; shape?: SkeletonShape; className?: string; children: ReactNode }) {
+  return (
+    <div className={cx('modal-loading relative', !loaded && 'min-h-80', className)}>
+      <div className={cx('modal-content', !loaded ? 'pointer-events-none opacity-0' : waited && 'modal-content-in')} aria-hidden={!loaded || undefined}>
+        {children}
+      </div>
+      {!loaded && (
+        <div className="absolute inset-0 overflow-hidden">
+          <ModalSkeleton shape={shape} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Keeps the body's scrollbar above a sticky footer (.modal-footer): its height goes in
+ * --modal-footer-h, which index.css takes off the bottom of the scrollbar track. A footer inside
+ * a .modal-split form is left out: that form already scrolls only its fields.
+ */
+function useFooterClearance(body: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!body) return;
+    let footer: Element | null = null;
+    const size = new ResizeObserver(() => body.style.setProperty('--modal-footer-h', `${footer ? Math.ceil(footer.getBoundingClientRect().height) : 0}px`));
+    const find = () => {
+      const next = body.querySelector('.modal-footer:not(.modal-split .modal-footer)');
+      if (next === footer) return;
+      if (footer) size.unobserve(footer);
+      footer = next;
+      if (footer) size.observe(footer);
+      else body.style.removeProperty('--modal-footer-h');
+    };
+    find();
+    // Footers can come later, once the content has loaded.
+    const added = new MutationObserver(find);
+    added.observe(body, { subtree: true, childList: true });
+    return () => {
+      added.disconnect();
+      size.disconnect();
+    };
+  }, [body]);
+}
+
 /**
  * Untitled UI modal. React Aria handles Escape, clicking outside, focus trapping and
  * stopping the page behind from scrolling.
@@ -49,8 +146,8 @@ export function useModalLoaded(body: HTMLElement | null) {
  * fixed and only the body scrolls; a footer marked `modal-footer` sticks to the bottom.
  * With `fill`, phones get it at full height from the top, so its edges stay put as the content
  * changes and the on-screen keyboard covers none of it.
- * While its content is still loading it stays hidden, then grows in with that content drawn,
- * rather than as an empty box that fills in afterwards.
+ * It opens at once; while its content is still loading, skeleton bones stand in for it (form
+ * fields, or a table's rows with skeleton "table"), and an empty title shows as a bone too.
  */
 export function Modal({
   title,
@@ -60,6 +157,7 @@ export function Modal({
   children,
   size = 'md',
   fill = false,
+  skeleton,
 }: {
   title: string;
   description?: string;
@@ -70,6 +168,8 @@ export function Modal({
   /** full: as wide as the window allows (a datagrid). */
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   fill?: boolean;
+  /** What the bones look like while the content loads. */
+  skeleton?: SkeletonShape;
 }) {
   const width = { sm: 'sm:max-w-100', md: 'sm:max-w-2xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl', full: 'sm:max-w-none' }[size];
   const boxRef = useRef<HTMLDivElement>(null);
@@ -77,8 +177,9 @@ export function Modal({
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [active, setActive] = useState(false);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
-  // Loaded at once (nothing to fetch), it opens as usual; otherwise it waits hidden, then appears.
+  // Loaded at once (nothing to fetch), there is no skeleton at all.
   const { loaded, waited } = useModalLoaded(body);
+  useFooterClearance(body);
 
   /** Tracks one pointer gesture on the window until it is released. */
   const track = (e: ReactPointerEvent, onMove: (dx: number, dy: number) => void) => {
@@ -125,7 +226,7 @@ export function Modal({
   };
 
   return (
-    <ModalOverlay isOpen isDismissable onOpenChange={(open) => !open && onClose()} className={cx(fill && 'max-sm:items-start', !loaded ? 'modal-waiting' : waited && 'modal-reveal')}>
+    <ModalOverlay isOpen isDismissable onOpenChange={(open) => !open && onClose()} className={cx(fill && 'max-sm:items-start')}>
       <UModal
         ref={boxRef}
         // Full size is full height too: its top stays put, so a grid filling it measures once.
@@ -135,7 +236,8 @@ export function Modal({
           ...(box && { width: box.w, height: box.h, maxWidth: 'none' }),
         }}
       >
-        <Dialog aria-label={title} className="flex h-full flex-col overflow-hidden">
+        {/* Rounded like the box, so what scrolls inside is clipped at its corners. */}
+        <Dialog aria-label={title || t('Loading')} className="flex h-full flex-col overflow-hidden rounded-[inherit]">
           <div
             onPointerDown={startDrag}
             className="relative shrink-0 cursor-move touch-none border-b border-secondary px-4 pt-4 pb-4 sm:px-6 sm:pt-6"
@@ -144,13 +246,21 @@ export function Modal({
             <div className="flex items-center gap-3 pr-10">
               {icon}
               <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-primary">{title}</h2>
+                {title ? (
+                  <h2 className="text-lg font-semibold text-primary">{title}</h2>
+                ) : (
+                  <div className="bone my-1 h-5 w-48 rounded bg-quaternary motion-safe:animate-pulse" role="presentation" />
+                )}
                 {description && <p className="mt-1 text-sm text-tertiary">{description}</p>}
               </div>
             </div>
           </div>
           <div ref={setBody} className="modal-body min-h-0 flex-1 overflow-y-auto">
-            <div className="p-4 sm:p-6">{children}</div>
+            <div className="p-4 sm:p-6">
+              <ModalLoading loaded={loaded} waited={waited} shape={skeleton}>
+                {children}
+              </ModalLoading>
+            </div>
           </div>
         </Dialog>
 
@@ -194,11 +304,11 @@ export function ConfirmDialog({
             <FeaturedIcon icon={Trash01} color="error" theme="light" size="lg" />
             <h2 className="mt-4 text-lg font-semibold text-primary">{title}</h2>
             <p className="mt-1 text-sm text-tertiary">{message}</p>
-            <div className="mt-8 grid grid-cols-2 gap-3">
-              <Button size="lg" color="secondary" onPress={onCancel}>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button size="xs" color="secondary" onPress={onCancel}>
                 {t('Keep it')}
               </Button>
-              <Button size="lg" color="primary-destructive" isLoading={busy} showTextWhileLoading onPress={onConfirm}>
+              <Button size="xs" color="primary-destructive" isLoading={busy} showTextWhileLoading onPress={onConfirm}>
                 {busy ? t('Deleting…') : confirmLabel}
               </Button>
             </div>

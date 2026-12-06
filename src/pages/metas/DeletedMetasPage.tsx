@@ -13,9 +13,12 @@ import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Input } from '@/components/base/input/input';
 import { LoadMore, TagFilterMenu, TypeFilterMenu, useView } from './MetaFilters';
+import { useFitHeight } from '../../components/AccessLooks';
 import { Tags, TypeTag } from './MetaCard';
+import { Bone, useRowReveal } from '../../components/RowReveal';
 import { when } from './VersionsPanel';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 /** A deleted meta with its type and tags looked up, as the cards draw it. */
 type Row = DeletedMeta & { type: MetaType | null; tags: Tag[] };
@@ -26,6 +29,8 @@ type Row = DeletedMeta & { type: MetaType | null; tags: Tag[] };
  * version saved as it was deleted, under its old id) or deleted for good.
  */
 export default function DeletedMetasPage() {
+  // Only the cards scroll: their box reaches the bottom of the window, under the header and toolbar.
+  const cardsBox = useFitHeight<HTMLDivElement>({ min: 320 });
   const navigate = useNavigate();
   const [types, setTypes] = useState<MetaType[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -106,6 +111,8 @@ export default function DeletedMetasPage() {
       })),
     [rows, types, tags],
   );
+  // The first load: the deleted metas take the skeletons' places a row at a time (components/RowReveal).
+  const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(shown, { ready: !!rows });
   // Types that have deleted metas, for the type menu.
   const typesUsed = types.filter((item) => typeCounts.has(item.id));
   const filtered = typeFilter !== 'all' || tagFilter.length > 0;
@@ -153,8 +160,8 @@ export default function DeletedMetasPage() {
         </div>
       )}
 
-      {/* Toolbar, as on the Metas page: it stays at the top while the list scrolls. */}
-      <div className="sticky top-0 z-20 -mx-4 mb-4 flex flex-col gap-3 bg-secondary px-4 py-3 sm:-mx-6 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      {/* Toolbar, as on the Metas page: it stays put; only the cards under it scroll. */}
+      <div className="mb-1 flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <TypeFilterMenu types={typesUsed} counts={typeCounts} total={everything} value={typeFilter} onChange={setTypeFilter} />
           <TagFilterMenu tags={tags} counts={tagCounts} value={tagFilter} onChange={setTagFilter} />
@@ -189,22 +196,25 @@ export default function DeletedMetasPage() {
         </div>
       </div>
 
+      {/* The only part that scrolls, down to the bottom of the window (as on the Metas page). */}
+      <div ref={cardsBox.ref} style={{ height: cardsBox.height }} data-scroll-root className="-mx-2 -mt-1 overflow-y-auto px-2 pt-1 pb-4">
       {!rows ? (
         !error && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3" aria-busy="true" aria-label={t('Loading')}>
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="h-40 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+              <Bone key={i} className="aspect-[4/3]" />
             ))}
           </div>
         )
       ) : everything === 0 && !search ? (
-        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
-          <Trash01 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
-          <p className="mt-3 text-md font-semibold text-primary">{t('No deleted metas')}</p>
+        <div className="px-6 py-14 text-center">
+          <EmptyArt kind="trash" className="" />
+          <p className="mt-4 text-md font-semibold text-primary">{t('No deleted metas')}</p>
           <p className="mt-1 text-sm text-tertiary">{t('Metas you delete show here, ready to restore.')}</p>
         </div>
       ) : shown.length === 0 ? (
-        <div className="rounded-xl bg-primary px-6 py-12 text-center shadow-xs ring-1 ring-secondary ring-inset">
+        <div className="px-6 py-12 text-center">
+          <EmptyArt kind="trash" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('No deleted metas match these filters.')}</p>
           <p className="mt-1 text-sm text-tertiary">{t('Try another search, type or tag.')}</p>
           <Button color="secondary" className="mt-5" onPress={clear}>
@@ -213,23 +223,30 @@ export default function DeletedMetasPage() {
         </div>
       ) : view === 'grid' ? (
         <>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-            {shown.map((r) => (
+          <div ref={revealRef} className={`grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3 ${revealClass}`}>
+            {drawn.map((r) => (
               <DeletedCard key={r.id} row={r} {...actions(r)} />
+            ))}
+            {Array.from({ length: waiting }, (_, i) => (
+              <Bone key={`bone-${i}`} className="aspect-[4/3]" />
             ))}
           </div>
           <LoadMore shown={shown.length} total={total} onMore={more} loading={loadingMore} />
         </>
       ) : (
         <>
-          <div className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
-            {shown.map((r) => (
+          <div ref={revealRef} className={`divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] ${revealClass}`}>
+            {drawn.map((r) => (
               <DeletedRow key={r.id} row={r} {...actions(r)} />
+            ))}
+            {Array.from({ length: waiting }, (_, i) => (
+              <Bone key={`bone-${i}`} className="h-16 rounded-none ring-0" />
             ))}
           </div>
           <LoadMore shown={shown.length} total={total} onMore={more} loading={loadingMore} />
         </>
       )}
+      </div>
 
       {purging && (
         <ConfirmDialog
@@ -285,7 +302,7 @@ function Actions({ busy, disabled, onRestore, onPurge, compact = false }: Omit<R
 /** Card view, like a meta's card on the Metas page. */
 function DeletedCard({ row: r, ...actions }: RowProps) {
   return (
-    <article className="flex flex-col gap-2.5 rounded-xl bg-primary p-3.5 shadow-xs ring-1 ring-secondary ring-inset">
+    <article className="flex aspect-[4/3] flex-col gap-2.5 rounded-xl bg-primary p-3.5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
       <div className="flex items-center gap-2.5">
         <TypeIcon code={r.type?.code} size="sm" />
         <div className="min-w-0 flex-1">
@@ -296,10 +313,7 @@ function DeletedCard({ row: r, ...actions }: RowProps) {
       {r.description && <p className="line-clamp-2 text-xs text-tertiary">{r.description}</p>}
       <Tags meta={r} max={2} />
       <div className="mt-auto flex flex-col gap-2.5 border-t border-secondary pt-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-tertiary">
-          <TypeTag meta={r} />
-          <span>{deletedText(r)}</span>
-        </div>
+        <p className="truncate text-xs text-tertiary">{deletedText(r)}</p>
         <Actions {...actions} compact />
       </div>
     </article>

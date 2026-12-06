@@ -17,6 +17,7 @@ import { RecordPicker, ReportView } from './ReportView';
 import { StatementView } from './StatementView';
 import { primaryKey, rowLabel, title, useMetaDef, type MetaDef } from './definitions';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 type Section = MetaParam & { ref_meta_id: number };
 
@@ -27,8 +28,9 @@ type Section = MetaParam & { ref_meta_id: number };
  * is a section (a tab) showing the meta it refers to; its json_config.scope maps that
  * meta's fields to the record's ({"tender_id": "id"}), so a grid shows only this record's
  * rows and new rows belong to it, and a matrix pairs only its rows and columns.
+ * single (a drilldown, a shared link) keeps it to the given record: no picker to choose another.
  */
-export function WorkspaceView({ def, recordId: given }: { def: MetaDef; recordId?: string | null }) {
+export function WorkspaceView({ def, recordId: given, single = false }: { def: MetaDef; recordId?: string | null; single?: boolean }) {
   const config = def.meta.json_config ?? {};
   const { def: mainDef, error: mainError } = useMetaDef(def.meta.ref_meta_id);
   // Named by json_config.title_field, else the form's field that names its records.
@@ -68,21 +70,17 @@ export function WorkspaceView({ def, recordId: given }: { def: MetaDef; recordId
 
   const noun = title(mainDef.meta).replace(/ form$/i, '');
   const current = record && picked && String(record[primaryKey(mainDef.params)]) === picked ? record : null;
+  const canEdit = !!current && can(mainDef.meta.id, 'edit');
+  const showPicker = !(single && given);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <RecordPicker def={mainDef} labelField={titleField} label={noun} value={picked} onChange={setPicked} />
-        {current && can(mainDef.meta.id, 'edit') && (
-          <Button size="sm" color="secondary" iconLeading={Edit01} onPress={() => setEditing(true)}>
-            {t('Edit {name}', { name: noun.toLowerCase() })}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-6 tabular-nums">
+      {showPicker && <RecordPicker def={mainDef} labelField={titleField} label={noun} value={picked} onChange={setPicked} />}
 
       {error && <Alert>{error}</Alert>}
       {!picked ? (
         <div className="rounded-xl border border-dashed border-primary px-5 py-12 text-center">
+          <EmptyArt kind="folder" className="mb-4" />
           <p className="text-sm font-semibold text-secondary">{t('Pick a {name} to work on', { name: noun.toLowerCase() })}</p>
           <p className="mt-1 text-sm text-tertiary">{def.meta.description}</p>
         </div>
@@ -90,9 +88,18 @@ export function WorkspaceView({ def, recordId: given }: { def: MetaDef; recordId
         !error && <div className="h-64" aria-busy="true" />
       ) : (
         <>
-          <header className="rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary">
-            <p className="text-xs font-medium text-quaternary">{noun}</p>
-            <h2 className="mt-1 text-xl font-semibold text-primary">{titleField ? String(current[titleField] ?? '') : rowLabel(current)}</h2>
+          <header className="rounded-xl bg-primary p-5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-quaternary">{noun}</p>
+                <h2 className="mt-1 text-xl font-semibold text-primary">{titleField ? String(current[titleField] ?? '') : rowLabel(current)}</h2>
+              </div>
+              {canEdit && (
+                <Button size="sm" color="secondary" iconLeading={Edit01} onPress={() => setEditing(true)} className="shrink-0">
+                  {t('Edit')}
+                </Button>
+              )}
+            </div>
             {header.length > 0 && (
               <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
                 {header.map((p) => (

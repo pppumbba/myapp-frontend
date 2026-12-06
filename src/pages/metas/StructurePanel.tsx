@@ -14,7 +14,7 @@ import { Toggle } from '@/components/base/toggle/toggle';
 import { t } from '@/i18n';
 
 /** The column kinds a structure takes (backend: Structure::TYPES). */
-const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'boolean'];
+const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'boolean'];
 
 const KIND: Record<StructureChange['kind'], { label: string; color: 'success' | 'brand' | 'warning' | 'gray' }> = {
   create: { label: 'New table', color: 'success' },
@@ -64,7 +64,7 @@ export function StructurePanel({ meta }: { meta: Meta }) {
   }
 
   if (!plan) {
-    return error ? <Alert>{error}</Alert> : <div className="h-48 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />;
+    return error ? <Alert>{error}</Alert> : <div className="h-48 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
   }
 
   const byColumn = new Map(plan.changes.map((c) => [c.column, c]));
@@ -72,7 +72,7 @@ export function StructurePanel({ meta }: { meta: Meta }) {
   const kept = plan.changes.filter((c) => c.kind === 'keep');
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-labelledby="structure-title">
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="structure-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 id="structure-title" className="flex items-center gap-2 text-lg font-semibold text-primary">

@@ -24,7 +24,6 @@ import {
   Eye,
   File06,
   FlipBackward,
-  FilterLines,
   GitBranch01,
   Grid01,
   LayoutGrid01,
@@ -68,7 +67,8 @@ import { cx } from "@/utils/cx";
 import { FormView, type Consolidating } from "./FormView";
 import { CardSort, GridCards } from "./GridCards";
 import { GridFilters, type Filters } from "./GridFilters";
-import { GridSidebar } from "./GridSidebar";
+import { FilterIcon, type FilterIconHandle } from "../components/animated-icons/FilterIcon";
+import { GridSidebar, readFiltersFolded, saveFiltersFolded } from "./GridSidebar";
 import { ImportView } from "./ImportView";
 import {
   detailParams,
@@ -83,17 +83,21 @@ import {
   visibleParams,
   type MetaDef,
 } from "./definitions";
+import { ROW_HEIGHTS, rowHeightOf } from "./rowHeight";
+import { cellStyle, rowStyle, styleRulesOf } from "./cellStyles";
 import { drilldownOf, drillParams, useDrilldown } from "./drilldown";
 import { StageQueryView } from "./StageQueryView";
+import { useGridShortcuts } from "./gridShortcuts";
 import { StatusBadge, StatusDialog } from "./StatusDialog";
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 /** Quantities and amounts line up on the right; lookup ids don't count as numbers. */
 const isNumber = (p: MetaParam) =>
   (p.data_type === "integer" || p.data_type === "decimal") && !p.is_select;
 
 // An action's icon_cls picks one of these; without one, its kind decides.
-const actionIcons: Record<string, FC<{ className?: string }>> = {
+export const actionIcons: Record<string, FC<{ className?: string }>> = {
   plus: Plus,
   edit: Edit01,
   trash: Trash01,
@@ -191,40 +195,44 @@ const aggregateOf = (p: MetaParam) =>
     : null;
 
 /**
- * How far from the left each frozen column sticks: the widths of the header cells before it,
- * measured after layout and again whenever the table resizes. Also the width the table shows,
- * which nested grids keep to so they stay in view when it scrolls sideways.
+ * How far from the left each frozen column sticks (--frozen-left-N: the widths of the header cells
+ * before it), all of them together (--frozen-width) and the width the table shows (--view-width,
+ * which nested grids keep to so they stay in view when it scrolls sideways). Written straight onto
+ * the table's box as CSS variables, measured after layout and again whenever the table resizes:
+ * no React state, so a width change (the menu folding, the window resizing) re-renders nothing.
+ * Before, the measures were in the table body's dependencies and every resize redrew every row.
  */
 function useFrozenOffsets(count: number, deps: unknown[]) {
   const ref = useRef<HTMLDivElement>(null);
-  const [lefts, setLefts] = useState<number[]>([]);
-  const [viewWidth, setViewWidth] = useState<number | undefined>();
   useLayoutEffect(() => {
+    const box = ref.current;
     // The table's scroll box, whose clientWidth leaves out a vertical scrollbar.
-    const view = ref.current?.firstElementChild;
-    if (!view) return;
-    const observer = new ResizeObserver(() => setViewWidth(view.clientWidth));
+    const view = box?.firstElementChild;
+    if (!box || !view) return;
+    const fit = () => box.style.setProperty("--view-width", `${view.clientWidth}px`);
+    fit();
+    const observer = new ResizeObserver(fit);
     observer.observe(view);
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
-    const table = ref.current?.querySelector("table");
-    if (!table || !count) return setLefts((prev) => (prev.length ? [] : prev));
+    const box = ref.current;
+    const table = box?.querySelector("table");
+    if (!box) return;
+    if (!table || !count) {
+      box.style.removeProperty("--frozen-width");
+      return;
+    }
     const measure = () => {
       const heads = [...(table.tHead?.rows[0]?.cells ?? [])].slice(0, count);
       // Undo any scale on the way (a modal growing in), keeping sub-pixel widths.
       const scale = table.getBoundingClientRect().width / table.offsetWidth || 1;
       let left = 0;
-      const next = heads.map((th) => {
-        const at = left;
+      heads.forEach((th, i) => {
+        box.style.setProperty(`--frozen-left-${i}`, `${left}px`);
         left += th.getBoundingClientRect().width / scale;
-        return at;
       });
-      setLefts((prev) =>
-        prev.length === next.length && prev.every((v, i) => v === next[i])
-          ? prev
-          : next,
-      );
+      box.style.setProperty("--frozen-width", `${Math.round(left)}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -232,7 +240,7 @@ function useFrozenOffsets(count: number, deps: unknown[]) {
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, ...deps]);
-  return { ref, lefts, viewWidth };
+  return { ref };
 }
 
 /** The text each cell of a row shows, by field: lookups by their labels, numbers and dates formatted. */
@@ -259,26 +267,6 @@ function saveGridView(metaId: number, view: GridViewName) {
     localStorage.setItem(viewKey(metaId), view);
   } catch {
     // Storage can be blocked; the buttons still work for this visit.
-  }
-}
-
-const foldKey = (metaId: number) => `grid_filters_folded_${metaId}`;
-
-/** Whether this person folded the filter sidebar away on this grid, in this browser. */
-function readFiltersFolded(metaId: number): boolean {
-  try {
-    return localStorage.getItem(foldKey(metaId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function saveFiltersFolded(metaId: number, folded: boolean) {
-  try {
-    if (folded) localStorage.setItem(foldKey(metaId), "1");
-    else localStorage.removeItem(foldKey(metaId));
-  } catch {
-    // Storage can be blocked; the fold still works for this visit.
   }
 }
 
@@ -568,6 +556,60 @@ const abilityOf: Record<MetaAction["action"], Ability> = {
 };
 
 /**
+ * Lets the search go when anything outside its field is pressed, even a spot that keeps focus
+ * from moving (a tab strip, a header), so it shrinks back and the filter icon settles.
+ */
+function blurOnOutsidePress(input: HTMLInputElement) {
+  const field = input.parentElement ?? input;
+  const press = (e: PointerEvent) => {
+    if (!field.contains(e.target as Node)) input.blur();
+  };
+  const done = () => {
+    document.removeEventListener("pointerdown", press, true);
+    input.removeEventListener("blur", done);
+  };
+  document.addEventListener("pointerdown", press, true);
+  input.addEventListener("blur", done);
+}
+
+/**
+ * The toolbar search. Its text lives here, not in GridView, so typing only redraws this box,
+ * never the whole grid; the grid hears about it on Enter, or at once when the box is emptied.
+ * Focused (or holding text) it widens, pushing the Filters button along, whose sliders move.
+ */
+function GridSearch({ label, onSearch, onMoveIcons }: { label: string; onSearch: (text: string) => void; onMoveIcons: (on: boolean) => void }) {
+  const [query, setQuery] = useState("");
+  return (
+    <Input
+      aria-label={label}
+      type="search"
+      size="sm"
+      icon={SearchLg}
+      placeholder={t("Search")}
+      value={query}
+      onChange={(text) => {
+        setQuery(text);
+        if (!text.trim()) onSearch("");
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onSearch(query.trim());
+        // React Aria stops every key unless passed on; others (Escape…) keep their usual effect.
+        else e.continuePropagation();
+      }}
+      onFocus={(e) => {
+        onMoveIcons(true);
+        blurOnOutsidePress(e.target as HTMLInputElement);
+      }}
+      // With text left in, the search stays wide and the sliders stay moved.
+      onBlur={(e) => {
+        if (!(e.target as HTMLInputElement).value) onMoveIcons(false);
+      }}
+      className="min-w-0 flex-1 transition-[width] duration-200 ease-out motion-reduce:transition-none sm:w-56 sm:flex-none sm:[&:has(input:focus)]:w-80 sm:[&:has(input:not(:placeholder-shown))]:w-80"
+    />
+  );
+}
+
+/**
  * A datagrid meta as a searchable, filterable, sortable, paged table. Its toolbar buttons
  * come from meta_actions (add, edit, delete, custom), each working through a form, and a
  * get meta decides what the form opens with; an import button loads an Excel file through
@@ -734,7 +776,8 @@ export function GridView({
   const frozenData = pinned
     ? columns.filter((c) => pinned.includes(c.field_path)).length
     : Math.min(builderFrozen, columns.length);
-  const frozen = frozenData ? lead + frozenData : 0;
+  // The # column is always frozen (and the checkbox and arrow before it), even with no frozen data columns.
+  const frozen = frozenData || rowNumbers ? lead + frozenData : 0;
   // json_config.height / width (px): a fixed-size grid; its rows scroll both ways under a header that stays on top.
   const fixedHeight =
     Number(meta.json_config?.height) > 0
@@ -785,6 +828,13 @@ export function GridView({
   // A drilldown on the grid opens from each row's button; one on a column, from its values.
   const drill = useDrilldown();
   const rowDrill = drill ? drilldownOf(meta.json_config) : null;
+  // The column of row buttons (Open, and actions with show_in_row) shows only when the grid turns it on
+  // (json_config.row_actions); the same actions stay in the row's right-click menu, and a double click still opens it.
+  const showRowActions = meta.json_config?.row_actions === true && (rowActions.length > 0 || !!rowDrill);
+  // Row height (json_config.row_height, md when unset): sm and md trim the row and its cells' padding; lg is the table's own 72px.
+  const rowHeight = ROW_HEIGHTS[rowHeightOf(meta.json_config)];
+  // Style rules (json_config.styles): bold, italic, colours on a column or the whole row when a condition holds.
+  const styleRules = useMemo(() => styleRulesOf(meta.json_config), [meta.json_config]);
   // json_config.filter_layout "sidebar": the filters sit beside the grid, always open. Too narrow
   // for that (a phone), they'd come before the records, so they work as "dropdown" instead.
   const roomy = useBreakpoint("lg");
@@ -810,8 +860,9 @@ export function GridView({
 
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  const [query, setQuery] = useState("");
-  const search = useDebounced(query);
+  // What the rows are searched by: set by Enter, not while typing, so typing sends no requests.
+  // Emptying the box shows all rows again at once.
+  const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(() => initialFilters ?? {});
   // Open at first when a filter must be filled in; the panel also when starting filters are given.
   const [showFilters, setShowFilters] = useState(
@@ -998,6 +1049,11 @@ export function GridView({
     : undefined;
   const missing = result?.missing_filters ?? [];
   const activeFilters = Object.keys(filters).length;
+  // The toolbar Filters button's sliders and the filter sidebar's title move together while searching.
+  const filterIcon = useRef<FilterIconHandle>(null);
+  const sidebarIcon = useRef<FilterIconHandle>(null);
+  const moveFilterIcons = (on: boolean) =>
+    [filterIcon, sidebarIcon].forEach((icon) => (on ? icon.current?.startAnimation() : icon.current?.stopAnimation()));
   const firstNumber = result
     ? (result.current_page - 1) * result.per_page + 1
     : 1;
@@ -1022,25 +1078,17 @@ export function GridView({
     ],
     [result, error, records, key, expanded, nested.length, hasFooter, filler],
   );
-  const {
-    ref: tableRef,
-    lefts,
-    viewWidth,
-  } = useFrozenOffsets(frozen, [columns, items, nested.length, rowNumbers, view]);
+  const { ref: tableRef } = useFrozenOffsets(frozen, [columns, items, nested.length, rowNumbers, view]);
 
   // The table compares cell props on every render, so each style object is made once per layout.
   const frozenStyles = useMemo(
     () =>
       Array.from({ length: frozen }, (_, i): CSSProperties => ({
-        left: lefts[i] ?? 0,
+        left: `var(--frozen-left-${i}, 0px)`,
       })),
-    [frozen, lefts],
+    [frozen],
   );
-  const nestedStyle = useMemo(
-    (): CSSProperties | undefined =>
-      viewWidth ? { width: viewWidth } : undefined,
-    [viewWidth],
-  );
+  const nestedStyle = useMemo((): CSSProperties => ({ width: "var(--view-width, auto)" }), []);
 
   /** A frozen column's sticky position; i counts every column, the arrow and # included. */
   const freeze = (
@@ -1057,8 +1105,25 @@ export function GridView({
   // A column that fits its content keeps the widest it has been, so going to another page doesn't
   // shift the columns about: it can still grow for a longer value, never shrink back. Measured
   // once the records are drawn; forgotten when the card's width changes (not the scroll box's,
-  // which a vertical scrollbar coming and going with the page's rows changes too).
-  const [held, setHeld] = useState<Record<string, number>>({});
+  // which a vertical scrollbar coming and going with the page's rows changes too). Kept in a ref
+  // and written onto the header cells as min-width, never as state: forgetting them when the menu
+  // folds or the window resizes then costs no render of the grid.
+  const held = useRef<Record<string, number>>({});
+  const columnsNow = useRef(columns);
+  columnsNow.current = columns;
+  const widthOfNow = useRef(widthOf);
+  widthOfNow.current = widthOf;
+  /** Puts each column's held width on its header cell (none for a dragged, fixed width). */
+  const applyHeld = useCallback(() => {
+    const head = cardRef.current?.querySelector("thead");
+    if (!head) return;
+    for (const c of columnsNow.current) {
+      const th = head.querySelector<HTMLElement>(`th[data-key="${CSS.escape(c.field_path)}"]`);
+      if (!th) continue;
+      const min = widthOfNow.current(c) ? 0 : held.current[c.field_path];
+      th.style.minWidth = min ? `${min}px` : "";
+    }
+  }, []);
   useEffect(() => {
     const card = cardRef.current;
     if (!card) return;
@@ -1066,37 +1131,32 @@ export function GridView({
     const observer = new ResizeObserver(() => {
       if (card.offsetWidth === width) return;
       width = card.offsetWidth;
-      setHeld({});
+      held.current = {};
+      applyHeld();
     });
     observer.observe(card);
     return () => observer.disconnect();
-  }, []);
+  }, [applyHeld]);
   useLayoutEffect(() => {
     const head = cardRef.current?.querySelector("thead");
-    if (!result || !head) return;
-    setHeld((prev) => {
-      let next = prev;
-      for (const c of columns) {
-        if (widthOf(c)) continue;
-        const th = head.querySelector<HTMLElement>(`th[data-key="${CSS.escape(c.field_path)}"]`);
-        const w = th?.offsetWidth ?? 0;
-        if (w > (next[c.field_path] ?? 0)) next = { ...next, [c.field_path]: w };
-      }
-      return next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured when new records are drawn
-  }, [result, columns]);
+    if (!result || !head) return applyHeld();
+    for (const c of columns) {
+      if (widthOf(c)) continue;
+      const th = head.querySelector<HTMLElement>(`th[data-key="${CSS.escape(c.field_path)}"]`);
+      const w = th?.offsetWidth ?? 0;
+      if (w > (held.current[c.field_path] ?? 0)) held.current = { ...held.current, [c.field_path]: w };
+    }
+    applyHeld();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measured when new records are drawn; dragged changes which columns hold
+  }, [result, columns, dragged]);
   // Memoized like the frozen styles: a new style object every render loops React Aria.
   const headStyles = useMemo(() => {
     const out: Record<string, CSSProperties | undefined> = {};
     columns.forEach((c, i) => {
-      const style = lead + i < frozen ? frozenStyles[lead + i] : undefined;
-      const min = widthOf(c) ? undefined : held[c.field_path];
-      out[c.field_path] = min ? { ...style, minWidth: min } : style;
+      out[c.field_path] = lead + i < frozen ? frozenStyles[lead + i] : undefined;
     });
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- widthOf reads dragged
-  }, [columns, frozenStyles, frozen, lead, held, dragged]);
+  }, [columns, frozenStyles, frozen, lead]);
 
   const toggleNode = (rowKey: string) =>
     setOpenNodes((s) => {
@@ -1111,7 +1171,10 @@ export function GridView({
       return next;
     });
   const columnCount =
-    lead + columns.length + (rowActions.length || rowDrill ? 1 : 0);
+    lead + columns.length + (showRowActions ? 1 : 0);
+  // Each row's classes under the style rules, worked out once per page of rows (strings, so React Aria's rows stay memoized).
+  const rowStyles = useMemo(() => new Map(items.map((r) => [r._key, rowStyle(styleRules, r as Record<string, unknown>)])), [items, styleRules]);
+  const styleOf = (key: string) => rowStyles.get(key) ?? { all: "", byField: {} };
   /** A footer cell: thin, shaded and bold, frozen like its column, and kept in view at the bottom of a grid that scrolls. */
   const footerCell = (i: number) =>
     cx(
@@ -1139,6 +1202,19 @@ export function GridView({
     if (action.action === "delete") setDeleting({ action, row });
     else setRunning({ action, row });
   }
+
+  // Alt+N: the first Add button (the toolbar's, else any this person may use). Delete: delete the
+  // selected row, asking first like the button does (gridShortcuts).
+  useGridShortcuts(cardRef, (kind) => {
+    if (running || deleting) return false;
+    const action =
+      kind === "add"
+        ? (toolbar.find((a) => a.action === "add" && a.show_in_toolbar) ?? toolbar.find((a) => a.action === "add"))
+        : selectedRow && toolbar.find((a) => a.action === "delete");
+    if (!action) return false;
+    run(action);
+    return true;
+  });
 
   async function confirmDelete() {
     if (!deleting?.row || !deleting.action.form_meta_id) return;
@@ -1252,15 +1328,21 @@ export function GridView({
     };
   }
 
-  // A record shared in a chat links to /run/{grid}?row={id}: pick that row and open it (the grid's
-  // drilldown, else its Edit form). One not on the first page is looked up by its key.
+  // Opening a row (double-click, Enter, a card, a shared link): the grid's drilldown, else its Edit form.
+  const canOpenRow = !!rowDrill || !!editAction;
+  const openRow = (row: DataRow) => {
+    if (rowDrill) drill!({ metaId: rowDrill.meta_id, params: drillParams(rowDrill, row), open: rowDrill.open_in, label: rowName(row) || title(meta) });
+    else if (editAction) run(editAction, row);
+  };
+
+  // A record shared in a chat links to /run/{grid}?row={id}: pick that row and open it.
+  // One not on the first page is looked up by its key.
   const sharedRow = pathname === `/run/${meta.id}` ? searchParams.get("row") : null;
   useEffect(() => {
     if (!sharedRow || !result) return;
     const open = (row: DataRow) => {
       setSelected(sharedRow);
-      if (rowDrill) drill!({ metaId: rowDrill.meta_id, params: drillParams(rowDrill, row), open: rowDrill.open_in, label: rowName(row) || title(meta) });
-      else if (editAction) run(editAction, row);
+      openRow(row);
     };
     const onPage = result.data.find((r) => String(r[key]) === sharedRow);
     if (onPage) open(onPage);
@@ -1279,10 +1361,12 @@ export function GridView({
     // Once per link, when the first records are in.
   }, [sharedRow, !!result]);
 
+  // Pinned to the visible part of a wide table (--view-width), so it stays centred while scrolling sideways.
   const emptyState = (
-    <div className="px-6 py-10 text-center">
+    <div className="sticky left-0 px-6 py-10 text-center" style={nestedStyle}>
       {missing.length ? (
         <>
+          <EmptyArt kind="table" className="mb-3" />
           <p className="text-sm font-semibold text-primary">
             {t("Fill in the required filters")}
           </p>
@@ -1290,6 +1374,7 @@ export function GridView({
         </>
       ) : (
         <>
+          {result && <EmptyArt kind="table" className="mb-3" />}
           <p className="text-sm font-semibold text-primary">
             {result
               ? search || activeFilters
@@ -1362,11 +1447,21 @@ export function GridView({
   );
 
   // An icon beside the search; a dot on it says filters are applied, the tooltip how many.
+  // While the filters are open it looks pressed in (aria-expanded, also set by the popover trigger).
+  // Its sliders move while the search is focused (and the search widens, pushing it along).
   const filterHint = activeFilters ? t('Filters ({count})', { count: activeFilters }) : t('Filters');
-  const filterButton = ({ onPress, expanded }: { onPress?: () => void; expanded?: boolean }) => (
+  const filterButton = ({ onPress, expanded, hint = filterHint }: { onPress?: () => void; expanded?: boolean; hint?: string }) => (
     <span className="relative inline-flex">
-      <Tooltip title={filterHint}>
-        <Button size="sm" color="secondary" iconLeading={FilterLines} aria-label={filterHint} onPress={onPress} aria-expanded={expanded} />
+      <Tooltip title={hint}>
+        <Button
+          size="sm"
+          color="secondary"
+          iconLeading={<FilterIcon ref={filterIcon} />}
+          aria-label={hint}
+          onPress={onPress}
+          aria-expanded={expanded}
+          className="aria-expanded:bg-brand-primary_alt aria-expanded:shadow-none aria-expanded:ring-brand aria-expanded:*:data-icon:text-fg-brand-primary"
+        />
       </Tooltip>
       {activeFilters > 0 && (
         <span aria-hidden="true" className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-solid ring-2 ring-bg-primary" />
@@ -1407,7 +1502,7 @@ export function GridView({
               search={search}
               scope={scope}
               fixed={fixed}
-              onCollapse={() => fold(true)}
+              filterIcon={sidebarIcon}
             />
           </div>
         )}
@@ -1417,7 +1512,10 @@ export function GridView({
           style={cardStyle}
           // Blurs in a moment after its filters (.blur-in); its rows follow (.rows-in).
           className={cx(
-            "blur-in [--i:1]",
+            // No border: a soft shadow lifts the grid off the page instead. A dark shadow can't be seen on a dark page,
+            // so dark mode swaps it for a faint light glow. Tabular figures throughout (dates, amounts, counts, paging),
+            // so digits line up down a column.
+            "blur-in [--i:1] tabular-nums shadow-md ring-0 dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]",
             sidebar && `min-w-0 ${fixedWidth ? "shrink" : "flex-1"}`,
             fillHeight !== undefined && "flex flex-col",
           )}
@@ -1425,20 +1523,14 @@ export function GridView({
           <TableCard.Header
             className="md:items-center"
             contentLeading={
-              searchable || cards || (filterParams.length > 0 && !sidebar) ? (
+              searchable || cards || sidebarLayout || filterParams.length > 0 ? (
                 <>
                   {searchable && (
-                    <Input
-                      aria-label={t('Search {name}', { name: title(meta) })}
-                      type="search"
-                      size="sm"
-                      icon={SearchLg}
-                      placeholder={t("Search")}
-                      value={query}
-                      onChange={setQuery}
-                      className="min-w-0 flex-1 sm:w-56 sm:flex-none"
-                    />
+                    <GridSearch label={t('Search {name}', { name: title(meta) })} onSearch={setSearch} onMoveIcons={moveFilterIcons} />
                   )}
+                  {/* The filter sidebar shows and hides from here, right after the search, open or folded. */}
+                  {sidebarLayout &&
+                    filterButton({ onPress: () => fold(!folded), expanded: !folded, hint: folded ? t("Show filters") : t("Hide filters") })}
                   {cards && (
                     <CardSort
                       columns={columns}
@@ -1447,17 +1539,15 @@ export function GridView({
                       onSort={setSort}
                     />
                   )}
-                  {sidebarLayout && folded ? (
-                    filterButton({ onPress: () => fold(false) })
-                  ) : filterParams.length > 0 && !sidebar && (dropdown ? (
+                  {!sidebarLayout && filterParams.length > 0 && (dropdown ? (
                     <DialogTrigger isOpen={showFilters} onOpenChange={setShowFilters}>
-                      {filterButton({})}
+                      {filterButton({ expanded: showFilters })}
                       <Popover
                         placement="bottom start"
                         offset={6}
                         className={({ isEntering, isExiting }) =>
                           cx(
-                            "max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg ring-1 ring-secondary_alt outline-hidden will-change-transform",
+                            "max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform",
                             filterParams.length > 1 ? "w-[36rem] max-w-[calc(100vw-2rem)]" : "w-80",
                             isEntering && "duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5",
                             isExiting && "duration-100 ease-in animate-out fade-out",
@@ -1537,7 +1627,7 @@ export function GridView({
                     offset={6}
                     className={({ isEntering, isExiting }) =>
                       cx(
-                        "max-h-[min(28rem,calc(100vh-4rem))] w-64 overflow-y-auto rounded-xl bg-primary shadow-lg ring-1 ring-secondary_alt outline-hidden will-change-transform",
+                        "max-h-[min(28rem,calc(100vh-4rem))] w-64 overflow-y-auto rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform",
                         isEntering && "duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5",
                         isExiting && "duration-100 ease-in animate-out fade-out",
                       )
@@ -1591,6 +1681,7 @@ export function GridView({
             ref={tableRef}
             aria-busy={fetching}
             className={cx(
+              "grid-scroll",
               fillHeight !== undefined && "min-h-0 flex-1",
               "[&_tbody]:transition-opacity [&_tbody]:duration-150",
               slow && result && "[&_tbody]:opacity-50",
@@ -1612,7 +1703,7 @@ export function GridView({
               dimmed={slow && !!result}
               selected={selected}
               onSelect={setSelected}
-              onOpen={editAction ? (row) => run(editAction, row) : undefined}
+              onOpen={canOpenRow ? openRow : undefined}
               onMenu={(e, row) => {
                 if ((e.target as HTMLElement).closest("input,textarea")) return;
                 e.preventDefault();
@@ -1626,7 +1717,7 @@ export function GridView({
               }}
               labelOf={(c) => (c === statusColumn ? t("Status") : c.label_name || c.param_name)}
               renderValue={cellValue}
-              renderActions={(row) => (rowActions.length || rowDrill ? rowButtons(row) : null)}
+              renderActions={(row) => (showRowActions ? rowButtons(row) : null)}
               empty={emptyState}
               footer={
                 hasFooter ? (
@@ -1669,16 +1760,12 @@ export function GridView({
                 .map((r) => r._key)}
               disabledBehavior="selection"
               onRowAction={
-                editAction
-                  ? (id) =>
-                      !String(id).endsWith(NESTED) &&
-                      id !== FOOTER &&
-                      id !== FILLER &&
-                      !String(id).startsWith(SKELETON) &&
-                      run(
-                        editAction,
-                        records.find((r) => String(r[key]) === String(id)),
-                      )
+                canOpenRow
+                  ? (id) => {
+                      const row = records.find((r) => String(r[key]) === String(id));
+                      const special = String(id).endsWith(NESTED) || id === FOOTER || id === FILLER || String(id).startsWith(SKELETON);
+                      if (row && !special) openRow(row);
+                    }
                   : undefined
               }
             >
@@ -1747,7 +1834,7 @@ export function GridView({
                       />
                     );
                   }),
-                  ...(rowActions.length || rowDrill
+                  ...(showRowActions
                     ? [<Table.Head key="_actions" id="_actions" />]
                     : []),
                 ]}
@@ -1761,11 +1848,10 @@ export function GridView({
                   columns,
                   rowActions,
                   rowDrill,
-                  lefts,
+                  rowStyles,
                   firstNumber,
                   expanded,
                   nested,
-                  viewWidth,
                   result?.footer,
                   dragged,
                 ]}
@@ -1773,7 +1859,7 @@ export function GridView({
               >
                 {(row) =>
                   row._skeleton ? (
-                    <Table.Row id={row._key} className="hover:bg-transparent">
+                    <Table.Row id={row._key} className={`hover:bg-transparent ${rowHeight}`}>
                       {Array.from({ length: columnCount }, (_, i) => (
                         <Table.Cell key={i}>
                           {/* Widths vary by column and row so the placeholder reads as text, not a grid of bars. */}
@@ -1813,7 +1899,7 @@ export function GridView({
                             {footerValue(c)}
                           </Table.Cell>
                         )),
-                        ...(rowActions.length || rowDrill
+                        ...(showRowActions
                           ? [
                               <Table.Cell
                                 key="_actions"
@@ -1850,7 +1936,7 @@ export function GridView({
                   ) : (
                     <Table.Row
                       id={row._key}
-                      className="grid-row group cursor-pointer selected:bg-brand-primary_alt selected:hover:bg-brand-primary_alt"
+                      className={`grid-row group cursor-pointer last:[&>td]:after:block selected:bg-brand-primary_alt selected:hover:bg-brand-primary_alt ${rowHeight}`}
                       onContextMenu={(e) => {
                         if ((e.target as HTMLElement).closest("input,textarea")) return;
                         e.preventDefault();
@@ -1871,7 +1957,7 @@ export function GridView({
                               <Table.Cell
                                 key="_pick"
                                 style={freeze(0).style}
-                                className={`w-px pr-0 pl-4 ${freeze(0).className}`}
+                                className={cx(`w-px pr-0 pl-4 ${freeze(0).className}`, styleOf(row._key).all)}
                               >
                                 <Checkbox slot="selection" size="sm" />
                               </Table.Cell>,
@@ -1882,7 +1968,7 @@ export function GridView({
                               <Table.Cell
                                 key="_expand"
                                 style={freeze(picks).style}
-                                className={`w-px px-2 ${freeze(picks).className}`}
+                                className={cx(`w-px px-2 ${freeze(picks).className}`, styleOf(row._key).all)}
                               >
                                 <AriaButton
                                   aria-label={t(expanded.has(row._key) ? "Hide {name}" : "Show {name}", { name: nested.map((s) => s.label_name || s.param_name).join(", ") })}
@@ -1902,7 +1988,7 @@ export function GridView({
                               <Table.Cell
                                 key="_rownum"
                                 style={freeze(lead - 1).style}
-                                className={`w-px px-3 text-right tabular-nums text-quaternary ${freeze(lead - 1).className}`}
+                                className={cx(`w-px px-3 text-right tabular-nums text-quaternary ${freeze(lead - 1).className}`, styleOf(row._key).all)}
                               >
                                 {/* Only the page's own records count; those under them in a tree don't. */}
                                 {rowIndex.has(row._key) && !row._depth ? firstNumber + rowIndex.get(row._key)! : ""}
@@ -1914,7 +2000,7 @@ export function GridView({
                             key={c.field_path}
                             data-field={c.field_path}
                             style={freeze(lead + i).style}
-                            className={`${i === 0 ? "font-medium text-primary" : "whitespace-nowrap"} ${isNumber(c) && !(workflow && c.field_path === "status_id") ? "text-right" : ""} ${freeze(lead + i).className}`}
+                            className={cx(`${i === 0 ? "font-medium text-primary" : "whitespace-nowrap"} ${isNumber(c) && !(workflow && c.field_path === "status_id") ? "text-right" : ""} ${freeze(lead + i).className}`, cellStyle(styleOf(row._key), c.field_path))}
                           >
                             <CellWidth width={widthOf(c)}>
                               {i === 0 && tree && (
@@ -1931,7 +2017,7 @@ export function GridView({
                             </CellWidth>
                           </Table.Cell>
                         )),
-                        ...(rowActions.length || rowDrill
+                        ...(showRowActions
                           ? [
                               <Table.Cell key="_actions" className="w-px">
                                 {rowButtons(row)}
@@ -2222,8 +2308,13 @@ function StageQueryDialog({
       {error ? (
         <Alert>{error}</Alert>
       ) : def && defaults ? (
-        <div className="space-y-4">
-          {fillError && <Alert>{fillError}</Alert>}
+        // A split, so the query's own split (fields scroll, Run stays below) fills the modal.
+        <div className="modal-split space-y-4">
+          {fillError && (
+            <div className="px-4">
+              <Alert>{fillError}</Alert>
+            </div>
+          )}
           <StageQueryView
             def={def}
             defaults={defaults}
@@ -2306,6 +2397,7 @@ function SubGrid({
   if (!row || !fixed) {
     return (
       <div className="rounded-xl border border-dashed border-primary px-5 py-6 text-center">
+        <EmptyArt kind="table" size="sm" className="mb-2" />
         <p className="text-sm font-semibold text-secondary">{label}</p>
         <p className="mt-0.5 text-sm text-tertiary">
           {t('Pick a row in {grid} to see its records here.', { grid: parentTitle })}

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle, AlertTriangle, Bell01, CheckCircle, CheckDone01, InfoCircle, Trash01 } from '@untitledui/icons';
+import { memo, useEffect, useRef, useState } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle, CheckDone01, InfoCircle, Trash01 } from '@untitledui/icons';
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
@@ -11,6 +11,8 @@ import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { cx } from '@/utils/cx';
 import { IconAction } from './ui';
 import { t } from '@/i18n';
+import { EmptyArt } from './EmptyArt';
+import { BellIcon, type AnimatedIconHandle } from './animated-icons/BellIcon';
 
 export const notificationLooks: Record<string, { icon: typeof InfoCircle; color: string }> = {
   info: { icon: InfoCircle, color: 'text-fg-brand-primary' },
@@ -28,11 +30,21 @@ export function notificationTime(at: string): string {
  * the notifications in a dropdown: newest first, opened to follow their link, with older
  * ones loaded on request. Collapsed, only the bell shows.
  */
-export function NotificationsMenu({ collapsed = false, below = false }: { collapsed?: boolean; /** In a top bar: opens downwards. */ below?: boolean }) {
+// Memoized: the sidebar renders again on every fold step, the bell needn't.
+export const NotificationsMenu = memo(function NotificationsMenu({ collapsed = false, below = false }: { collapsed?: boolean; /** In a top bar: opens downwards. */ below?: boolean }) {
   const unread = useUnreadCount();
   const [isOpen, setOpen] = useState(false);
   const count = unread > 99 ? '99+' : unread;
   const name = unread ? t('Notifications, {count} unread', { count: unread }) : t('Notifications');
+  const bell = useRef<AnimatedIconHandle>(null);
+  const ring = () => bell.current?.startAnimation();
+
+  // Ring when a new notification arrives (the count goes up), not when it first loads.
+  const lastUnread = useRef<number | null>(null);
+  useEffect(() => {
+    if (lastUnread.current !== null && unread > lastUnread.current) bell.current?.startAnimation();
+    lastUnread.current = unread;
+  }, [unread]);
 
   const popover = (
     <Popover
@@ -40,7 +52,7 @@ export function NotificationsMenu({ collapsed = false, below = false }: { collap
       offset={6}
       className={({ isEntering, isExiting }) =>
         cx(
-          'w-96 max-w-[calc(100vw-2rem)] origin-(--trigger-anchor-point) overflow-hidden rounded-xl bg-primary shadow-lg ring-1 ring-secondary_alt outline-hidden will-change-transform',
+          'w-96 max-w-[calc(100vw-2rem)] origin-(--trigger-anchor-point) overflow-hidden rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform',
           isEntering && 'duration-150 ease-out animate-in fade-in placement-right:slide-in-from-left-0.5 placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5',
           isExiting && 'duration-100 ease-in animate-out fade-out',
         )
@@ -58,12 +70,13 @@ export function NotificationsMenu({ collapsed = false, below = false }: { collap
         <Tooltip title={t("Notifications")} placement={below ? 'bottom' : 'right'}>
           <TooltipTrigger
             aria-label={name}
+            onPress={ring}
             className={cx(
               'relative flex size-10 items-center justify-center rounded-md outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2',
               isOpen ? 'bg-secondary text-fg-quaternary_hover' : 'text-fg-quaternary hover:bg-primary_hover hover:text-fg-quaternary_hover',
             )}
           >
-            <Bell01 className="size-5" />
+            <BellIcon ref={bell} className="size-5" />
             {unread > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-error-solid ring-2 ring-bg-primary" aria-hidden="true" />}
           </TooltipTrigger>
         </Tooltip>
@@ -76,12 +89,13 @@ export function NotificationsMenu({ collapsed = false, below = false }: { collap
     <DialogTrigger isOpen={isOpen} onOpenChange={setOpen}>
       <AriaButton
         aria-label={name}
+        onPress={ring}
         className={cx(
           'group/item flex w-full items-center rounded-md p-2 outline-focus-ring transition duration-100 ease-linear select-none focus-visible:outline-2 focus-visible:outline-offset-2',
           isOpen ? 'bg-secondary' : 'hover:bg-primary_hover',
         )}
       >
-        <Bell01 aria-hidden="true" className="mr-2 size-5 shrink-0 text-fg-quaternary group-hover/item:text-fg-quaternary_hover" />
+        <BellIcon ref={bell} className="mr-2 size-5 shrink-0 text-fg-quaternary group-hover/item:text-fg-quaternary_hover" />
         <span className="flex-1 truncate text-left text-sm font-semibold text-secondary group-hover/item:text-secondary_hover">{t("Notifications")}</span>
         {unread > 0 && (
           <Badge className="ml-3" color="gray" type="pill-color" size="sm">
@@ -92,7 +106,7 @@ export function NotificationsMenu({ collapsed = false, below = false }: { collap
       {popover}
     </DialogTrigger>
   );
-}
+});
 
 /** The dropdown's contents, loaded each time it opens. onDone closes it after following a link. */
 function NotificationList({ onDone }: { onDone: () => void }) {
@@ -203,7 +217,7 @@ function NotificationList({ onDone }: { onDone: () => void }) {
 
         {items && items.length === 0 && (
           <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
-            <Bell01 className="size-6 text-fg-quaternary" aria-hidden="true" />
+            <EmptyArt kind="bell" size="sm" className="" />
             <p className="text-sm font-semibold text-primary">{onlyUnread ? t("Nothing unread") : t("No notifications yet")}</p>
             <p className="text-sm text-tertiary">{t("When a record is waiting for your next step, it shows up here.")}</p>
           </div>

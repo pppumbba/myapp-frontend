@@ -46,7 +46,7 @@ export function AutonumberEditor({ json, fields, onChange }: { json: string; fie
     <div className="space-y-4">
       <Toggle
         label={t("Number automatically")}
-        hint={t("Each new record gets the next number, e.g. PO-261021001, then PO-261021002.")}
+        tooltip={t("Each new record gets the next number, e.g. PO-261021001, then PO-261021002.")}
         isSelected={!!auto}
         onChange={(on) => save(on ? { format: DEFAULT_FORMAT } : null)}
       />
@@ -57,11 +57,11 @@ export function AutonumberEditor({ json, fields, onChange }: { json: string; fie
             value={auto.format}
             onChange={(v) => save({ ...auto, format: v })}
             inputClassName="font-mono"
-            hint={t("Today's first: {example}. {yyyy} {yy} {MM} {dd} are the date, {seq:3} the number in 3 digits, {field} another field's value. The count starts again whenever the text around {seq} changes.", { example: example(auto.format) })}
+            labelTooltip={t("Today's first: {example}. {yyyy} {yy} {MM} {dd} are the date, {seq:3} the number in 3 digits, {field} another field's value. The count starts again whenever the text around {seq} changes.", { example: example(auto.format) })}
           />
           <Toggle
             label={t("Can be typed over")}
-            hint={t("Off: the number is always given. On: people may type their own; a blank one is numbered.")}
+            tooltip={t("Off: the number is always given. On: people may type their own; a blank one is numbered.")}
             isSelected={!!auto.editable}
             onChange={(v) => save({ ...auto, editable: v || undefined })}
           />

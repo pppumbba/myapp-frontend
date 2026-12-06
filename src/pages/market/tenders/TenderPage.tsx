@@ -491,15 +491,17 @@ function CancelModal({ tender, onClose, onDone }: { tender: Tender; onClose: () 
   const [error, setError] = useState<string | null>(null);
   return (
     <Modal title={t('Cancel the tender?')} description={t('Bidders are told, their bids are withdrawn and securities refunded. Fees paid are not refunded.')} onClose={onClose} size="sm">
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
         <TextArea label={t('Reason')} value={reason} onChange={setReason} rows={3} />
+        </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Keep it')}
           </Button>
           <Button
-            size="sm"
+            size="xs"
             color="primary-destructive"
             isLoading={busy}
             onPress={() => {

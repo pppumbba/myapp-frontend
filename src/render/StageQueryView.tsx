@@ -34,8 +34,9 @@ export function StageQueryView({
   onRan?: (result: StageRun) => void;
 }) {
   const params = def.params.filter((p) => p.is_show !== false).sort((a, b) => a.order_number - b.order_number);
+  // Hidden params get no field but still run with what the row or their default gives them.
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(params.map((p) => [p.field_path, defaults?.[p.field_path] ?? (p.default_value ? fillTokens(p.default_value) : '')])),
+    Object.fromEntries(def.params.map((p) => [p.field_path, defaults?.[p.field_path] ?? (p.default_value ? fillTokens(p.default_value) : '')])),
   );
   const [checked, setChecked] = useState<StageRun | null>(null);
   const [done, setDone] = useState<StageRun | null>(null);
@@ -74,7 +75,9 @@ export function StageQueryView({
   }
 
   return (
-    <form onSubmit={onSubmit} className={embedded ? 'space-y-5' : 'max-w-2xl space-y-5 rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary sm:p-6'}>
+    // Embedded in a modal only .modal-scroll scrolls, so the scrollbar stops above Run (index.css).
+    <form onSubmit={onSubmit} className={embedded ? 'modal-split space-y-5' : 'max-w-2xl space-y-5 rounded-xl bg-primary p-5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] sm:p-6'}>
+      <div className="modal-scroll space-y-5">
       {!embedded && (
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-primary">
@@ -119,9 +122,10 @@ export function StageQueryView({
           <p className="text-sm font-medium text-success-primary">{t('Done: {rows} changed.', { rows: rows(done.affected) })}</p>
         </div>
       )}
+      </div>
 
       <div className="modal-footer flex justify-end border-t border-secondary pt-4">
-        <Button type="submit" iconLeading={Zap} isLoading={busy && !checked} showTextWhileLoading isDisabled={!!checked && checked.affected > 0}>
+        <Button size="xs" type="submit" iconLeading={Zap} isLoading={busy && !checked} showTextWhileLoading isDisabled={!!checked && checked.affected > 0}>
           {t('Run')}
         </Button>
       </div>

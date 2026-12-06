@@ -43,7 +43,8 @@ export function PayModal({ payment, onClose, onPaid }: { payment: MarketPayment;
 
   return (
     <Modal title={t('Pay {amount}', { amount: money(current.amount) })} description={kindLabel(current.kind)} onClose={onClose} size="sm">
-      <div className="space-y-4">
+      <div className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
         {error && current.status === 'pending' && <Alert>{error}</Alert>}
         {current.status === 'paid' ? (
           <Success>{t('Paid. Thank you.')}</Success>
@@ -67,12 +68,13 @@ export function PayModal({ payment, onClose, onPaid }: { payment: MarketPayment;
             )}
           </>
         )}
+        </div>
         <div className="modal-footer flex justify-end gap-2 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {current.status === 'paid' ? t('Close') : t('Later')}
           </Button>
           {current.status === 'pending' && (
-            <Button size="sm" isLoading={checking} onPress={() => void check(true)}>
+            <Button size="xs" isLoading={checking} onPress={() => void check(true)}>
               {t("I've paid")}
             </Button>
           )}

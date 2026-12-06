@@ -10,6 +10,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { Card, Pulse } from '../parts';
 import { blankTender, inputOf, payloadOf, TenderEditor } from './TenderEditor';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 /**
  * A new tender (as the user or a company they sign for), or a draft being changed (/:id/edit).
@@ -93,9 +94,9 @@ export default function NewTenderPage() {
               <Button size="sm" color="secondary" onPress={() => navigate(editing ? `/market/tenders/${editing}` : '/market/tenders/mine')}>
                 {t('Cancel')}
               </Button>
-              <Button size="sm" isLoading={busy} isDisabled={!ready} onPress={save}>
+              <SaveButton size="sm" isLoading={busy} isDisabled={!ready} onPress={save}>
                 {t('Save draft')}
-              </Button>
+              </SaveButton>
             </div>
           </>
         )}

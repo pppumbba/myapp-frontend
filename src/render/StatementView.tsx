@@ -12,6 +12,7 @@ import { drilldownOf, drillParams, useDrilldown } from './drilldown';
 import { GridFilters, type Filters } from './GridFilters';
 import { downloadCsv, printElement } from './print';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
 type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max';
 const AGGREGATES = ['count', 'sum', 'avg', 'min', 'max'];
@@ -226,7 +227,7 @@ export function StatementView({ def, fixed, scope, initialFilters }: { def: Meta
   const missing = result?.missing_filters ?? [];
 
   return (
-    <div ref={paper} className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+    <div ref={paper} className="rounded-xl bg-primary tabular-nums shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-primary">{title(meta)}</h2>
@@ -264,9 +265,9 @@ export function StatementView({ def, fixed, scope, initialFilters }: { def: Meta
         ) : !result ? (
           <div aria-busy="true" className="h-48 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
         ) : missing.length ? (
-          <p className="py-10 text-center text-sm text-tertiary">{t('Fill in {fields} to see this statement.', { fields: missing.join(', ') })}</p>
+          <div className="py-10 text-center text-sm text-tertiary"><EmptyArt kind="receipt" className="mb-3" />{t('Fill in {fields} to see this statement.', { fields: missing.join(', ') })}</div>
         ) : !result.rows.length ? (
-          <p className="py-10 text-center text-sm text-tertiary">{t('Nothing matches these filters.')}</p>
+          <div className="py-10 text-center text-sm text-tertiary"><EmptyArt kind="receipt" className="mb-3" />{t('Nothing matches these filters.')}</div>
         ) : (
           <>
             {result.truncated && (

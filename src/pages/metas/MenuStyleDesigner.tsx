@@ -27,6 +27,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/but
 import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 export const menuSettingsOf = (meta: Meta): MenuSettings => ({ ...BASE_MENU, ...((meta.json_config as { menu?: Partial<MenuSettings> } | null)?.menu ?? {}) });
 
@@ -96,7 +97,7 @@ export function MenuStyleDesigner({ meta }: { meta: Meta }) {
   }
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={t('Menu style')}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={t('Menu style')}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-primary">{t('Menu style')}</h2>
@@ -113,9 +114,9 @@ export function MenuStyleDesigner({ meta }: { meta: Meta }) {
               {t('Undo changes')}
             </Button>
           )}
-          <Button size="sm" isDisabled={!changed} isLoading={busy} showTextWhileLoading onPress={save}>
+          <SaveButton size="sm" isDisabled={!changed} isLoading={busy} showTextWhileLoading onPress={save}>
             {t('Save menu style')}
-          </Button>
+          </SaveButton>
         </div>
       </div>
 

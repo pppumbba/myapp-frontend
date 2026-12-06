@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CreditCard02, FileDownload02 } from '@untitledui/icons';
+import { FileDownload02 } from '@untitledui/icons';
 import { PageHeader } from '../../components/AppShell';
 import { Alert } from '../../components/ui';
 import { ApiError } from '../../lib/api';
@@ -12,6 +12,7 @@ import { kindLabel, money, paymentStatusLabel } from './labels';
 import { Pulse, Success } from './parts';
 import { PayModal } from './PayModal';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
 const color = { pending: 'warning', paid: 'success', cancelled: 'gray', refunded: 'blue' } as const;
@@ -60,7 +61,7 @@ export default function PaymentsPage() {
           <div className="overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
             {result.data.length === 0 ? (
               <div className="px-6 py-12 text-center">
-                <CreditCard02 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />
+                <EmptyArt kind="card" className="" />
                 <p className="mt-2 text-sm text-tertiary">{t('No payments yet.')}</p>
               </div>
             ) : (

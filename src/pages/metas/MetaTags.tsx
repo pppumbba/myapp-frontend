@@ -172,7 +172,7 @@ export function TagsModal({ tags, onClose, onChanged }: { tags: Tag[]; onClose: 
         {tags.length === 0 && <p className="text-sm text-tertiary">{t("No tags yet. Add them on a meta's form.")}</p>}
         <ul className="divide-y divide-secondary">
           {tags.map((item) => (
-            <li key={item.id} className="flex items-end gap-3 py-3">
+            <li key={item.id} className="flex items-center gap-2 py-1.5">
               <div className="flex-1">
                 <Input
                   aria-label={t('Name of {name}', { name: item.name })}
@@ -184,15 +184,16 @@ export function TagsModal({ tags, onClose, onChanged }: { tags: Tag[]; onClose: 
               </div>
               <div className="w-32">
                 <NativeSelect
+                  size="sm"
                   aria-label={t('Color of {name}', { name: item.name })}
                   value={item.color ?? ''}
                   onChange={(e) => run(() => metaApi.updateTag(item.id, { color: (e.target.value || null) as TagColor | null }))}
                   options={[{ label: t('Automatic'), value: '' }, ...TAG_COLORS.map((c) => ({ label: c[0].toUpperCase() + c.slice(1), value: c }))]}
                 />
               </div>
-              <div className="flex w-28 items-center justify-end gap-2 pb-1">
-                <TagBadge tag={item} />
-                <span className="text-xs text-tertiary tabular-nums" title={t('Metas with this tag')}>
+              <div className="flex items-center justify-end gap-1.5">
+                {/* A fixed width (room for 4 digits), so the name boxes line up whatever the counts are. */}
+                <span className="w-9 shrink-0 text-right text-xs text-tertiary tabular-nums" title={t('Metas with this tag')}>
                   {item.metas_count ?? 0}
                 </span>
                 <IconAction icon={Trash01} danger label={t('Remove {name}', { name: item.name })} onPress={() => run(() => metaApi.removeTag(item.id))} />

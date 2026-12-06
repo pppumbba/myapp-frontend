@@ -4,7 +4,6 @@ import { Dialog, Heading, Modal as AriaModal, ModalOverlay } from 'react-aria-co
 import { contentApi, fileSize, type FileInfo } from '../lib/contentApi';
 import { readDelimited, readDocx, readPptx, readXlsx, type Block, type Sheet } from '../lib/officePreview';
 import { IconAction } from '../components/ui';
-import { useModalLoaded } from '../components/Modal';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
@@ -60,9 +59,6 @@ function FileViewer({ files, index, onIndex, onClose }: { files: FileInfo[]; ind
   const file = files[index];
   const many = files.length > 1;
   const step = (by: number) => onIndex((index + by + files.length) % files.length);
-  // Hidden until the first file's preview is read, then it grows in with it.
-  const [body, setBody] = useState<HTMLDivElement | null>(null);
-  const { loaded, waited } = useModalLoaded(body);
 
   // Left and right step through the files, unless typing somewhere.
   useEffect(() => {
@@ -86,7 +82,6 @@ function FileViewer({ files, index, onIndex, onClose }: { files: FileInfo[]; ind
           'fixed inset-0 z-[70] flex items-center justify-center bg-overlay/70 p-2 outline-hidden backdrop-blur-[6px] sm:p-6',
           isEntering && 'duration-200 ease-out animate-in fade-in',
           isExiting && 'duration-150 ease-in animate-out fade-out',
-          !loaded ? 'modal-waiting' : waited && 'modal-reveal',
         )
       }
     >
@@ -111,7 +106,7 @@ function FileViewer({ files, index, onIndex, onClose }: { files: FileInfo[]; ind
             <IconAction icon={Download01} label={t('Download')} onPress={() => void contentApi.download(file)} />
             <IconAction icon={XClose} label={t('Close')} onPress={onClose} />
           </header>
-          <div ref={setBody} className="min-h-0 flex-1 overflow-auto bg-secondary">
+          <div className="min-h-0 flex-1 overflow-auto bg-secondary">
             {/* Keyed on the file, so stepping starts each one fresh. */}
             <Preview key={file.id} file={file} />
           </div>
@@ -178,7 +173,7 @@ const guessSeparator = (text: string) => {
   return (line.match(/;/g)?.length ?? 0) > (line.match(/,/g)?.length ?? 0) ? ';' : ',';
 };
 
-// Memoized: a big sheet is slow to draw, and the viewer appearing (useModalLoaded) shouldn't draw it again.
+// Memoized: a big sheet is slow to draw, and stepping or redrawing the viewer shouldn't draw it again.
 const Preview = memo(function Preview({ file }: { file: FileInfo }) {
   const kind = kindOf(file);
   const { loaded, error } = useLoaded(file, kind);
@@ -226,7 +221,7 @@ const Preview = memo(function Preview({ file }: { file: FileInfo }) {
       return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
           {loaded.slides.map((lines, i) => (
-            <section key={i} aria-label={t('Slide {n}', { n: i + 1 })} className="aspect-video overflow-auto rounded-lg bg-primary p-6 shadow-xs ring-1 ring-secondary">
+            <section key={i} aria-label={t('Slide {n}', { n: i + 1 })} className="aspect-video overflow-auto rounded-lg bg-primary p-6 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
               <p className="mb-3 text-xs font-semibold text-quaternary">{t('Slide {n}', { n: i + 1 })}</p>
               {lines.map((line, j) => (
                 <p key={j} className={j === 0 ? 'mb-2 text-lg font-semibold text-primary' : 'text-sm text-secondary'}>
@@ -243,7 +238,7 @@ const Preview = memo(function Preview({ file }: { file: FileInfo }) {
 
 /** A sheet of paper for text and Word files. */
 function Page({ children }: { children: ReactNode }) {
-  return <div className="mx-auto my-4 max-w-3xl rounded-lg bg-primary p-6 shadow-xs ring-1 ring-secondary sm:my-6 sm:p-10">{children}</div>;
+  return <div className="mx-auto my-4 max-w-3xl rounded-lg bg-primary p-6 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] sm:my-6 sm:p-10">{children}</div>;
 }
 
 function Cut() {

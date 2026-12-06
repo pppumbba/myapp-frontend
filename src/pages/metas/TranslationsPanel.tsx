@@ -10,6 +10,8 @@ import { Input } from '@/components/base/input/input';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
+import { EmptyArt } from '../../components/EmptyArt';
+import { SaveButton } from '@/components/SaveButton';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -83,7 +85,7 @@ export function TranslationsPanel({ meta }: { meta: Meta }) {
   const sourceName = data ? (data.source === 'en' ? 'English' : data.source) : '';
 
   return (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary" aria-label={t("Translations")}>
+    <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={t("Translations")}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-w-0 items-center gap-2 rounded-md text-left outline-focus-ring focus-visible:outline-2">
           <ChevronDown className={cx('size-5 shrink-0 text-fg-quaternary transition-transform motion-reduce:transition-none', !open && '-rotate-90')} aria-hidden="true" />
@@ -113,9 +115,9 @@ export function TranslationsPanel({ meta }: { meta: Meta }) {
                 if (f) void importFile(f);
               }}
             />
-            <Button size="sm" isDisabled={!entries.length} isLoading={busy} showTextWhileLoading onPress={save}>
+            <SaveButton size="sm" isDisabled={!entries.length} isLoading={busy} showTextWhileLoading onPress={save}>
               {t("Save translations")}
-            </Button>
+            </SaveButton>
           </div>
         )}
       </div>
@@ -182,6 +184,7 @@ export function TranslationsPanel({ meta }: { meta: Meta }) {
                     {!shown.length && (
                       <tr>
                         <td colSpan={2 + languages.length} className="px-3 py-6 text-center text-sm text-tertiary">
+                          <EmptyArt kind="globe" size="sm" className="mb-2" />
                           {data.texts.length ? t("Nothing matches.") : t("This meta has no names or labels to translate.")}
                         </td>
                       </tr>

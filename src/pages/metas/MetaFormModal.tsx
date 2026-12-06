@@ -22,6 +22,7 @@ import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { useAuth } from '../../auth/AuthContext';
 import { publicPath } from '../../lib/customerApi';
 import { t } from '@/i18n';
+import { SaveButton } from '@/components/SaveButton';
 
 type ScriptColumn = (typeof SCRIPT_COLUMNS)[keyof typeof SCRIPT_COLUMNS];
 
@@ -35,7 +36,7 @@ function scriptHelp(hint: string) {
       {t(hint)} {t('Helpers:')}{' '}
       <code className="text-xs">
         {t(
-          'get(f) set(f, v) values sum(detail, fn|field) lines(detail) setLine(detail, i, f, v) header.get/set num(v) round(v, digits) today() hide(f) show(f) readonly(f) message(text) error(text) await fill(getId, params) session(path)',
+          'get(f) set(f, v) values sum(detail, fn|field) lines(detail) setLine(detail, i, f, v) removeLine(detail, i) header.get/set num(v) round(v, digits) today() hide(f) show(f) readonly(f) message(text) error(text) await run(code, params, field?) exec(code, params) fill(code, filter, detail, {lineField: rowField}) await getLookupValue(path, field?) getConfig(code, fallback?) session(path)',
         )}
       </code>
     </>
@@ -84,6 +85,7 @@ const SCRIPT_NAMES = [
   'line',
   'sum',
   'setLine',
+  'removeLine',
   'header',
   'num',
   'round',
@@ -95,6 +97,10 @@ const SCRIPT_NAMES = [
   'error',
   'fill',
   'session',
+  'run',
+  'exec',
+  'getConfig',
+  'getLookupValue',
   'field',
   'value',
   'detail',
@@ -370,9 +376,9 @@ export function MetaFormModal({
             >
               {t('Discard changes')}
             </Button>
-            <Button size="sm" type="submit" isLoading={saving} showTextWhileLoading>
+            <SaveButton size="sm" type="submit" isLoading={saving} showTextWhileLoading>
               {saving ? t('Saving…') : t('Save changes')}
-            </Button>
+            </SaveButton>
           </div>
         </div>
       )}
@@ -504,15 +510,16 @@ export function MetaFormModal({
                   row(
                     t('SQL that changes data'),
                     t('INSERT, UPDATE, DELETE or REPLACE, split by ;. All or nothing. :name = its parameters.'),
-                    <TextArea
-                      {...named(t('SQL that changes data'))}
+                    <CodeEditor
+                      language="sql"
+                      label={t('SQL that changes data')}
+                      hideLabel
                       rows={8}
                       value={form.query_string}
                       onChange={(v) => set('query_string', v)}
                       placeholder={
                         "UPDATE proc_purchase_requests\nSET status = 'rejected'\nWHERE status = 'draft' AND needed_by < :before;\n\nINSERT INTO audit_notes (note, created_by) VALUES ('Closed drafts', :user_id)"
                       }
-                      textAreaClassName="font-mono text-sm"
                       isInvalid={!!fe('query_string')}
                       hint={hinted(fe('query_string'), t('INSERT, UPDATE, DELETE or REPLACE, split by ;. All or nothing. :name = its parameters.'))}
                     />,
@@ -525,13 +532,14 @@ export function MetaFormModal({
                   row(
                     t('SQL query'),
                     t('Optional. Reads from this query instead of the table. :name comes from filters.'),
-                    <TextArea
-                      {...named(t('SQL query'))}
+                    <CodeEditor
+                      language="sql"
+                      label={t('SQL query')}
+                      hideLabel
                       rows={6}
                       value={form.query_string}
                       onChange={(v) => set('query_string', v)}
                       placeholder={'SELECT o.id, o.po_number, s.name AS supplier_name\nFROM orders o JOIN suppliers s ON s.id = o.supplier_id\nWHERE (:status IS NULL OR o.status = :status)'}
-                      textAreaClassName="font-mono text-sm"
                       isInvalid={!!fe('query_string')}
                       hint={hinted(fe('query_string'), t('Optional. Reads from this query instead of the table. :name comes from filters.'))}
                     />,
@@ -742,12 +750,12 @@ export function MetaFormModal({
 
       {!inline && (
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-5">
-          <Button size="lg" color="secondary" onPress={onClose}>
+          <Button size="xs" color="secondary" onPress={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="lg" type="submit" isLoading={saving} showTextWhileLoading>
+          <SaveButton size="xs" type="submit" isLoading={saving} showTextWhileLoading>
             {saving ? t('Saving…') : meta ? t('Save changes') : t('Create meta')}
-          </Button>
+          </SaveButton>
         </div>
       )}
     </form>
@@ -755,7 +763,7 @@ export function MetaFormModal({
 
   if (inline) {
     return (
-      <section aria-label={title ?? t('Options')} className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
+      <section aria-label={title ?? t('Options')} className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
         {body}
       </section>
     );

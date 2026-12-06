@@ -1,5 +1,5 @@
 import type { DragEvent, ReactNode } from 'react';
-import { ArrowRight, Calendar, CheckSquare, ChevronDown, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, Zap } from '@untitledui/icons';
+import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
 import { MENU_ICONS } from '../../render/AppView';
@@ -262,6 +262,8 @@ function sample(p: ParamNode, row: number): ReactNode {
       return `2026-10-${String(10 + row).padStart(2, '0')}`;
     case 'datetime':
       return `2026-10-${String(10 + row).padStart(2, '0')} 09:30`;
+    case 'time':
+      return `${String(9 + row).padStart(2, '0')}:30`;
     case 'boolean':
       return <CheckSquare className={cx('size-4', row % 2 ? 'text-fg-quaternary' : 'text-fg-brand-primary')} />;
     case 'subgrid':
@@ -355,6 +357,8 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
     case 'date':
     case 'datetime':
       return <div className={box}><Calendar className="size-4 text-fg-quaternary" />{v.data_type === 'date' ? 'yyyy-mm-dd' : 'yyyy-mm-dd hh:mm'}</div>;
+    case 'time':
+      return <div className={box}><Clock className="size-4 text-fg-quaternary" />hh:mm</div>;
     case 'singlefile':
     case 'multifile':
       return <div className={cx(box, 'h-16 justify-center border-dashed')}><UploadCloud02 className="size-4" />{t('Drop files or browse')}</div>;

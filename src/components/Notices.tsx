@@ -46,7 +46,7 @@ export function Notices() {
           return (
             <div
               key={toast.id}
-              className="pointer-events-auto flex items-center gap-3 rounded-xl bg-primary py-3 pr-2 pl-4 shadow-lg ring-1 ring-secondary motion-safe:animate-[toast-in_160ms_ease-out]"
+              className="pointer-events-auto flex items-center gap-3 rounded-xl bg-primary py-3 pr-2 pl-4 shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] motion-safe:animate-[toast-in_160ms_ease-out]"
             >
               <Icon className={cx('size-5 shrink-0', ink)} aria-hidden="true" />
               <p className="min-w-0 flex-1 text-sm font-semibold text-primary">

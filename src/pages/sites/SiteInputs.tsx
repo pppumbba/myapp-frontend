@@ -26,7 +26,7 @@ import {
   Select,
   SelectValue,
 } from 'react-aria-components';
-import { toText, toValue } from '@/components/DatePicker';
+import { OutsideMonthDay, toText, toValue } from '@/components/DatePicker';
 import { t } from '@/i18n';
 
 // The website's own date picker and choice list, drawn in the site's look (hm-* classes in
@@ -117,7 +117,13 @@ export function SiteDateField({
             </header>
             <CalendarGrid className="hm-cal__grid" weekdayStyle="short">
               <CalendarGridHeader>{(day) => <CalendarHeaderCell className="hm-cal__weekday">{day}</CalendarHeaderCell>}</CalendarGridHeader>
-              <CalendarGridBody>{(date) => <CalendarCell date={date} className="hm-cal__day" />}</CalendarGridBody>
+              <CalendarGridBody>
+                {(date) => (
+                  <CalendarCell date={date} className="hm-cal__day">
+                    {({ formattedDate, isOutsideMonth }) => (isOutsideMonth ? <OutsideMonthDay date={date}>{formattedDate}</OutsideMonthDay> : formattedDate)}
+                  </CalendarCell>
+                )}
+              </CalendarGridBody>
             </CalendarGrid>
           </Calendar>
           <DateFoot withTime={withTime} canClear={!isRequired} onChange={onChange} />

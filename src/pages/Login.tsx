@@ -8,10 +8,12 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { AuthLayout } from './AuthLayout';
 import { GoogleSignIn } from './GoogleSignIn';
+import { useAuthProviders } from '../lib/authProviders';
 import { t } from '@/i18n';
 
 export default function Login() {
   const { login, loginWithGoogle } = useAuth();
+  const providers = useAuthProviders();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [email, setEmail] = useState('');
@@ -76,12 +78,16 @@ export default function Login() {
           {submitting ? t("Logging in…") : t("Log in")}
         </Button>
       </form>
-      <p className="mt-8 text-center text-sm text-tertiary">
-        {t('No account?')}{' '}
-        <Link to="/register" className="font-semibold text-brand-secondary hover:text-brand-secondary_hover">
-          {t("Sign up")}
-        </Link>
-      </p>
+      {providers?.register === false ? (
+        <p className="mt-8 text-center text-sm text-tertiary">{t('No account? Ask your administrator to add you.')}</p>
+      ) : (
+        <p className="mt-8 text-center text-sm text-tertiary">
+          {t('No account?')}{' '}
+          <Link to="/register" className="font-semibold text-brand-secondary hover:text-brand-secondary_hover">
+            {t("Sign up")}
+          </Link>
+        </p>
+      )}
     </AuthLayout>
   );
 }

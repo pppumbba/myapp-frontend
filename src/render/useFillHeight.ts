@@ -19,9 +19,11 @@ export function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boole
       return;
     }
     const measure = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
       const main = el.closest('main');
       const body = el.closest<HTMLElement>('.modal-body');
+      // A modal is fixed to the window, so the page's scroll has nothing to do with where it starts
+      // (counting it made a drilldown opened from far down a dashboard short).
+      const top = el.getBoundingClientRect().top + (body ? 0 : window.scrollY);
       const bottom = body ? modalBottom(body) : main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 16;
       const next = Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top - bottom));
       // Only a real change: the element's own height changes the page, not where it starts.

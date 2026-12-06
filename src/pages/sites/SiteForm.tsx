@@ -8,6 +8,7 @@ import { startValues, toPayload, type Values } from '../../render/formValues';
 import { MetaView } from '../../render/MetaView';
 import { SiteCombo, SiteDateField } from './SiteInputs';
 import { t } from '@/i18n';
+import { limitsOf } from '../../render/dateLimits';
 
 // A form meta drawn in the website's own look: its visible fields as plain inputs, sent as a
 // new record (guests may create records on public forms, never read them). A form this can't
@@ -111,7 +112,7 @@ export function SiteForm({ formId, defaults, heading, intro, submitLabel, doneTe
       )}
       <div className="hm-form__fields">
         {fields.filter((f) => !fixed?.includes(f.field_path) || errors[f.field_path]).map((f) => (
-          <SiteField key={f.id} param={f} value={values[f.field_path] ?? ''} error={errors[f.field_path]?.[0]} onChange={(v) => setValues((s) => ({ ...s, [f.field_path]: v }))} />
+          <SiteField key={f.id} param={f} value={values[f.field_path] ?? ''} limits={limitsOf(f, values)} error={errors[f.field_path]?.[0]} onChange={(v) => setValues((s) => ({ ...s, [f.field_path]: v }))} />
         ))}
       </div>
       {error && (
@@ -134,7 +135,7 @@ export function SiteForm({ formId, defaults, heading, intro, submitLabel, doneTe
 }
 
 /** One field as a plain input: a list or lookup as a select, yes/no as a checkbox, long text as a textarea. */
-function SiteField({ param: f, value, error, onChange }: { param: MetaParam; value: string | boolean; error?: string; onChange: (v: string | boolean) => void }) {
+function SiteField({ param: f, value, error, limits, onChange }: { param: MetaParam; value: string | boolean; error?: string; limits?: { min?: string; max?: string }; onChange: (v: string | boolean) => void }) {
   const id = useId();
   const lookup = useLookup(f.is_select && f.ref_meta_id ? f : undefined);
   const options = optionsOf(f);
@@ -168,7 +169,7 @@ function SiteField({ param: f, value, error, onChange }: { param: MetaParam; val
   }
   if (options) return <SiteCombo {...custom} items={options.map((o) => ({ id: String(o.id), label: o.label }))} />;
   if (f.data_type === 'date' || f.data_type === 'datetime') {
-    return <SiteDateField {...custom} withTime={f.data_type === 'datetime'} min={f.min_value} max={f.max_value} />;
+    return <SiteDateField {...custom} withTime={f.data_type === 'datetime'} min={limits?.min} max={limits?.max} />;
   }
 
   let control;

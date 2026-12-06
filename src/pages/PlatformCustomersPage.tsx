@@ -3,6 +3,7 @@ import { ApiError } from '../lib/api';
 import { customerApi, type PlatformCustomer } from '../lib/customerApi';
 import { PageHeader } from '../components/AppShell';
 import { Alert } from '../components/ui';
+import { EmptyArt } from '../components/EmptyArt';
 import { t } from '@/i18n';
 
 /** /platform/customers — every customer on the platform, for its owners. Pricing and limits come later. */
@@ -41,6 +42,7 @@ export default function PlatformCustomersPage() {
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-5 py-6 text-center text-tertiary">
+                    <EmptyArt kind="building" size="sm" className="mb-2" />
                     {t('No customers yet.')}
                   </td>
                 </tr>

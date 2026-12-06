@@ -1,9 +1,15 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
-import { AdminRoute, BuilderRoute, GuestRoute, ProtectedRoute, SignedInRoute } from './auth/routes';
+import { AdminRoute, BuilderRoute, GuestRoute, MultiOnlyRoute, ProtectedRoute, SignedInRoute, SignUpRoute } from './auth/routes';
+import SetPassword from './pages/SetPassword';
 import { AppShell } from './components/AppShell';
 import { ScreenApp } from './render/ScreenApp';
-import AdminPage from './pages/AdminPage';
+import AdminPage, { AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
+import { MetaPermissionsPage, StatusPermissionsPage, UserRolesPage, WorkflowsPage } from './pages/AccessListPages';
+import WorkflowWorkspacePage from './pages/WorkflowWorkspacePage';
+import UserWorkspacePage from './pages/UserWorkspacePage';
 import AppsPage from './pages/AppsPage';
+import AssistantPage from './pages/AssistantPage';
+import MessagesPage from './pages/MessagesPage';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import NotificationsPage from './pages/NotificationsPage';
@@ -55,16 +61,22 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
-      <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
+      <Route path="/register" element={<SignUpRoute><Register /></SignUpRoute>} />
+      {/* The link in the email "Add user" sends; works signed in or not (it signs in as them). */}
+      <Route path="/set-password" element={<SetPassword />} />
       {/* Pick, make or join a customer: right after signing up or in, and later from the account menu. */}
-      <Route path="/start" element={<SignedInRoute><StartPage /></SignedInRoute>} />
+      <Route path="/start" element={<SignedInRoute><MultiOnlyRoute><StartPage /></MultiOnlyRoute></SignedInRoute>} />
       {/* Screens inside the main sidebar. The shell stays mounted while they change, so moving
           between them doesn't rebuild the menu or refetch its notifications. */}
-      {/* Home and Apps: no sidebar, their own top bar (logo, app search, notifications, account). */}
+      {/* Home, Apps and Profile: no sidebar, their own top bar (logo, app search, notifications, account). */}
       <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="/apps" element={<ProtectedRoute><AppsPage /></ProtectedRoute>} />
+      <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      {/* The AI command chat lives on the messages page; this keeps old links working. */}
+      <Route path="/assistant" element={<ProtectedRoute><AssistantPage /></ProtectedRoute>} />
+      {/* The messenger as a page (the chat box opens it in full). */}
+      <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
       <Route element={<ProtectedRoute><AppShell><Outlet /></AppShell></ProtectedRoute>}>
-        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/platform/customers" element={<PlatformCustomersPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
       </Route>
@@ -90,7 +102,18 @@ export default function App() {
         <Route path="/schedules" element={<AdminRoute><SchedulesPage /></AdminRoute>} />
         <Route path="/patches" element={<AdminRoute><PatchesPage /></AdminRoute>} />
         <Route path="/session-values" element={<AdminRoute><SessionValuesPage /></AdminRoute>} />
+        {/* User management: People (each person's page under it), User roles, Roles (each role's page under it),
+            Meta and Status permissions, Workflows (each one's page under it), Invite codes, Languages. */}
         <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+        <Route path="/admin/users/:id" element={<AdminRoute><UserWorkspacePage /></AdminRoute>} />
+        <Route path="/admin/user-roles" element={<AdminRoute><UserRolesPage /></AdminRoute>} />
+        <Route path="/admin/meta-permissions" element={<AdminRoute><MetaPermissionsPage /></AdminRoute>} />
+        <Route path="/admin/status-permissions" element={<AdminRoute><StatusPermissionsPage /></AdminRoute>} />
+        <Route path="/admin/workflows" element={<AdminRoute><WorkflowsPage /></AdminRoute>} />
+        <Route path="/admin/workflows/:id" element={<AdminRoute><WorkflowWorkspacePage /></AdminRoute>} />
+        <Route path="/admin/roles" element={<AdminRoute><AdminRolesPage /></AdminRoute>} />
+        <Route path="/admin/invites" element={<AdminRoute><MultiOnlyRoute><AdminInvitesPage /></MultiOnlyRoute></AdminRoute>} />
+        <Route path="/admin/languages" element={<AdminRoute><AdminLanguagesPage /></AdminRoute>} />
         <Route path="/admin/roles/:id" element={<AdminRoute><RoleWorkspacePage /></AdminRoute>} />
         <Route path="/admin/market-reviews" element={<AdminRoute><MarketReviewsPage /></AdminRoute>} />
         <Route path="/admin/market-disputes" element={<AdminRoute><MarketDisputesPage /></AdminRoute>} />

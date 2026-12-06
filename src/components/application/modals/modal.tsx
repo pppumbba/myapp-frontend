@@ -29,7 +29,7 @@ export const Modal = (props: AriaModalOverlayProps & { ref?: Ref<HTMLDivElement>
         {...props}
         className={(state) =>
             cx(
-                "w-full rounded-xl bg-primary align-middle shadow-xl outline-hidden max-sm:overflow-y-auto sm:rounded-2xl",
+                "w-full rounded-xl bg-primary align-middle shadow-xl outline-hidden dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] max-sm:overflow-y-auto sm:rounded-2xl",
                 // Max height based on parent's vertical padding
                 "max-h-[calc(var(--visual-viewport-height)-var(--modal-pt)-var(--modal-pb))]",
                 // Animations: grows in from small (index.css)

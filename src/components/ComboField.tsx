@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from '@untitledui/icons';
 import { useFilter } from 'react-aria';
 import { Button as AriaButton, ComboBox, Group, Input, ListBox } from 'react-aria-components';
@@ -18,7 +18,8 @@ export interface ComboOption {
 /**
  * A searchable select: type to narrow the list, or open it with the chevron. Values are
  * strings, '' meaning nothing picked; emptying the text clears the value.
- * onSearch hears the typed text, for lists loaded from the server. addon sits inside the
+ * onSearch hears the typed text, for lists loaded from the server: then the caller narrows items,
+ * otherwise the field does (React Aria leaves a controlled items list unfiltered). addon sits inside the
  * field before the chevron (a lookup's browse button).
  */
 export function ComboField({
@@ -34,7 +35,10 @@ export function ComboField({
   isRequired,
   isInvalid,
   hint,
+  labelTooltip,
+  isOptional,
   addon,
+  isDisabled,
 }: {
   label?: string;
   'aria-label'?: string;
@@ -48,38 +52,67 @@ export function ComboField({
   isRequired?: boolean;
   isInvalid?: boolean;
   hint?: string;
+  /** A help icon after the label, showing this on hover. */
+  labelTooltip?: string;
+  /** Shows "(optional)" after the label. */
+  isOptional?: boolean;
   addon?: ReactNode;
+  /** Shown but not changeable (e.g. a form script made it read-only). */
+  isDisabled?: boolean;
 }) {
   const { contains } = useFilter({ sensitivity: 'base' });
   const groupRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // What was typed, and whether the list was opened with the chevron (then it shows everything).
+  const [text, setText] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const selectedLabel = items.find((i) => i.id === value)?.label;
+  const shown = useMemo(
+    // The picked value's own name in the box isn't a search.
+    () => (onSearch || showAll || !text || text === selectedLabel ? items : items.filter((i) => contains(i.label, text))),
+    [items, onSearch, showAll, text, selectedLabel, contains],
+  );
 
   return (
     <SelectContext.Provider value={{ size }}>
       <ComboBox
         aria-label={ariaLabel}
-        items={items}
+        items={shown}
         selectedKey={value || null}
         onSelectionChange={(key) => key !== null && onChange(String(key))}
-        onInputChange={(text) => {
-          onSearch?.(text);
-          if (text === '' && value) onChange('');
+        onInputChange={(next) => {
+          setText(next);
+          setShowAll(false);
+          onSearch?.(next);
+          if (next === '' && value) onChange('');
         }}
+        onOpenChange={(open, trigger) => open && trigger === 'manual' && setShowAll(true)}
         defaultFilter={contains}
         menuTrigger="input"
         allowsEmptyCollection
         isRequired={isRequired}
         isInvalid={isInvalid}
+        isDisabled={isDisabled}
         className="flex w-full flex-col gap-1.5"
       >
-        {label && <Label isRequired={isRequired}>{label}</Label>}
+        {label && <Label isRequired={isRequired} isOptional={isOptional} tooltip={labelTooltip}>{label}</Label>}
 
         <Group
           ref={groupRef}
+          // Enter after typing, with no choice highlighted by the arrows, picks the first match.
+          onKeyDownCapture={(e) => {
+            const typed = text !== '' && text !== selectedLabel;
+            if (e.key !== 'Enter' || !typed || !shown.length || listRef.current?.querySelector('[data-focused]')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onChange(shown[0].id);
+          }}
           className={({ isFocusWithin }) =>
             cx(
               'relative flex w-full items-center rounded-lg bg-primary shadow-xs ring-1 ring-primary transition-shadow duration-100 ease-linear ring-inset',
               isFocusWithin && 'ring-2 ring-brand',
               isInvalid && (isFocusWithin ? 'ring-2 ring-error' : 'ring-error_subtle'),
+              isDisabled && 'bg-secondary shadow-none',
             )
           }
         >
@@ -107,6 +140,7 @@ export function ComboField({
 
         <Popover size={size} triggerRef={groupRef} style={{ width: groupRef.current?.offsetWidth }}>
           <ListBox
+            ref={listRef}
             className="outline-hidden"
             renderEmptyState={() => <p className="px-3 py-2 text-sm text-tertiary">{isLoading ? t('Loading…') : t('No matches')}</p>}
           >

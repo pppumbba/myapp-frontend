@@ -1,76 +1,114 @@
 import { useMemo, type FC, type ReactNode } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  BarChart01,
-  Calendar,
-  Circle,
-  ClockRewind,
-  Database01,
-  File06,
-  Folder,
-  Globe01,
-  Grid01,
-  HomeLine,
-  Link01,
-  LogIn01,
-  Mail01,
-  Package,
-  Plus,
-  Receipt,
-  SearchLg,
-  Settings01,
-  Share07,
-  ShoppingCart01,
-  Star01,
-  Tool01,
-  Trash01,
-  Truck01,
-  Users01,
-  Zap,
-} from '@untitledui/icons';
+import { ArrowLeft, Circle, LogIn01 } from '@untitledui/icons';
+import * as Menu from '../components/animated-icons/menu';
 import type { MetaParam } from '../lib/metaApi';
 import { AppSidebar, menuSideOf, menuStyleOf } from '../components/AppSidebar';
 import { useMenuStyles } from '../lib/menuStyle';
+import { appImageUrl } from '../lib/appImageApi';
 import { LogoMark } from '../components/AppShell';
 import { AppImage } from '../components/AppArt';
 import type { NavItemType } from '@/components/application/app-navigation/config';
 import { DrilldownHost } from './DrilldownHost';
 import { MetaView } from './MetaView';
 import { useScreens } from '../lib/screenApi';
-import { AppMetaContext } from './appContext';
+import { AppFrameContext, AppMetaContext } from './appContext';
+import { useOpenMetas } from '../components/commandPaletteContext';
 import { presetOf, title, useMetaDef, type MetaDef } from './definitions';
 import { useAuth } from '../auth/AuthContext';
 import { useAppTheme } from '../components/ThemeProvider';
 import { t } from '@/i18n';
+import { EmptyArt } from '../components/EmptyArt';
 
-// icon_cls on a menu item picks one of these.
+// icon_cls on a menu item picks one of these: lucide-animated icons, which play once when their row is clicked.
 // Exported for the studio's icon picker.
 export const MENU_ICONS: Record<string, FC<{ className?: string }>> = {
-  cart: ShoppingCart01,
-  plus: Plus,
-  file: File06,
-  receipt: Receipt,
-  database: Database01,
-  folder: Folder,
-  grid: Grid01,
-  home: HomeLine,
-  package: Package,
-  chart: BarChart01,
-  calendar: Calendar,
-  users: Users01,
-  truck: Truck01,
-  search: SearchLg,
-  settings: Settings01,
-  tool: Tool01,
-  trash: Trash01,
-  zap: Zap,
-  star: Star01,
-  clock: ClockRewind,
-  share: Share07,
-  globe: Globe01,
-  link: Link01,
-  mail: Mail01,
+  cart: Menu.CartIcon,
+  plus: Menu.PlusIcon,
+  file: Menu.FileTextIcon,
+  receipt: Menu.ReceiptIcon,
+  database: Menu.DatabaseIcon,
+  folder: Menu.FolderOpenIcon,
+  grid: Menu.LayoutGridIcon,
+  home: Menu.HomeIcon,
+  package: Menu.BoxIcon,
+  chart: Menu.ChartColumnIcon,
+  calendar: Menu.CalendarDaysIcon,
+  users: Menu.UsersIcon,
+  truck: Menu.TruckIcon,
+  search: Menu.SearchIcon,
+  settings: Menu.SettingsIcon,
+  tool: Menu.WrenchIcon,
+  trash: Menu.DeleteIcon,
+  zap: Menu.ZapIcon,
+  star: Menu.SparklesIcon,
+  clock: Menu.ClockIcon,
+  share: Menu.SendIcon,
+  globe: Menu.EarthIcon,
+  link: Menu.LinkIcon,
+  mail: Menu.MailCheckIcon,
+  shield: Menu.ShieldCheckIcon,
+  briefcase: Menu.BriefcaseIcon,
+  boxes: Menu.BoxesIcon,
+  archive: Menu.ArchiveIcon,
+  bookmark: Menu.BookmarkIcon,
+  book: Menu.BookIcon,
+  clipboard: Menu.ClipboardCheckIcon,
+  done: Menu.CircleCheckIcon,
+  money: Menu.DollarIcon,
+  wallet: Menu.WalletIcon,
+  card: Menu.CreditCardIcon,
+  coins: Menu.CoinsIcon,
+  handshake: Menu.HandshakeIcon,
+  pie: Menu.ChartPieIcon,
+  trending: Menu.TrendingUpIcon,
+  gauge: Menu.GaugeIcon,
+  activity: Menu.ActivityIcon,
+  user: Menu.UserIcon,
+  user_plus: Menu.UserPlusIcon,
+  id_card: Menu.IdCardIcon,
+  message: Menu.MessageIcon,
+  phone: Menu.PhoneIcon,
+  map: Menu.MapPinIcon,
+  route: Menu.RouteIcon,
+  car: Menu.CarIcon,
+  plane: Menu.AirplaneIcon,
+  ship: Menu.ShipIcon,
+  school: Menu.GraduationCapIcon,
+  health: Menu.StethoscopeIcon,
+  heart: Menu.HeartIcon,
+  coffee: Menu.CoffeeIcon,
+  food: Menu.CookingPotIcon,
+  ticket: Menu.TicketIcon,
+  party: Menu.PartyIcon,
+  lock: Menu.LockIcon,
+  key: Menu.KeyIcon,
+  fingerprint: Menu.FingerprintIcon,
+  layers: Menu.LayersIcon,
+  workflow: Menu.WorkflowIcon,
+  kanban: Menu.KanbanIcon,
+  download: Menu.DownloadIcon,
+  upload: Menu.UploadIcon,
+  refresh: Menu.RefreshIcon,
+  history: Menu.HistoryIcon,
+  timer: Menu.TimerIcon,
+  alarm: Menu.AlarmIcon,
+  calendar_check: Menu.CalendarCheckIcon,
+  bell: Menu.BellMenuIcon,
+  bot: Menu.BotIcon,
+  terminal: Menu.TerminalIcon,
+  cloud: Menu.CloudIcon,
+  wifi: Menu.WifiIcon,
+  gallery: Menu.GalleryIcon,
+  stamp: Menu.StampIcon,
+  legal: Menu.GavelIcon,
+  construction: Menu.ConstructionIcon,
+  lab: Menu.FlaskIcon,
+  leaf: Menu.LeafIcon,
+  rocket: Menu.RocketIcon,
+  compass: Menu.CompassIcon,
+  languages: Menu.LanguagesIcon,
+  sliders: Menu.SlidersIcon,
 };
 
 export const menuLabel = (p: MetaParam) => p.label_name || p.param_name;
@@ -128,6 +166,8 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
     ? all.find((p) => activePath !== undefined && pathOf(p) === activePath)
     : (all.find((p) => String(p.id) === search.get('screen')) ?? all[0]);
   const currentPath = current ? pathOf(current) : undefined;
+  // The command palette offers to edit the open screen, then the app itself.
+  useOpenMetas([...(current?.ref_meta_id ? [{ id: current.ref_meta_id, label: menuLabel(current) }] : []), { id: def.meta.id, label: title(def.meta), app: true }]);
   const menuStyle = menuStyleOf(def.meta.json_config?.menu_style);
   // The header style names the screen (its menu label and description) rather than the path to it,
   // except dashboards and forms, which draw their own title.
@@ -152,54 +192,58 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
   const homeLink = 'rounded-lg outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2';
 
   return (
-    <AppSidebar
-      label={t('{name} menu', { name: title(def.meta) })}
-      menuStyle={menuStyle}
-      menuSide={menuSideOf(def.meta.json_config?.menu_side)}
-      customMenu={customMenu}
-      logo={
-        <Link to={home} aria-label={t("Home")} className={`flex items-center gap-2.5 ${homeLink}`}>
-          {mark}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-primary">{title(def.meta)}</p>
-            {def.meta.description && <p className="truncate text-xs text-tertiary">{def.meta.description}</p>}
+    <AppFrameContext.Provider value={def.meta.id}>
+      <AppSidebar
+        label={t('{name} menu', { name: title(def.meta) })}
+        menuStyle={menuStyle}
+        menuSide={menuSideOf(def.meta.json_config?.menu_side)}
+        customMenu={customMenu}
+        background={def.meta.json_config?.show_background !== false ? appImageUrl(def.meta, 'background') : null}
+        logo={
+          <Link to={home} aria-label={t("Home")} className={`flex items-center gap-2.5 ${homeLink}`}>
+            {mark}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-primary">{title(def.meta)}</p>
+              {def.meta.description && <p className="truncate text-xs text-tertiary">{def.meta.description}</p>}
+            </div>
+          </Link>
+        }
+        logoMark={
+          <Link to={home} aria-label={t("Home")} className={homeLink}>
+            {mark}
+          </Link>
+        }
+        items={navItems(menu, hrefOf)}
+        activeUrl={current ? hrefOf(current) : undefined}
+      >
+        {children ? (
+          children
+        ) : current?.ref_meta_id && !screenList ? (
+          <div className="h-64" aria-busy="true" />
+        ) : currentPath ? (
+          <Navigate to={currentPath} replace />
+        ) : current?.ref_meta_id ? (
+          <>
+            <AppMetaContext.Provider value={def.meta.id}>
+              {/* Each screen draws its own title, so the page's breadcrumb only says where you are. */}
+              <DrilldownHost
+                key={current.id}
+                trail={menuStyle === 'header' ? undefined : [title(def.meta), ...(trail(menu, current.id) ?? [current]).map(menuLabel)]}
+                heading={heading}
+              >
+                <MetaView key={current.id} metaId={current.ref_meta_id} preset={presetOf(current, user)} fill />
+              </DrilldownHost>
+            </AppMetaContext.Provider>
+          </>
+        ) : (
+          <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+            <EmptyArt kind="sidebar" className="mb-4" />
+            <p className="text-md font-semibold text-primary">{t("This app has no screens yet")}</p>
+            <p className="mt-1 text-sm text-tertiary">{t("Add menu items that refer to a grid, form or tab set.")}</p>
           </div>
-        </Link>
-      }
-      logoMark={
-        <Link to={home} aria-label={t("Home")} className={homeLink}>
-          {mark}
-        </Link>
-      }
-      items={navItems(menu, hrefOf)}
-      activeUrl={current ? hrefOf(current) : undefined}
-    >
-      {children ? (
-        children
-      ) : current?.ref_meta_id && !screenList ? (
-        <div className="h-64" aria-busy="true" />
-      ) : currentPath ? (
-        <Navigate to={currentPath} replace />
-      ) : current?.ref_meta_id ? (
-        <>
-          <AppMetaContext.Provider value={def.meta.id}>
-            {/* Each screen draws its own title, so the page's breadcrumb only says where you are. */}
-            <DrilldownHost
-              key={current.id}
-              trail={menuStyle === 'header' ? undefined : [title(def.meta), ...(trail(menu, current.id) ?? [current]).map(menuLabel)]}
-              heading={heading}
-            >
-              <MetaView key={current.id} metaId={current.ref_meta_id} preset={presetOf(current, user)} fill />
-            </DrilldownHost>
-          </AppMetaContext.Provider>
-        </>
-      ) : (
-        <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
-          <p className="text-md font-semibold text-primary">{t("This app has no screens yet")}</p>
-          <p className="mt-1 text-sm text-tertiary">{t("Add menu items that refer to a grid, form or tab set.")}</p>
-        </div>
-      )}
-    </AppSidebar>
+        )}
+      </AppSidebar>
+    </AppFrameContext.Provider>
   );
 }
 
@@ -226,10 +270,13 @@ function navItems(items: MetaParam[], hrefOf: (p: MetaParam) => string): NavItem
 /**
  * Loads a meta and shows it full-screen: apps with their own menu, anything else in a simple
  * frame. On a portal (a public meta opened by anyone, see PortalPage) there is no way back to the builder.
+ * frame, when given, draws a meta that isn't an app instead of the simple frame (RunPage: inside Meta studio).
  */
-export function RunMeta({ metaId, portal = false }: { metaId: number; portal?: boolean }) {
+export function RunMeta({ metaId, portal = false, frame }: { metaId: number; portal?: boolean; frame?: (def: MetaDef) => ReactNode }) {
   const { def, error } = useMetaDef(metaId);
   const { user } = useAuth();
+  // Run on its own (not an app, which says so itself): the palette offers to edit it.
+  useOpenMetas(def && def.meta.type?.code !== 'app' ? [{ id: metaId, label: title(def.meta) }] : []);
 
   if (def?.meta.type?.code === 'app') return <AppView def={def} home={portal ? `/portal/${metaId}` : '/'} />;
   // A built-in page lives at its own address.
@@ -237,6 +284,7 @@ export function RunMeta({ metaId, portal = false }: { metaId: number; portal?: b
   // Until it's known whether this is an app (own layout) or not (the frame below), show nothing:
   // no builder bar flashing before an app opens.
   if (!def && !error) return <div className="min-h-screen" aria-busy="true" />;
+  if (frame && def) return frame(def);
 
   return (
     <div className="min-h-screen">

@@ -1,65 +1,25 @@
-import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Building07 } from '@untitledui/icons';
 import { useAuth } from '../auth/AuthContext';
 import { returnPath } from '../auth/routes';
-import { ApiError } from '../lib/api';
-import { customerApi, type OpenedCustomer } from '../lib/customerApi';
-import { clearRenderCache } from '../render/definitions';
+import { customerApi } from '../lib/customerApi';
+import { CustomerForms, useOpenCustomer } from '../components/CustomerForms';
 import { Alert } from '../components/ui';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
-import { Input } from '@/components/base/input/input';
 import { AuthLayout } from './AuthLayout';
 import { t } from '@/i18n';
-
-type Mode = 'new' | 'join';
 
 /**
  * /start — after signing up or in without a customer to work in: pick one of the person's
  * customers, make a new (empty) one as its admin, or join one with an invite code an admin gave.
- * Also reached from the account menu and the profile, to make or join another.
+ * The account menu and the profile make or join another in a modal (CustomerModal) instead.
  */
 export default function StartPage() {
-  const { user, customer, customers, openCustomer, logout } = useAuth();
+  const { user, customer, customers, logout } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(customers.length ? 'join' : 'new');
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | undefined>();
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function open(key: string, load: () => Promise<OpenedCustomer>) {
-    setError(null);
-    setFieldError(undefined);
-    setBusy(key);
-    try {
-      await openCustomer(await load());
-      // Another customer's metas: nothing kept from the last one may show.
-      clearRenderCache();
-      navigate(customer ? '/' : returnPath(), { replace: true });
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const first = err.errors && Object.values(err.errors)[0]?.[0];
-        if (first) setFieldError(first);
-        else setError(err.message);
-      } else {
-        setError(t('Something went wrong. Try again.'));
-      }
-      setBusy(null);
-    }
-  }
-
-  function onCreate(e: FormEvent) {
-    e.preventDefault();
-    void open('new', () => customerApi.create(name.trim()));
-  }
-
-  function onJoin(e: FormEvent) {
-    e.preventDefault();
-    void open('join', () => customerApi.join(code.trim()));
-  }
+  const opener = useOpenCustomer(() => navigate(customer ? '/' : returnPath(), { replace: true }));
+  const { busy, error, open } = opener;
 
   async function onLogout() {
     await logout();
@@ -100,58 +60,7 @@ export default function StartPage() {
           </ul>
         )}
 
-        <div role="tablist" aria-label={t('Make or join a customer')} className="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1">
-          {(['new', 'join'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => {
-                setMode(m);
-                setFieldError(undefined);
-              }}
-              className={`rounded-md px-3 py-2 text-sm font-semibold outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2 ${mode === m ? 'bg-primary text-primary shadow-xs' : 'text-tertiary hover:text-secondary'}`}
-            >
-              {m === 'new' ? t('New customer') : t('Join with a code')}
-            </button>
-          ))}
-        </div>
-
-        {mode === 'new' ? (
-          <form onSubmit={onCreate} className="flex flex-col gap-5">
-            <Input
-              label={t('Company name')}
-              isRequired
-              hideRequiredIndicator
-              autoComplete="organization"
-              value={name}
-              onChange={setName}
-              isInvalid={!!fieldError}
-              hint={fieldError ?? t('You become its admin. It starts empty: you make its apps, roles and invite codes.')}
-            />
-            <Button type="submit" size="lg" isLoading={busy === 'new'} isDisabled={!!busy && busy !== 'new'}>
-              {t('Make the customer')}
-            </Button>
-          </form>
-        ) : (
-          <form onSubmit={onJoin} className="flex flex-col gap-5">
-            <Input
-              label={t('Invite code')}
-              isRequired
-              hideRequiredIndicator
-              autoComplete="off"
-              value={code}
-              onChange={setCode}
-              placeholder="ABCD-2345"
-              isInvalid={!!fieldError}
-              hint={fieldError ?? t('Ask an admin of the customer for one. It gives you the roles they picked.')}
-            />
-            <Button type="submit" size="lg" isLoading={busy === 'join'} isDisabled={!!busy && busy !== 'join'}>
-              {t('Join')}
-            </Button>
-          </form>
-        )}
+        <CustomerForms initialMode={customers.length ? 'join' : 'new'} opener={opener} />
 
         <p className="text-center text-sm text-tertiary">
           {customer ? (
