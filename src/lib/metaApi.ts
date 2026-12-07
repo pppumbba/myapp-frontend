@@ -30,6 +30,21 @@ export function gridViewButtons(config?: Record<string, unknown> | null): GridVi
   const views = GRID_VIEWS.filter((v) => v === gridViewOf(config) || chosen.includes(v));
   return views.length > 1 ? views : [];
 }
+/** Page sizes a builder can offer on a grid (json_config.page_sizes); the backend allows the same. */
+export const PAGE_SIZE_CHOICES = [10, 20, 25, 50, 100, 200, 500] as const;
+export const DEFAULT_PAGE_SIZES = [10, 25, 50, 100];
+/** How many records a grid without pages loads at most (MetaDataController::NO_PAGES_MAX). */
+export const NO_PAGES_MAX = 1000;
+/**
+ * How a grid pages its records: json_config.pagination false lists them all on one page; page_sizes
+ * are the choices in its page size picker (one choice: no picker), page_size the one it opens with.
+ */
+export function gridPagingOf(config?: Record<string, unknown> | null): { paged: boolean; sizes: number[]; size: number } {
+  const picked = Array.isArray(config?.page_sizes) ? config.page_sizes.filter((n): n is number => (PAGE_SIZE_CHOICES as readonly unknown[]).includes(n)) : [];
+  const sizes = picked.length ? [...picked].sort((a, b) => a - b) : DEFAULT_PAGE_SIZES;
+  const size = sizes.includes(Number(config?.page_size)) ? Number(config?.page_size) : sizes[0];
+  return config?.pagination === false ? { paged: false, sizes: [NO_PAGES_MAX], size: NO_PAGES_MAX } : { paged: true, sizes, size };
+}
 export const RECORD_SLOTS = ['image', 'title', 'subtitle', 'badge', 'body', 'footer'] as const;
 export type RecordSlot = (typeof RECORD_SLOTS)[number];
 

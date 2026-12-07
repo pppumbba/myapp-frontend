@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Bold01, CheckCircle, Download01, Italic01, MagicWand01, Plus, Trash01, Underline01, Upload01 } from '@untitledui/icons';
 import { conditionProblem, ruleClasses, STYLE_COLOR_LABELS, STYLE_COLORS, styleRulesOf, type StyleColor, type StyleRule } from '../../render/cellStyles';
 import { ApiError } from '../../lib/api';
-import { GRID_VIEWS, GRID_VIEW_LABELS, gridViewOf, metaApi, RECORD_SLOTS, type GridViewName, type Meta, type MetaOption, type MetaParam, type MetaUse, type RecordSlot } from '../../lib/metaApi';
+import { GRID_VIEWS, GRID_VIEW_LABELS, gridPagingOf, gridViewOf, metaApi, DEFAULT_PAGE_SIZES, NO_PAGES_MAX, PAGE_SIZE_CHOICES, RECORD_SLOTS, type GridViewName, type Meta, type MetaOption, type MetaParam, type MetaUse, type RecordSlot } from '../../lib/metaApi';
 import { ComboField } from '../../components/ComboField';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { Alert, IconAction } from '../../components/ui';
@@ -25,7 +25,7 @@ import type { Matrix, MatrixConfig } from '../../lib/matrixApi';
 import { MENU_STYLES, menuSideOf, menuStyleOf, type MenuSide, type MenuStyle } from '../../components/AppSidebar';
 import { menuSurface, useMenuStyles, type MenuSettings } from '../../lib/menuStyle';
 import { mobileApi, mobilePreviewUrl, type MobileSettings } from '../../lib/mobileApi';
-import { appImageApi, appImageUrl, type AppImageKind, type AppImagePaths } from '../../lib/appImageApi';
+import { appImageApi, type AppImageKind, type AppImagePaths } from '../../lib/appImageApi';
 import { AppImage } from '../../components/AppArt';
 import { cx } from '@/utils/cx';
 import { t, tLabels } from '@/i18n';
@@ -1058,7 +1058,12 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
   const [frozen, setFrozen] = useState(config.frozen_columns ? String(config.frozen_columns) : '0');
   const [height, setHeight] = useState(config.height ? String(config.height) : '');
   const [width, setWidth] = useState(config.width ? String(config.width) : '');
-  const state = JSON.stringify([view, otherViews, rowNumbers, rowActions, rowHeight, frozen, height, width]);
+  // Paging: on unless json_config.pagination is false; the page sizes offered and the one it opens with.
+  const [paged, setPaged] = useState(config.pagination !== false);
+  const [pageSizes, setPageSizes] = useState<number[]>(() => gridPagingOf({ ...config, pagination: true }).sizes);
+  const [pageSize, setPageSize] = useState(() => gridPagingOf({ ...config, pagination: true }).size);
+  const openSize = pageSizes.includes(pageSize) ? pageSize : pageSizes[0];
+  const state = JSON.stringify([view, otherViews, rowNumbers, rowActions, rowHeight, frozen, height, width, paged, pageSizes, openSize]);
   const [saved, setSaved] = useState(state);
   const { busy, error, run } = useSaving();
   const dirty = state !== saved;
@@ -1078,6 +1083,10 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         frozen_columns: Number(frozen) || null,
         height: px(height),
         width: px(width),
+        // The defaults are saved as null, so the config only holds what was changed.
+        pagination: paged ? null : false,
+        page_sizes: JSON.stringify(pageSizes) === JSON.stringify(DEFAULT_PAGE_SIZES) ? null : pageSizes,
+        page_size: openSize === pageSizes[0] ? null : openSize,
       });
       setSaved(state);
     });
@@ -1152,6 +1161,35 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
             <Input label={t('Width (px)')} type="number" placeholder={t('Fills the page')} value={width} onChange={setWidth} />
           </div>
         </SettingRow>
+        <SettingRow title={t('Pagination')} hint={t('Off: every record on one page, up to {max}.', { max: NO_PAGES_MAX.toLocaleString() })}>
+          <Toggle aria-label={t('Pagination')} label={paged ? t('On') : t('Off')} isSelected={paged} onChange={setPaged} />
+        </SettingRow>
+        {paged && (
+          <>
+            <SettingRow title={t('Page sizes')} hint={t('The choices in the page size picker. Only one: no picker.')}>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1">
+                {PAGE_SIZE_CHOICES.map((n) => (
+                  <Checkbox
+                    key={n}
+                    label={String(n)}
+                    // The last one can't be taken away: a grid always has a page size.
+                    isDisabled={pageSizes.length === 1 && pageSizes.includes(n)}
+                    isSelected={pageSizes.includes(n)}
+                    onChange={(on) => setPageSizes((current) => (on ? [...current, n].sort((a, b) => a - b) : current.filter((x) => x !== n)))}
+                  />
+                ))}
+              </div>
+            </SettingRow>
+            <SettingRow title={t('Rows per page')} hint={t('How many records a page shows when the grid opens.')}>
+              <NativeSelect
+                aria-label={t('Rows per page')}
+                value={String(openSize)}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                options={pageSizes.map((n) => ({ value: String(n), label: String(n) }))}
+              />
+            </SettingRow>
+          </>
+        )}
       </div>
     </Panel>
   );
@@ -1444,7 +1482,7 @@ const packageIdFor = (code: string) =>
  */
 export function AppPicturePanel({ meta }: { meta: Meta }) {
   const [config, setConfig] = useState<Record<string, unknown>>(meta.json_config ?? {});
-  const [paths, setPaths] = useState<AppImagePaths>({ image_path: meta.image_path ?? null, cover_path: meta.cover_path ?? null, background_path: meta.background_path ?? null });
+  const [paths, setPaths] = useState<AppImagePaths>({ image_path: meta.image_path ?? null, cover_path: meta.cover_path ?? null, background_path: null });
   const [busy, setBusy] = useState<AppImageKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -1472,7 +1510,7 @@ export function AppPicturePanel({ meta }: { meta: Meta }) {
     });
 
   return (
-    <Panel title={t('Pictures')} description={t('The app’s logo, its card cover and the background behind its screens.')}>
+    <Panel title={t('Pictures')} description={t('The app’s logo and its card cover. The background behind its screens comes with its menu style.')}>
       <div className="divide-y divide-secondary">
         <AppPictureRow
           kind="icon"
@@ -1500,34 +1538,10 @@ export function AppPicturePanel({ meta }: { meta: Meta }) {
           onRemove={remove}
           onToggle={toggle}
         />
-        <AppPictureRow
-          kind="background"
-          title={t('Background')}
-          hint={t('Behind the screens; their panels turn frosted over it. Large, about 16 × 9. None: the plain page.')}
-          preview={(faded) => <BackgroundPreview url={appImageUrl(paths, 'background')} faded={faded} />}
-          has={!!paths.background_path}
-          shown={config.show_background !== false}
-          busy={busy}
-          onUpload={upload}
-          onRemove={remove}
-          onToggle={toggle}
-        />
       </div>
       <p className="mt-3 text-sm text-tertiary">{t('A PNG, JPG or WebP up to 5 MB each, cut to fit.')}</p>
       {error && <p className="mt-2 text-sm text-error-primary">{error}</p>}
     </Panel>
-  );
-}
-
-/** The app's background picture, small; with none, an empty frame. */
-function BackgroundPreview({ url, faded }: { url: string | null; faded: boolean }) {
-  const frame = cx('block aspect-video w-full max-w-xs shrink-0 overflow-hidden rounded-xl ring-1 ring-secondary transition-opacity', faded && 'opacity-35');
-  return url ? (
-    <span className={frame} aria-hidden="true">
-      <img src={url} alt="" className="size-full object-cover" />
-    </span>
-  ) : (
-    <span className={cx(frame, 'flex items-center justify-center bg-secondary text-xs text-quaternary')}>{t('None')}</span>
   );
 }
 

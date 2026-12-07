@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeftDouble, ChevronRightDouble, Circle, LogIn01 } from '@untitledui/icons';
 import { motion, useReducedMotion } from 'motion/react';
 import { Button as AriaButton, Link as AriaLink } from 'react-aria-components';
@@ -13,6 +13,8 @@ import { AppHeader } from './AppHeader';
 import { NotificationsMenu } from './NotificationsMenu';
 import { Messenger } from './messenger/Messenger';
 import { UserMenu } from './UserMenu';
+import { LiquidGlass, canUseLiquidGlass, liquidFrame, liquidMove } from './LiquidGlass';
+import { LensMagnifier } from './LensMagnifier';
 import { useAuth } from '../auth/AuthContext';
 import { MENU_WIDTH_PX, menuSurface, type MenuSettings } from '../lib/menuStyle';
 import { t } from '@/i18n';
@@ -160,7 +162,11 @@ const ON_RIGHT: Record<Exclude<MenuStyle, 'topbar' | 'header'>, { aside: string;
  * CSS variables (menuSurface) set on the layout; menu-style.css marks the items.
  */
 function customLook(s: MenuSettings, onRight: boolean) {
-  const { dark, glass, vars } = menuSurface(s);
+  const surface = menuSurface(s);
+  const { dark, vars } = surface;
+  // Liquid glass needs WebGL; without it the menu is frosted glass.
+  const liquid = surface.liquid && canUseLiquidGlass();
+  const glass = surface.glass && !liquid;
   const line = onRight ? 'md:border-r lg:border-r-0 lg:border-l' : 'md:border-r';
   return {
     aside: cx(
@@ -170,6 +176,8 @@ function customLook(s: MenuSettings, onRight: boolean) {
       // On a frame the menu is the frame's colour, unless it is glass over the frame.
       s.frame && !glass && 'lg:[background:transparent]',
       glass && 'menu-glass',
+      // The LiquidGlass canvas inside draws the menu on large screens (the phone drawer keeps its fill).
+      liquid && 'isolate lg:[background:transparent]',
       dark && 'dark-mode scheme-dark',
       s.edge === 'line' ? line : 'md:border-r lg:border-r-0',
       s.edge === 'shadow' && 'lg:shadow-lg lg:ring-1 lg:ring-secondary',
@@ -178,13 +186,15 @@ function customLook(s: MenuSettings, onRight: boolean) {
     column: 'lg:p-(--menu-gap)',
     gap: s.gap,
     // The backdrop, else the menu's own colour when framed.
-    frame: s.backdrop ? 'lg:[background:var(--menu-backdrop)]' : s.frame ? 'lg:[background:var(--menu-fill)]' : '',
+    // Under liquid glass the backdrop stays put as the page scrolls, so the texture the glass bends matches it.
+    frame: s.backdrop ? cx('lg:[background:var(--menu-backdrop)]', liquid && 'lg:bg-fixed') : s.frame ? 'lg:[background:var(--menu-fill)]' : '',
     // With a backdrop the screen lets it through: a light glass pane when framed, else nothing,
     // and menu-style.css turns the panels inside frosted.
     main: s.frame
       ? cx('lg:my-2 lg:rounded-xl lg:ring-1', s.backdrop ? 'menu-glass-pane lg:ring-white/15' : 'lg:bg-secondary lg:ring-secondary', onRight ? 'lg:ml-2' : 'lg:mr-2')
       : '',
     backdrop: !!s.backdrop,
+    liquid,
     width: MENU_WIDTH_PX[s.width],
     vars,
     item: s.item,
@@ -223,7 +233,7 @@ export function AppSidebar({
   menuSide?: MenuSide;
   /** A menu style meta's settings; when set they replace menuStyle (side menus only). */
   customMenu?: MenuSettings | null;
-  /** The app's background picture (a URL), behind its screens; their panels turn frosted over it. */
+  /** The menu style's background picture (a URL), behind the screens; their panels turn frosted over it. */
   background?: string | null;
   children: ReactNode;
 }) {
@@ -298,6 +308,26 @@ export function AppSidebar({
   const growing = folding && foldWidth === fullWidth;
   const toggleButton = useDraggableToggle(look.gap + 68);
 
+  // A menu style with liquid glass: one canvas per menu box, large screens only.
+  const liquidGlass = custom?.liquid ? <LiquidGlass className="hidden lg:block" picture={background} gradient={customMenu?.backdrop ?? null} /> : null;
+  // ...and the current item's highlight a clear liquid lens that magnifies the menu under it. Memoized, so
+  // the memoized menu lists don't render again on every fold step.
+  const lensGradient = customMenu?.backdrop ?? null;
+  const lensKey = lensGradient ? `${lensGradient.from}|${lensGradient.to}|${lensGradient.angle}` : '';
+  // Only a filled mark (pill, bar) becomes a lens; an underline or plain current item stays as it is.
+  const itemLens = !!custom?.liquid && (custom.item === 'pill' || custom.item === 'bar');
+  const lens = useMemo(
+    () =>
+      itemLens ? (
+        <>
+          <LiquidGlass className="hidden lg:block" picture={background} gradient={lensGradient} veil={0.35} zoom={0.1} frost={0} boost={1} />
+          <LensMagnifier className="hidden lg:block" />
+        </>
+      ) : null,
+    // lensGradient is read through lensKey, so a new object with the same colours keeps the lens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [itemLens, background, lensKey],
+  );
   const fullRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLElement>(null);
   useFoldSlide(fullRef, railRef, folding, aim);
@@ -313,14 +343,16 @@ export function AppSidebar({
         withToggle && folding && (growing ? 'menu-folding menu-folding-in' : 'menu-folding'),
         !withToggle && 'lg:w-(--width)',
         look.aside,
+        liquidGlass && 'relative',
         hide && 'hidden',
       )}
     >
+      {withToggle && liquidGlass}
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-4 lg:px-4">
         <div className="min-w-0 flex-1">{logo}</div>
       </div>
 
-      <FullMenuNav label={label} items={items} activeUrl={activeUrl} />
+      <FullMenuNav label={label} items={items} activeUrl={activeUrl} lens={lens} />
 
       <div className="flex shrink-0 flex-col gap-2 border-t border-secondary px-3 py-3">
         {footerItems.length > 0 && (
@@ -360,15 +392,17 @@ export function AppSidebar({
         look.aside,
         bare && 'blur-in lg:rounded-full lg:py-2 [&_a]:rounded-full [&_button]:rounded-full',
         motion && cx('menu-rail-cross absolute', motion === 'in' && 'menu-rail-cross-in', motion === 'out' && 'menu-rail-cross-out'),
+        liquidGlass && !bare && !motion && 'relative',
         hide && 'hidden',
       )}
       // Over the menu exactly: inside the column's padding (floating, custom gap), not at its edge.
       style={bare ? ({ '--i': 1 } as React.CSSProperties) : motion ? { top: look.gap, bottom: look.gap, height: 'auto', [onRight ? 'right' : 'left']: look.gap } : undefined}
     >
+      {!bare && liquidGlass}
       {/* Level with the full menu's logo, and its first icon with the full menu's first. */}
       {!bare && <div className="mt-[3px] mb-[19px] shrink-0">{logoMark}</div>}
 
-      <RailNav label={label} items={items} activeUrl={activeUrl} onExpand={expand} bare={bare} />
+      <RailNav label={label} items={items} activeUrl={activeUrl} onExpand={expand} bare={bare} lens={bare ? undefined : lens} />
 
       {!bare && (
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-secondary pt-3">
@@ -618,11 +652,31 @@ const sameMark = (a: Mark | null, b: Mark | null) => a === b || (!!a && !!b && a
 /**
  * Slides the highlight from where it was to where it is drawn now: it keeps its size and just
  * moves (no stretching or overshoot). Only transforms move, so a busy page doesn't make it stutter.
+ * A liquid lens (stretchy) instead stretches along the way like a drop, overshoots a little and
+ * settles, the further it goes the more.
  */
-function spring(el: HTMLElement, axis: 'x' | 'y', before: Mark, next: Mark) {
+function spring(el: HTMLElement, axis: 'x' | 'y', before: Mark, next: Mark, stretchy = false) {
   const p0 = axis === 'y' ? before.y : before.x;
   const p1 = axis === 'y' ? next.y : next.x;
   if (p0 === p1) return;
+  if (stretchy) {
+    const d = p0 - p1;
+    const k = Math.min(0.45, Math.abs(d) / 260);
+    const move = (at: number) => (axis === 'y' ? `translateY(${at}px)` : `translateX(${at}px)`);
+    // Long along the way it moves, thin across it; then squashed for a moment as it lands.
+    const scale = (along: number, across: number) => (axis === 'y' ? `scale(${across}, ${along})` : `scale(${along}, ${across})`);
+    el.animate(
+      [
+        { transform: `${move(d)} ${scale(1, 1)}`, transformOrigin: 'center' },
+        { offset: 0.35, transform: `${move(d * 0.45)} ${scale(1 + k * 1.6, 1 - k * 0.3)}`, transformOrigin: 'center' },
+        { offset: 0.7, transform: `${move(-d * 0.04)} ${scale(1 - k * 0.25, 1 + k * 0.12)}`, transformOrigin: 'center' },
+        { transform: `${move(0)} ${scale(1, 1)}`, transformOrigin: 'center' },
+      ],
+      { duration: 700, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)' },
+    );
+    liquidMove(el);
+    return;
+  }
   // Drawn at the new place; it starts offset back to the old one and slides home.
   const from = axis === 'y' ? `translateY(${p0 - p1}px)` : `translateX(${p0 - p1}px)`;
   el.animate([{ transform: from }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
@@ -641,6 +695,7 @@ function SpringList({
   items,
   markClassName,
   markStyle,
+  lens,
   children,
 }: {
   axis?: 'x' | 'y';
@@ -648,6 +703,8 @@ function SpringList({
   items: Item[];
   markClassName?: string;
   markStyle?: React.CSSProperties;
+  /** A liquid glass drawn as the highlight (a liquid menu style): it springs with a stretch. */
+  lens?: ReactNode;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -664,13 +721,16 @@ function SpringList({
     return box && el ? markOf(el, box) : null;
   }, [pending]);
 
+  const hovering = useLensFollow(root, blob, last, axis, !!lens);
+
   useLayoutEffect(() => {
     const next = find();
     const before = last.current;
     last.current = next;
     setMark((m) => (sameMark(m, next) ? m : next));
-    if (blob.current && before && next && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) spring(blob.current, axis, before, next);
-  }, [find, activeUrl, items, axis]);
+    // Under the pointer the lens is already where it should be (useLensFollow keeps it there).
+    if (blob.current && before && next && !hovering.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) spring(blob.current, axis, before, next, !!lens);
+  }, [find, activeUrl, items, axis, lens]);
 
   // A group opening or the menu changing width moves the items: follow them without springing.
   useEffect(() => {
@@ -692,22 +752,135 @@ function SpringList({
   };
 
   return (
-    <div ref={root} className="spring-marked relative" onClickCapture={onClickCapture}>
+    <div ref={root} className={cx('spring-marked relative', lens && 'spring-lens')} onClickCapture={onClickCapture}>
       {mark && (
         <span
           ref={blob}
           aria-hidden="true"
-          className={cx('spring-mark pointer-events-none absolute will-change-transform', axis === 'y' ? 'origin-top' : 'origin-left', markClassName)}
+          className={cx(
+            'spring-mark pointer-events-none absolute will-change-transform',
+            axis === 'y' ? 'origin-top' : 'origin-left',
+            // On large screens over the items, its glass hiding them and its copy of them magnified
+            // (LensMagnifier); below that the usual highlight under their text.
+            lens && 'spring-mark-liquid -z-1 lg:z-1',
+            markClassName,
+          )}
           style={{ left: mark.x, top: mark.y, width: mark.w, height: mark.h, ...markStyle }}
-        />
+        >
+          {lens}
+        </span>
       )}
       {children}
     </div>
   );
 }
 
+/**
+ * A liquid lens follows the pointer over the list: it glides after it on a spring, stretching
+ * with its speed like a drop, kept within the items, and springs back to the current item when
+ * the pointer leaves. Moved by an inline transform from where it is drawn (the current item), so
+ * when that changes under the pointer (a click) the lens stays put. Mouse and pen only; off when
+ * motion is turned down. Answers whether the pointer is over the list.
+ */
+function useLensFollow(
+  root: React.RefObject<HTMLDivElement | null>,
+  blob: React.RefObject<HTMLSpanElement | null>,
+  last: React.RefObject<Mark | null>,
+  axis: 'x' | 'y',
+  enabled: boolean,
+) {
+  const hovering = useRef(false);
+  useEffect(() => {
+    const box = root.current;
+    if (!enabled || !box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const along = (m: Mark | null) => (m ? (axis === 'y' ? m.y : m.x) : 0);
+    const length = (m: Mark | null) => (m ? (axis === 'y' ? m.h : m.w) : 0);
+    // Offset from where the lens is drawn, and its speed, in px.
+    let offset = 0;
+    let speed = 0;
+    let target = 0;
+    let pointer = 0;
+    let base = along(last.current);
+    let frame = 0;
+    let range: [number, number] = [0, 0];
+
+    /** Where the items start and end along the list, so the lens never leaves them. */
+    const measure = () => {
+      const rows = [...box.querySelectorAll<HTMLElement>('a[href], summary, button')].map((el) => markOf(el, box)).filter((m): m is Mark => !!m);
+      range = rows.length ? [Math.min(...rows.map(along)), Math.max(...rows.map((m) => along(m) + length(m)))] : [0, 0];
+    };
+    const aim = () => {
+      const size = length(last.current);
+      const at = Math.min(Math.max(pointer - size / 2, range[0]), Math.max(range[0], range[1] - size));
+      target = hovering.current ? at - base : 0;
+    };
+    const step = () => {
+      frame = 0;
+      const el = blob.current;
+      if (!el) return;
+      // The current item moved under the lens (a click, a group opening): keep it where it was.
+      const now = along(last.current);
+      if (now !== base) {
+        offset -= now - base;
+        base = now;
+        aim();
+      }
+      speed = (speed + (target - offset) * 0.16) * 0.74;
+      offset += speed;
+      const settled = !hovering.current && Math.abs(offset) < 0.3 && Math.abs(speed) < 0.3;
+      if (settled) {
+        offset = 0;
+        speed = 0;
+        el.style.removeProperty('transform');
+        el.style.removeProperty('transform-origin');
+      } else {
+        const stretch = Math.min(0.35, Math.abs(speed) / 40);
+        const scale = axis === 'y' ? `scale(${1 - stretch * 0.35}, ${1 + stretch})` : `scale(${1 + stretch}, ${1 - stretch * 0.35})`;
+        el.style.transformOrigin = 'center';
+        el.style.transform = `${axis === 'y' ? 'translateY' : 'translateX'}(${offset}px) ${scale}`;
+      }
+      liquidFrame(el);
+      if (!settled) frame = requestAnimationFrame(step);
+    };
+    const run = () => {
+      if (!frame) frame = requestAnimationFrame(step);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const rect = box.getBoundingClientRect();
+      pointer = axis === 'y' ? e.clientY - rect.top : e.clientX - rect.left;
+      if (!hovering.current) {
+        hovering.current = true;
+        base = along(last.current);
+        measure();
+        // A spring already running takes over from where it is.
+        blob.current?.getAnimations().forEach((a) => a.cancel());
+      }
+      aim();
+      run();
+    };
+    const onLeave = () => {
+      hovering.current = false;
+      aim();
+      run();
+    };
+    box.addEventListener('pointermove', onMove);
+    box.addEventListener('pointerleave', onLeave);
+    return () => {
+      box.removeEventListener('pointermove', onMove);
+      box.removeEventListener('pointerleave', onLeave);
+      if (frame) cancelAnimationFrame(frame);
+      hovering.current = false;
+      blob.current?.style.removeProperty('transform');
+      blob.current?.style.removeProperty('transform-origin');
+    };
+  }, [root, blob, last, axis, enabled]);
+  return hovering;
+}
+
 /** The rail's items with the springing highlight. Bare (the header style's rail): round, and the icons arrive one after another. */
-function SpringRailList({ items, activeUrl, onExpand, bare = false }: { items: Item[]; activeUrl?: string; onExpand: () => void; bare?: boolean }) {
+function SpringRailList({ items, activeUrl, onExpand, bare = false, lens }: { items: Item[]; activeUrl?: string; onExpand: () => void; bare?: boolean; lens?: ReactNode }) {
   const enter = (i: number) => (bare ? ({ '--i': i + 2 } as React.CSSProperties) : undefined);
   return (
     <SpringList
@@ -715,6 +888,7 @@ function SpringRailList({ items, activeUrl, onExpand, bare = false }: { items: I
       items={items}
       markClassName={bare ? 'blur-in rounded-full' : 'rounded-md'}
       markStyle={enter(Math.max(0, items.findIndex((item) => isCurrent(item, activeUrl))))}
+      lens={lens}
     >
       {/* Spaced as the full menu's list (NavList: py-4, rows 36px + 1px each side, dividers py-2),
           its icons on the same line, so folding only slides them (see useFoldSlide). */}
@@ -903,11 +1077,11 @@ function useEdgeShrink() {
 }
 
 /** The full menu's list: scrolls with no scrollbar, its edge items shrinking away. */
-const FullMenuNav = memo(function FullMenuNav({ label, items, activeUrl }: { label: string; items: Item[]; activeUrl?: string }) {
+const FullMenuNav = memo(function FullMenuNav({ label, items, activeUrl, lens }: { label: string; items: Item[]; activeUrl?: string; lens?: ReactNode }) {
   const nav = useEdgeShrink();
   return (
     <nav ref={nav} aria-label={label} className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      <SpringList activeUrl={activeUrl} items={items} markClassName="rounded-md">
+      <SpringList activeUrl={activeUrl} items={items} markClassName="rounded-md" lens={lens}>
         <NavList activeUrl={activeUrl} items={items} className="px-3 py-4" />
       </SpringList>
     </nav>
@@ -915,11 +1089,11 @@ const FullMenuNav = memo(function FullMenuNav({ label, items, activeUrl }: { lab
 });
 
 /** The rail's icons: scrolls with no scrollbar, its edge icons shrinking away. */
-const RailNav = memo(function RailNav({ label, items, activeUrl, onExpand, bare }: { label: string; items: Item[]; activeUrl?: string; onExpand: () => void; bare: boolean }) {
+const RailNav = memo(function RailNav({ label, items, activeUrl, onExpand, bare, lens }: { label: string; items: Item[]; activeUrl?: string; onExpand: () => void; bare: boolean; lens?: ReactNode }) {
   const nav = useEdgeShrink();
   return (
     <nav ref={nav} aria-label={label} className="no-scrollbar min-h-0 w-full flex-1 overflow-y-auto">
-      <SpringRailList items={items} activeUrl={activeUrl} onExpand={onExpand} bare={bare} />
+      <SpringRailList items={items} activeUrl={activeUrl} onExpand={onExpand} bare={bare} lens={lens} />
     </nav>
   );
 });

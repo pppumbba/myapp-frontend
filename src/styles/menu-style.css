@@ -23,6 +23,18 @@
   background-color: color-mix(in srgb, currentColor 6%, transparent);
 }
 
+/* A brand line on the item's left edge, inset from top and bottom, with no fill. */
+[data-menu-item="sideline"] aside nav a[aria-current="page"] {
+  border-radius: 0;
+  background: linear-gradient(var(--color-fg-brand-primary), var(--color-fg-brand-primary)) left center / 2px calc(100% - 0.75rem) no-repeat;
+}
+
+/* A brand line under the item, inset from its sides; drawn as a background so it keeps any box-shadow. */
+[data-menu-item="underline"] aside nav a[aria-current="page"] {
+  border-radius: 0;
+  background: linear-gradient(var(--color-fg-brand-primary), var(--color-fg-brand-primary)) bottom center / calc(100% - 1.5rem) 2px no-repeat;
+}
+
 [data-menu-item="plain"] aside nav a[aria-current="page"] {
   font-weight: 600;
 }
@@ -64,6 +76,7 @@
 
 .spring-marked.spring-marked a[aria-current="page"] {
   box-shadow: none;
+  background-image: none;
 }
 
 /* The highlight takes the current look of the menu it is in. */
@@ -79,6 +92,16 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   box-shadow: inset 3px 0 0 var(--color-fg-brand-primary);
   background-color: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+[data-menu-item="sideline"] .spring-mark {
+  border-radius: 0;
+  background: linear-gradient(var(--color-fg-brand-primary), var(--color-fg-brand-primary)) left center / 2px calc(100% - 0.75rem) no-repeat;
+}
+
+[data-menu-item="underline"] .spring-mark {
+  border-radius: 0;
+  background: linear-gradient(var(--color-fg-brand-primary), var(--color-fg-brand-primary)) bottom center / calc(100% - 1.5rem) 2px no-repeat;
 }
 
 [data-menu-item="plain"] .spring-mark {
@@ -147,5 +170,32 @@
   [data-menu-backdrop] main .bg-primary:not(.bg-primary .bg-primary),
   [data-menu-backdrop] .sidebar-fixed aside.bg-primary:not([class*='bg-transparent']) {
     background-color: var(--color-bg-primary);
+  }
+}
+
+/* A liquid menu's current-item highlight is a lens (LiquidGlass inside it) on large screens: no fill of its own. */
+@media (min-width: 1024px) {
+  .spring-marked .spring-mark.spring-mark-liquid {
+    background-color: transparent;
+    /* Lifted off the menu, so the lens reads as a separate drop of glass even over a plain colour. */
+    box-shadow:
+      0 1px 2px rgb(16 24 40 / 0.1),
+      0 4px 10px -2px rgb(16 24 40 / 0.14);
+  }
+
+  /* Dark menus glow instead of casting a shadow (as cards do in dark mode). */
+  .dark-mode .spring-marked .spring-mark.spring-mark-liquid {
+    box-shadow:
+      0 0 0 0.5px rgb(255 255 255 / 0.12),
+      0 2px 10px -2px rgb(255 255 255 / 0.12);
+  }
+}
+
+/* The lens follows the pointer, so the item under it doesn't mark its hover again. */
+@media (min-width: 1024px) {
+  .spring-marked.spring-lens.spring-lens a:hover,
+  .spring-marked.spring-lens.spring-lens summary:hover,
+  .spring-marked.spring-lens.spring-lens button:hover {
+    background-color: transparent;
   }
 }

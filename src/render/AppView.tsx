@@ -155,7 +155,8 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
   const screenList = useScreens();
   const menuStyles = useMenuStyles();
   // A picked menu style that is gone or turned off falls back to the built-in style.
-  const customMenu = menuStyles?.find((s) => s.id === Number(def.meta.json_config?.menu_style_meta_id))?.menu ?? null;
+  const customStyle = menuStyles?.find((s) => s.id === Number(def.meta.json_config?.menu_style_meta_id)) ?? null;
+  const customMenu = customStyle?.menu ?? null;
   const menu = useMemo(() => allowedMenu(def.params, (id) => can(id, 'view')), [def.params, can]);
   const all = screens(menu);
   const paths = useMemo(() => new Map((screenList ?? []).map((s) => [s.id, s.path])), [screenList]);
@@ -198,7 +199,8 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
         menuStyle={menuStyle}
         menuSide={menuSideOf(def.meta.json_config?.menu_side)}
         customMenu={customMenu}
-        background={def.meta.json_config?.show_background !== false ? appImageUrl(def.meta, 'background') : null}
+        // The background picture comes with the menu style.
+        background={customStyle ? appImageUrl(customStyle, 'background') : null}
         logo={
           <Link to={home} aria-label={t("Home")} className={`flex items-center gap-2.5 ${homeLink}`}>
             {mark}

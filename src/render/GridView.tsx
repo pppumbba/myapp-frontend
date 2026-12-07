@@ -44,7 +44,7 @@ import { useAuth } from "../auth/AuthContext";
 import type { Ability } from "../lib/accessApi";
 import { ApiError } from "../lib/api";
 import { dataApi, type DataRow, type Page } from "../lib/dataApi";
-import { GRID_VIEWS, GRID_VIEW_LABELS, gridViewButtons, gridViewOf, type GridViewName, type MetaAction, type MetaParam } from "../lib/metaApi";
+import { GRID_VIEWS, GRID_VIEW_LABELS, gridPagingOf, gridViewButtons, gridViewOf, type GridViewName, type MetaAction, type MetaParam } from "../lib/metaApi";
 import { Alert, IconAction } from "../components/ui";
 import { useFillHeight } from "./useFillHeight";
 import { ContextMenu, pointOf, type MenuEntry, type MenuPoint } from "../components/ContextMenu";
@@ -859,7 +859,9 @@ export function GridView({
   );
 
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
+  // The builder's paging (json_config.pagination, page_sizes, page_size); a grid without pages loads all its records at once.
+  const paging = gridPagingOf(meta.json_config);
+  const [perPage, setPerPage] = useState(paging.size);
   // What the rows are searched by: set by Enter, not while typing, so typing sends no requests.
   // Emptying the box shows all rows again at once.
   const [search, setSearch] = useState("");
@@ -2039,6 +2041,8 @@ export function GridView({
               page={result.current_page}
               total={Math.max(1, result.last_page)}
               pageSize={perPage}
+              pageSizes={paging.sizes}
+              paged={paging.paged}
               onPageChange={(p) => setPage(Math.max(1, p))}
               onPageSizeChange={setPerPage}
               onRefresh={() => {

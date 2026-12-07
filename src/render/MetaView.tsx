@@ -19,6 +19,7 @@ import { WorkspaceView } from './WorkspaceView';
 import { presetOf, useMetaDef, type MetaDef, type Preset } from './definitions';
 import { ThemeView } from './ThemeView';
 import { MenuStylePreview, menuSettingsOf } from '../pages/metas/MenuStyleDesigner';
+import { appImageUrl } from '../lib/appImageApi';
 import { useAuth } from '../auth/AuthContext';
 import { useBreakpoint } from '@/hooks/use-breakpoint';
 import { tabStyleOf } from './tabStyle';
@@ -88,7 +89,7 @@ export function MetaView({ metaId, depth = 0, preset: given, fill }: { metaId: n
     case 'menu_style':
       return (
         <div className="max-w-xl">
-          <MenuStylePreview menu={menuSettingsOf(def.meta)} />
+          <MenuStylePreview menu={menuSettingsOf(def.meta)} picture={appImageUrl(def.meta, 'background')} />
         </div>
       );
     case 'app':

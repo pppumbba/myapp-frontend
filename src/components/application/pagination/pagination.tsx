@@ -270,6 +270,10 @@ interface PaginationCardMinimalProps {
     refreshing?: boolean;
     /** The number of records on every page together: shows which of them this page holds. */
     records?: number;
+    /** The choices in the page size picker; with one choice there is no picker. */
+    pageSizes?: number[];
+    /** False: every record is on the one page, so only the count and refresh show. */
+    paged?: boolean;
 }
 
 const RefreshSpinning = ({ className }: { className?: string }) => <RefreshCw01 className={cx(className, "animate-spin motion-reduce:animate-none")} />;
@@ -328,6 +332,8 @@ export const PaginationCardMinimal = ({
     onRefresh,
     refreshing,
     records,
+    pageSizes = [10, 25, 50, 100],
+    paged = true,
 }: PaginationCardMinimalProps) => {
     const refresh = onRefresh && (
         <Button
@@ -344,37 +350,41 @@ export const PaginationCardMinimal = ({
             }}
         />
     );
+    const count = records !== undefined && (
+        <p className="text-sm whitespace-nowrap text-tertiary tabular-nums">
+            {records
+                ? t("{from}–{to} of {count} records", {
+                      from: ((page - 1) * pageSize + 1).toLocaleString(),
+                      to: Math.min(page * pageSize, records).toLocaleString(),
+                      count: records.toLocaleString(),
+                  })
+                : t("{count} records", { count: 0 })}
+        </p>
+    );
+    if (!paged) {
+        return (
+            <div className={cx("flex items-center gap-2 border-t border-secondary px-4 py-2 md:px-6", className)}>
+                {count}
+                <div className="ml-auto flex items-center">{refresh}</div>
+            </div>
+        );
+    }
     return (
         <div className={cx("border-t border-secondary px-4 py-2 md:px-6", className)}>
             <MobilePagination page={page} total={total} onPageChange={onPageChange} refresh={refresh} records={records} />
 
             <nav aria-label={t("Pagination")} className="hidden items-center gap-2 md:flex">
-                {records !== undefined && (
-                    <p className="text-sm whitespace-nowrap text-tertiary tabular-nums">
-                        {records
-                            ? t("{from}–{to} of {count} records", {
-                                  from: ((page - 1) * pageSize + 1).toLocaleString(),
-                                  to: Math.min(page * pageSize, records).toLocaleString(),
-                                  count: records.toLocaleString(),
-                              })
-                            : t("{count} records", { count: 0 })}
-                    </p>
-                )}
+                {count}
                 <div className="ml-auto flex items-center gap-2">
                     <PageJump page={page} total={total} onPageChange={onPageChange} />
-                    {/* Only where the page size can change. */}
-                    {onPageSizeChange && (
+                    {/* Only where the page size can change, and there is more than one size to pick. */}
+                    {onPageSizeChange && pageSizes.length > 1 && (
                         <Select
                             aria-label={t("Page size")}
                             value={pageSize}
                             onChange={(value) => onPageSizeChange(value as number)}
                             size="sm"
-                            items={[
-                                { label: t("{count} per page", { count: 10 }), id: 10 },
-                                { label: t("{count} per page", { count: 25 }), id: 25 },
-                                { label: t("{count} per page", { count: 50 }), id: 50 },
-                                { label: t("{count} per page", { count: 100 }), id: 100 },
-                            ]}
+                            items={pageSizes.map((n) => ({ label: t("{count} per page", { count: n }), id: n }))}
                         >
                             {(item) => (
                                 <Select.Item id={item.id} key={item.id}>

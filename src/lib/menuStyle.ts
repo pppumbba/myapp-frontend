@@ -11,13 +11,15 @@ export interface MenuSettings {
   gap: 0 | 8 | 12 | 16;
   width: 'narrow' | 'default' | 'wide';
   /** How the current item is marked. */
-  item: 'pill' | 'bar' | 'plain';
+  item: 'pill' | 'bar' | 'sideline' | 'underline' | 'plain';
   /** The screen sits as a rounded panel inside a frame the menu's colour. */
   frame: boolean;
   /** The colours a gradient background runs between. */
   gradient: MenuGradient;
   /** See-through and blurred, so the backdrop shows through. */
   glass: boolean;
+  /** What the glass does to the backdrop: frost blurs it, liquid bends it at the rim (LiquidGlass, WebGL). */
+  glass_kind: 'frost' | 'liquid';
   /** A gradient painted on the app's frame, behind the menu. */
   backdrop: MenuGradient | null;
 }
@@ -34,6 +36,8 @@ export interface MenuStyleMeta {
   code: string;
   name: string;
   menu: MenuSettings;
+  /** The picture behind the screens of the apps using this style (app-images/{file}), or none. */
+  background_path?: string | null;
 }
 
 /** The Classic menu. */
@@ -47,6 +51,7 @@ export const BASE_MENU: MenuSettings = {
   frame: false,
   gradient: { from: 'brand', to: '#ec4899', angle: 135 },
   glass: false,
+  glass_kind: 'frost',
   backdrop: null,
 };
 
@@ -59,20 +64,13 @@ export const BACKDROP_PRESETS: { name: string; gradient: MenuGradient }[] = [
 ];
 export const MENU_ANGLES: MenuGradient['angle'][] = [0, 45, 90, 135, 180];
 
-/** The built-in side styles as settings: where a new style starts from, and what their sketches draw. */
-export const MENU_STARTS: Record<'classic' | 'floating' | 'inset' | 'dark', MenuSettings> = {
-  classic: BASE_MENU,
-  floating: { ...BASE_MENU, edge: 'shadow', radius: 'lg', gap: 12 },
-  inset: { ...BASE_MENU, background: 'subtle', edge: 'none', frame: true },
-  dark: { ...BASE_MENU, background: 'dark' },
-};
-
 export const MENU_BACKGROUNDS = ['surface', 'subtle', 'brand', 'dark', 'gradient'] as const;
 export const MENU_EDGES: MenuSettings['edge'][] = ['line', 'shadow', 'none'];
 export const MENU_RADII: MenuSettings['radius'][] = ['none', 'sm', 'md', 'lg'];
 export const MENU_GAPS: MenuSettings['gap'][] = [0, 8, 12, 16];
 export const MENU_WIDTHS: MenuSettings['width'][] = ['narrow', 'default', 'wide'];
-export const MENU_ITEMS: MenuSettings['item'][] = ['pill', 'bar', 'plain'];
+export const MENU_GLASS_KINDS: MenuSettings['glass_kind'][] = ['frost', 'liquid'];
+export const MENU_ITEMS: MenuSettings['item'][] = ['pill', 'bar', 'sideline', 'underline', 'plain'];
 
 const RADIUS_PX: Record<MenuSettings['radius'], number> = { none: 0, sm: 6, md: 10, lg: 14 };
 /** The expanded menu's width; default is AppSidebar's own. */
@@ -115,7 +113,7 @@ export function gradientCss(g: MenuGradient, tint?: number): string {
  * property is resolved where the property is set (the layout, in light tokens), so
  * var(--color-bg-primary) would come out white even under .dark-mode.
  */
-export function menuSurface(s: MenuSettings): { dark: boolean; glass: boolean; vars: Record<string, string> } {
+export function menuSurface(s: MenuSettings): { dark: boolean; glass: boolean; liquid: boolean; vars: Record<string, string> } {
   const solid =
     s.background === 'subtle' ? 'var(--color-bg-secondary)'
     : s.background === 'brand' ? 'var(--color-brand-600)'
@@ -140,6 +138,7 @@ export function menuSurface(s: MenuSettings): { dark: boolean; glass: boolean; v
   return {
     dark: seen !== null && seen < DARK_BELOW,
     glass: s.glass,
+    liquid: s.glass && s.glass_kind === 'liquid',
     vars: {
       '--menu-bg': solid,
       '--menu-solid': solid,
