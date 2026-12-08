@@ -36,12 +36,12 @@ export function WorkflowCanvasModal({ id, name, onClose }: { id: number; name: s
   }, [id]);
 
   return (
-    <Modal title={name} onClose={onClose} size="xl">
+    <Modal title={name} onClose={onClose} size="full">
       <div className="modal-split space-y-4">
         <div className="modal-scroll">
           {error && <Alert>{error}</Alert>}
           {meta ? (
-            <WorkflowDesigner meta={meta} options={options} />
+            <WorkflowDesigner meta={meta} options={options} fill />
           ) : (
             !error && <div className="h-[30rem] animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" aria-label={t('Loading')} />
           )}

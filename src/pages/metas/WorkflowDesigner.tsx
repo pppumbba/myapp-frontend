@@ -44,7 +44,8 @@ const defaultSpot = (i: number): Point => ({ x: 130 + (i % 4) * 220, y: 50 + Mat
  * start circle's) onto another box to add a transition. Double-click a box or an arrow to
  * edit it. Positions are saved in the workflow meta's json_config.layout.
  */
-export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaOption[] }) {
+/** fill: the canvas takes the window's height (a full-size modal) instead of a fixed one. */
+export function WorkflowDesigner({ meta, options, fill = false }: { meta: Meta; options: MetaOption[]; fill?: boolean }) {
   const [statuses, setStatuses] = useState<WfmStatus[]>([]);
   const [transitions, setTransitions] = useState<WfmTransition[]>([]);
   const [layout, setLayout] = useState<WorkflowLayout>({});
@@ -190,7 +191,6 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
   if (loading) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
 
   const forms = options.filter((o) => o.type === 'form');
-  const grids = options.filter((o) => o.type === 'datagrid');
   const statusName = (id: number | null) => (id ? (statuses.find((s) => s.id === id)?.name ?? `#${id}`) : 'Start');
 
   return (
@@ -225,7 +225,7 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
 
       <div
         ref={canvas}
-        className="relative h-[30rem] overflow-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] select-none"
+        className={`relative ${fill ? 'h-[calc(100dvh-20rem)] min-h-[16rem]' : 'h-[30rem]'} overflow-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] select-none`}
         style={{ backgroundImage: 'radial-gradient(var(--color-border-secondary) 1px, transparent 1px)', backgroundSize: '20px 20px' }}
       >
         <div className="relative" style={{ width: size.w, height: size.h }}>
@@ -383,7 +383,6 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
       {editingTransition && (
         <TransitionEditor
           transition={editingTransition}
-          grids={grids}
           statusName={statusName}
           onClose={() => setEditingTransition(null)}
           onSave={async (input) => {
@@ -600,14 +599,12 @@ function StatusEditor({
  */
 function TransitionEditor({
   transition,
-  grids,
   statusName,
   onClose,
   onSave,
   onDelete,
 }: {
   transition: WfmTransition;
-  grids: MetaOption[];
   statusName: (id: number | null) => string;
   onClose: () => void;
   onSave: (input: Partial<WfmTransition>) => Promise<void>;
@@ -615,7 +612,6 @@ function TransitionEditor({
 }) {
   const [criteria, setCriteria] = useState(transition.criteria ?? '');
   const [usable, setUsable] = useState(transition.is_transition);
-  const [source, setSource] = useState(transition.source_id ? String(transition.source_id) : '');
   const [roleIds, setRoleIds] = useState<number[]>(transition.role_ids ?? []);
   const [roles, setRoles] = useState<Role[] | null>(null);
   const save = useSave();
@@ -638,7 +634,6 @@ function TransitionEditor({
       onSave({
         criteria: criteria.trim() || null,
         is_transition: usable,
-        source_id: source ? Number(source) : null,
         ...(roles ? { role_ids: roleIds } : {}),
       }),
     );
@@ -659,14 +654,6 @@ function TransitionEditor({
             isInvalid={!!save.fe('criteria')}
             hint={save.fe('criteria')}
             tooltip={t("Only offered when this holds. Use the record’s fields (totalAmount or total_amount), sessionUserId, sessionUserName, sessionUserEmail, today, now; == != > < >= <=, && || !, + - * /. Empty: always.")}
-          />
-          <MetaLookupField
-            label={t("Offered in")}
-            placeholder={t("Everywhere")}
-            value={source}
-            onChange={setSource}
-            labelTooltip={t("The grid this move shows in. Everywhere: every grid run by this workflow.")}
-            items={metaChoices(grids)}
           />
           <Toggle label={t("People can use it")} tooltip={t("Off: only drawn in the diagram, as a dashed line.")} isSelected={usable} onChange={setUsable} />
           {roles && <RoleLines roles={roles} picked={roleIds} onChange={setRoleIds} who={t('this move')} empty={t('No roles: everyone can use this move.')} />}
