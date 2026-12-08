@@ -82,6 +82,8 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
   const messagesPage = useMessagesHref();
   const [isOpen, setOpen] = useState(false);
   const [view, setView] = useState<View>({ kind: 'list' });
+  // The AI assistant's row, only while the server has an API key for it.
+  const assistantOn = !!useAuth().access?.assistant;
   const sound = user.preferences?.chat_sound !== false;
   const m = useMessenger({ userId: user.id, visible: isOpen && view.kind === 'chat', sound });
   const launcher = useRef<HTMLButtonElement>(null);
@@ -115,7 +117,7 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
         setView({ kind: 'chat' });
       } else {
         openChat(null);
-        setView(target === 'group' ? { kind: 'group' } : target === 'assistant' ? { kind: 'assistant' } : { kind: 'list' });
+        setView(target === 'group' ? { kind: 'group' } : target === 'assistant' && assistantOn ? { kind: 'assistant' } : { kind: 'list' });
       }
     };
     window.addEventListener(SHOW_CHAT, onShow);
@@ -174,7 +176,7 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
               }}
               onOpen={show}
               onNewGroup={() => setView({ kind: 'group' })}
-              onAssistant={() => setView({ kind: 'assistant' })}
+              onAssistant={assistantOn ? () => setView({ kind: 'assistant' }) : undefined}
               onStarted={(chat) => {
                 m.upsert(chat);
                 show(chat.id);

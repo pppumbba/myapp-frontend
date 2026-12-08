@@ -29,6 +29,8 @@ export interface Access {
   /** Metas shared with the user (a builder may change them as if they had made them). */
   shared_meta_ids?: number[];
   metas: Record<string, Record<Ability, boolean>>;
+  /** Whether the AI assistant is offered: false while the server has no API key for it. */
+  assistant?: boolean;
 }
 
 export interface UserWithRoles {

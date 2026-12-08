@@ -49,8 +49,10 @@ export default function MessagesPage() {
 
 function MessagesFor({ user, updateUser, inApp = false }: { user: User; updateUser: (u: User) => void; /** In an app's frame: no top bar or back link above it, so it can be taller. */ inApp?: boolean }) {
   const [params, setParams] = useSearchParams();
+  // The AI assistant, only while the server has an API key for it.
+  const assistantOn = !!useAuth().access?.assistant;
   // ?chat= a chat's id, or "assistant" for the AI assistant's conversation.
-  const assistant = params.get('chat') === 'assistant';
+  const assistant = assistantOn && params.get('chat') === 'assistant';
   const chatId = Number(params.get('chat')) || null;
   // The new group form, or adding people to a group (addTo), in place of the conversation.
   const [group, setGroup] = useState<{ addTo?: ChatSummary } | null>(null);
@@ -116,7 +118,7 @@ function MessagesFor({ user, updateUser, inApp = false }: { user: User; updateUs
           onSound={toggleSound}
           onOpen={show}
           onNewGroup={() => setGroup({})}
-          onAssistant={() => show('assistant')}
+          onAssistant={assistantOn ? () => show('assistant') : undefined}
           onStarted={(chat) => {
             m.upsert(chat);
             show(chat.id);

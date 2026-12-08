@@ -53,7 +53,7 @@ type Menu = MetaDef | 'error';
  */
 function AppPalette({ openMetas, onOpenChange }: { openMetas: OpenMeta[]; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, access } = useAuth();
   const { contains } = useFilter({ sensitivity: 'base' });
 
   const [apps, setApps] = useState<Meta[] | null>(null);
@@ -172,12 +172,14 @@ function AppPalette({ openMetas, onOpenChange }: { openMetas: OpenMeta[]; onOpen
           },
         }),
   });
+  // Not offered while the server has no API key for it.
+  const offered = !!access?.assistant;
   const results = (query: string): PaletteHit[] => [
-    ...(query ? [] : [ask(query)]),
+    ...(query || !offered ? [] : [ask(query)]),
     ...editing(query),
     ...messenger.results(query),
     ...appResults(query).map((h) => ({ ...h, group: t('Apps') })),
-    ...(query ? [ask(query)] : []),
+    ...(query && offered ? [ask(query)] : []),
   ];
 
   return (
