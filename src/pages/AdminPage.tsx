@@ -3,13 +3,12 @@ import { Link } from 'react-router-dom';
 import { Edit01, Mail01, Plus, SearchLg, Shield01, Star01, Tool01, Trash01, UserPlus01, UserX01, Users01 } from '@untitledui/icons';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../lib/api';
-import { accessApi, FEATURES, type Feature, type Role, type UserWithRoles } from '../lib/accessApi';
+import { accessApi, type Role, type UserWithRoles } from '../lib/accessApi';
 import { PageHeader } from '../components/AppShell';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { Alert, IconAction } from '../components/ui';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
-import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { LanguagesCard } from './LanguagesCard';
 import { InvitesCard } from './InvitesCard';
@@ -215,16 +214,10 @@ function RolesCard({ roles, onChanged }: { roles: Role[]; onChanged: () => void 
   );
 }
 
-const FEATURE_LABELS: Record<Feature, { label: string; hint: string }> = {
-  build: { label: 'Build metas', hint: 'Make new metas and change and use their own. Others use them once an admin gives them to a role. No system tables, SQL, scripts or external services.' },
-  studio: { label: 'Use the studio', hint: 'Build their own apps and the screens inside them in the studio.' },
-};
-
 export function RoleModal({ role, onClose, onSaved }: { role: Role | null; onClose: () => void; onSaved: () => void }) {
   const [code, setCode] = useState(role?.code ?? '');
   const [name, setName] = useState(role?.name ?? '');
   const [description, setDescription] = useState(role?.description ?? '');
-  const [features, setFeatures] = useState<Feature[]>(role?.features ?? []);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -236,7 +229,8 @@ export function RoleModal({ role, onClose, onSaved }: { role: Role | null; onClo
     setError(null);
     setFieldErrors({});
     try {
-      const input = { code, name, description: description || null, features: FEATURES.filter((f) => features.includes(f)) };
+      // Features aren't sent: a role keeps the ones it has.
+      const input = { code, name, description: description || null };
       if (role) await accessApi.updateRole(role.id, input);
       else await accessApi.createRole(input);
       onSaved();
@@ -249,35 +243,24 @@ export function RoleModal({ role, onClose, onSaved }: { role: Role | null; onClo
   }
 
   return (
-    <Modal title={role ? t('Edit {name}', { name: role.name }) : t("New role")} onClose={onClose} size="sm">
+    <Modal title={role ? t('Edit {name}', { name: role.name }) : t("New role")} onClose={onClose} size="md">
       <form onSubmit={onSubmit} className="modal-split space-y-4">
         <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
-        <Input label={t("Name")} isRequired value={name} onChange={setName} isInvalid={!!fe('name')} hint={fe('name')} />
-        <Input
-          label={t("Code")}
-          isRequired
-          value={code}
-          onChange={setCode}
-          isDisabled={role?.code === 'admin'}
-          isInvalid={!!fe('code')}
-          hint={fe('code') ?? t("Lowercase letters, numbers, - and _.")}
-        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label={t("Name")} isRequired value={name} onChange={setName} isInvalid={!!fe('name')} hint={fe('name')} />
+          <Input
+            label={t("Code")}
+            isRequired
+            value={code}
+            onChange={setCode}
+            isDisabled={role?.code === 'admin'}
+            isInvalid={!!fe('code')}
+            hint={fe('code')}
+            labelTooltip={t("Lowercase letters, numbers, - and _.")}
+          />
+        </div>
         <TextArea label={t("Description")} value={description} onChange={setDescription} rows={3} />
-        {role?.code !== 'admin' && (
-          <fieldset className="space-y-3">
-            <legend className="mb-2 text-sm font-medium text-secondary">{t("Builder")}</legend>
-            {FEATURES.map((f) => (
-              <Checkbox
-                key={f}
-                label={t(FEATURE_LABELS[f].label)}
-                hint={t(FEATURE_LABELS[f].hint)}
-                isSelected={features.includes(f)}
-                onChange={(on) => setFeatures((current) => (on ? [...current, f] : current.filter((x) => x !== f)))}
-              />
-            ))}
-          </fieldset>
-        )}
         </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
           <Button size="xs" color="secondary" onPress={onClose}>
