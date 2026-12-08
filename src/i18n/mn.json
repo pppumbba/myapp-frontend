@@ -3367,6 +3367,5 @@
   "this status": "энэ төлөв",
   "No roles: everyone can see records in this status.": "Эрх алга: энэ төлөвийн бичлэгийг хүн бүр харна.",
   "this move": "энэ шилжилт",
-  "No roles: everyone can move records into {status}.": "Эрх алга: хүн бүр бичлэгийг {status} руу шилжүүлж болно.",
-  "These roles may move records into {status}, by this move or any other into it.": "Эдгээр эрхтэй хүмүүс бичлэгийг {status} руу энэ болон бусад шилжилтээр шилжүүлж болно."
+  "No roles: everyone can use this move.": "Эрх алга: хүн бүр энэ шилжилтийг ашиглаж болно."
 }

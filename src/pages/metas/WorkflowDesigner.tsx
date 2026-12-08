@@ -383,8 +383,6 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
       {editingTransition && (
         <TransitionEditor
           transition={editingTransition}
-          statuses={statuses}
-          transitions={transitions}
           grids={grids}
           statusName={statusName}
           onClose={() => setEditingTransition(null)}
@@ -427,8 +425,6 @@ function useSave() {
   return { busy, error, run, fe: (k: string) => fieldErrors[k]?.[0] };
 }
 
-type Right = 'can_see' | 'can_enter';
-
 /**
  * A workflow's status rights for the status and move modals: loaded whole and saved whole, as the
  * API keeps them. roles/rights stay null without access to them (not an admin): the modals then
@@ -453,9 +449,9 @@ function useStatusRights(workflowId: number) {
     };
   }, [workflowId]);
 
-  const rolesWith = (statusId: number | null, right: Right) => (rights ?? []).filter((x) => x.status_id === statusId && x[right]).map((x) => x.role_id);
+  const rolesWith = (statusId: number | null, right: 'can_see' | 'can_enter') => (rights ?? []).filter((x) => x.status_id === statusId && x[right]).map((x) => x.role_id);
 
-  async function saveRight(statusId: number, right: Right, roleIds: number[]) {
+  async function saveRight(statusId: number, right: 'can_see' | 'can_enter', roleIds: number[]) {
     if (!rights) return;
     if ([...roleIds].sort().join() === rolesWith(statusId, right).sort().join()) return;
     const others = rights.filter((x) => x.status_id !== statusId);
@@ -511,7 +507,8 @@ function StatusEditor({
   return (
     <>
       <Modal title={status ? t('Edit {name}', { name: status.name }) : t("Add a status")} onClose={onClose} size="md">
-        <form onSubmit={onSubmit} className="space-y-5">
+        <form onSubmit={onSubmit} className="modal-split space-y-4">
+          <div className="modal-scroll space-y-5">
           {(save.error || remove.error) && <Alert>{save.error ?? remove.error}</Alert>}
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
@@ -525,8 +522,8 @@ function StatusEditor({
               isInvalid={!!save.fe('name')}
               hint={save.fe('name')}
             />
-            <Input label={t("Code")} isRequired value={code} onChange={setCode} isInvalid={!!save.fe('code')} hint={save.fe('code') ?? t("Unique in this workflow.")} />
-            <Input label={t("Display label")} value={label} onChange={setLabel} hint={t("Shown to people instead of the name. Optional.")} />
+            <Input label={t("Code")} isRequired value={code} onChange={setCode} isInvalid={!!save.fe('code')} hint={save.fe('code')} labelTooltip={t("Unique in this workflow.")} />
+            <Input label={t("Display label")} value={label} onChange={setLabel} labelTooltip={t("Shown to people instead of the name. Optional.")} />
             <div>
               <p className="mb-1.5 text-sm font-medium text-secondary">{t("Colour")}</p>
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("Colour")}>
@@ -549,7 +546,8 @@ function StatusEditor({
             placeholder={t("None: move straight away")}
             value={formId}
             onChange={setFormId}
-            hint={save.fe('meta_id') ?? t("Opened for the record when it moves into this status, e.g. to ask why it was rejected. Saving it completes the move.")}
+            hint={save.fe('meta_id')}
+            labelTooltip={t("Opened for the record when it moves into this status, e.g. to ask why it was rejected. Saving it completes the move.")}
             items={metaChoices(forms)}
           />
           {access.roles && access.rights && (
@@ -561,7 +559,8 @@ function StatusEditor({
               empty={t('No roles: everyone can see records in this status.')}
             />
           )}
-          <div className="flex items-center justify-between gap-3 border-t border-secondary pt-4">
+          </div>
+          <div className="modal-footer flex items-center justify-between gap-3 border-t border-secondary pt-4">
             {status ? (
               <Button size="sm" color="tertiary-destructive" onPress={() => setConfirming(true)}>
                 {t("Delete status")}
@@ -594,10 +593,13 @@ function StatusEditor({
   );
 }
 
+/**
+ * A move's settings, opened by double-clicking its arrow; the title names where it goes from and to,
+ * which the canvas changes. Roles: who may use this move (none: everyone). They are shown only to
+ * those who may read the roles, and sent only once loaded, so a failed load never clears them.
+ */
 function TransitionEditor({
   transition,
-  statuses,
-  transitions,
   grids,
   statusName,
   onClose,
@@ -605,69 +607,48 @@ function TransitionEditor({
   onDelete,
 }: {
   transition: WfmTransition;
-  statuses: WfmStatus[];
-  transitions: WfmTransition[];
   grids: MetaOption[];
   statusName: (id: number | null) => string;
   onClose: () => void;
   onSave: (input: Partial<WfmTransition>) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
-  // Who may move records into its target status (can_enter on it), as picked here; null: as saved.
-  const access = useStatusRights(transition.workflow_meta_id);
-  const [from, setFrom] = useState(transition.prev_status_id ? String(transition.prev_status_id) : '');
-  const [to, setTo] = useState(String(transition.next_status_id));
   const [criteria, setCriteria] = useState(transition.criteria ?? '');
   const [usable, setUsable] = useState(transition.is_transition);
   const [source, setSource] = useState(transition.source_id ? String(transition.source_id) : '');
-  const [prevId, setPrevId] = useState(transition.prev_id ? String(transition.prev_id) : '');
-  const [nextId, setNextId] = useState(transition.next_id ? String(transition.next_id) : '');
+  const [roleIds, setRoleIds] = useState<number[]>(transition.role_ids ?? []);
+  const [roles, setRoles] = useState<Role[] | null>(null);
   const save = useSave();
   const remove = useSave();
-  const [entering, setEntering] = useState<number[] | null>(null);
-  const shownEntering = entering ?? access.rolesWith(Number(to), 'can_enter');
 
-  const others = transitions
-    .filter((item) => item.id !== transition.id)
-    .map((item) => ({ label: `${statusName(item.prev_status_id)} → ${statusName(item.next_status_id)}`, value: String(item.id) }));
-  const statusOptions = statuses.map((s) => ({ label: s.name, value: String(s.id) }));
-  const num = (v: string) => (v ? Number(v) : null);
+  useEffect(() => {
+    let live = true;
+    accessApi.roles().then(
+      (list) => live && setRoles(list),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    save.run(async () => {
-      await access.saveRight(Number(to), 'can_enter', shownEntering);
-      await onSave({
-        prev_status_id: num(from),
-        next_status_id: Number(to),
+    save.run(() =>
+      onSave({
         criteria: criteria.trim() || null,
         is_transition: usable,
-        source_id: num(source),
-        prev_id: num(prevId),
-        next_id: num(nextId),
-      });
-    });
+        source_id: source ? Number(source) : null,
+        ...(roles ? { role_ids: roleIds } : {}),
+      }),
+    );
   }
 
   return (
-    <Modal title={`${statusName(transition.prev_status_id)} → ${statusName(transition.next_status_id)}`} onClose={onClose} size="lg">
-      <form onSubmit={onSubmit} className="space-y-5">
-        {(save.error || remove.error) && <Alert>{save.error ?? remove.error}</Alert>}
-        <Section title={t("Move")}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NativeSelect label={t("From")} value={from} onChange={(e) => setFrom(e.target.value)} hint={save.fe('prev_status_id')} options={[{ label: t("Start (no status yet)"), value: '' }, ...statusOptions]} />
-            <NativeSelect
-              label={t("To")}
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                // Another target: its own move-in roles.
-                setEntering(null);
-              }}
-              hint={save.fe('next_status_id')}
-              options={statusOptions}
-            />
-          </div>
+    <Modal title={`${statusName(transition.prev_status_id)} → ${statusName(transition.next_status_id)}`} onClose={onClose} size="md">
+      <form onSubmit={onSubmit} className="modal-split space-y-4">
+        <div className="modal-scroll space-y-5">
+          {(save.error || remove.error) && <Alert>{save.error ?? remove.error}</Alert>}
           <TextArea
             label={t("Criteria")}
             rows={2}
@@ -676,40 +657,21 @@ function TransitionEditor({
             textAreaClassName="font-mono text-sm"
             placeholder={"totalAmount > 100000 && sessionUserId == createdUserId"}
             isInvalid={!!save.fe('criteria')}
-            hint={
-              save.fe('criteria') ??
-              t("Only offered when this holds. Use the record’s fields (totalAmount or total_amount), sessionUserId, sessionUserName, sessionUserEmail, today, now; == != > < >= <=, && || !, + - * /. Empty: always.")
-            }
+            hint={save.fe('criteria')}
+            tooltip={t("Only offered when this holds. Use the record’s fields (totalAmount or total_amount), sessionUserId, sessionUserName, sessionUserEmail, today, now; == != > < >= <=, && || !, + - * /. Empty: always.")}
           />
-          <Toggle label={t("People can use it")} hint={t("Off: only drawn in the diagram, as a dashed line.")} isSelected={usable} onChange={setUsable} />
-          {access.roles && access.rights && (
-            <div className="space-y-1.5">
-              <RoleLines
-                roles={access.roles}
-                picked={shownEntering}
-                onChange={setEntering}
-                who={t('this move')}
-                empty={t('No roles: everyone can move records into {status}.', { status: statusName(Number(to)) })}
-              />
-              <p className="text-xs text-tertiary">{t('These roles may move records into {status}, by this move or any other into it.', { status: statusName(Number(to)) })}</p>
-            </div>
-          )}
-        </Section>
-        <Section title={t("Where and how it's drawn")}>
           <MetaLookupField
             label={t("Offered in")}
             placeholder={t("Everywhere")}
             value={source}
             onChange={setSource}
-            hint={t("The grid this move shows in. Everywhere: every grid run by this workflow.")}
+            labelTooltip={t("The grid this move shows in. Everywhere: every grid run by this workflow.")}
             items={metaChoices(grids)}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NativeSelect label={t("Previous in the diagram")} value={prevId} onChange={(e) => setPrevId(e.target.value)} options={[{ label: t("None"), value: '' }, ...others]} />
-            <NativeSelect label={t("Next in the diagram")} value={nextId} onChange={(e) => setNextId(e.target.value)} options={[{ label: t("None"), value: '' }, ...others]} />
-          </div>
-        </Section>
-        <div className="flex items-center justify-between gap-3 border-t border-secondary pt-4">
+          <Toggle label={t("People can use it")} tooltip={t("Off: only drawn in the diagram, as a dashed line.")} isSelected={usable} onChange={setUsable} />
+          {roles && <RoleLines roles={roles} picked={roleIds} onChange={setRoleIds} who={t('this move')} empty={t('No roles: everyone can use this move.')} />}
+        </div>
+        <div className="modal-footer flex items-center justify-between gap-3 border-t border-secondary pt-4">
           <Button size="sm" color="tertiary-destructive" isLoading={remove.busy} onPress={() => remove.run(onDelete)}>
             {t("Delete transition")}
           </Button>

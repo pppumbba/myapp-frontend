@@ -26,6 +26,8 @@ export interface WfmTransition {
   source_id: number | null;
   is_transition: boolean;
   workflow_meta_id: number;
+  /** Who may use the move; empty: everyone. */
+  role_ids?: number[];
 }
 
 export interface Point {
