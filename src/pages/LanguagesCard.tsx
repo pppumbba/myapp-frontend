@@ -3,7 +3,7 @@ import { Plus, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
 import { languageApi, type Language } from '../lib/languageApi';
 import { Alert, IconAction } from '../components/ui';
-import { ConfirmDialog } from '../components/Modal';
+import { ConfirmDialog, Modal } from '../components/Modal';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -61,32 +61,16 @@ export function LanguagesCard() {
   return (
     <section ref={fit.ref} style={fit.height ? { height: fit.height } : undefined} className={`flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ${LIST_HEIGHT}`} aria-label={t("Languages")}>
       {/* The page says what this is (PageHeader); the card's top row holds only its button. */}
-      {!adding && (
-        <div className="flex shrink-0 justify-end border-b border-secondary px-4 py-3 sm:px-5">
-          <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
-            {t("Add language")}
-          </Button>
-        </div>
-      )}
+      <div className="flex shrink-0 justify-end border-b border-secondary px-4 py-3 sm:px-5">
+        <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
+          {t("Add language")}
+        </Button>
+      </div>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
-        {error && (
+        {error && !adding && (
           <div className="mb-3">
             <Alert>{error}</Alert>
           </div>
-        )}
-        {adding && (
-          <form onSubmit={add} className="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-secondary p-3">
-            <Input label={t("Code")} size="sm" isRequired value={code} onChange={setCode} placeholder="ru" hint={t("Like mn, en, ru or zh-hans.")} className="w-32" />
-            <Input label={t("Name")} size="sm" isRequired value={name} onChange={setName} placeholder="Русский" hint={t("As its speakers write it.")} className="w-56" />
-            <div className="flex gap-2 pb-6">
-              <Button size="sm" color="secondary" onPress={() => setAdding(false)}>
-                {t("Cancel")}
-              </Button>
-              <Button size="sm" type="submit" isLoading={busy} isDisabled={!code.trim() || !name.trim()}>
-                {t("Add")}
-              </Button>
-            </div>
-          </form>
         )}
         <ul className="divide-y divide-secondary">
           {languages.map((l) => (
@@ -131,6 +115,41 @@ export function LanguagesCard() {
           ))}
         </ul>
       </div>
+      {adding && (
+        <Modal
+          title={t("Add language")}
+          onClose={() => {
+            setAdding(false);
+            setError(null);
+          }}
+          size="md"
+        >
+          <form onSubmit={add} className="modal-split space-y-4">
+            <div className="modal-scroll space-y-4">
+              {error && <Alert>{error}</Alert>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label={t("Code")} isRequired autoFocus value={code} onChange={setCode} placeholder="ru" labelTooltip={t("Like mn, en, ru or zh-hans.")} />
+                <Input label={t("Name")} isRequired value={name} onChange={setName} placeholder="Русский" labelTooltip={t("As its speakers write it.")} />
+              </div>
+            </div>
+            <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
+              <Button
+                size="xs"
+                color="secondary"
+                onPress={() => {
+                  setAdding(false);
+                  setError(null);
+                }}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button size="xs" type="submit" isLoading={busy} showTextWhileLoading isDisabled={!code.trim() || !name.trim()}>
+                {t("Add")}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {removing && (
         <ConfirmDialog
           title={t('Remove {name}?', { name: removing.name })}

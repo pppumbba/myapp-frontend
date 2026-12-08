@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Copy01, Plus } from '@untitledui/icons';
+import { Check, Copy01, Plus } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
 import type { Role } from '../lib/accessApi';
 import { customerApi, type CustomerInvite } from '../lib/customerApi';
@@ -7,10 +7,11 @@ import { Modal } from '../components/Modal';
 import { Alert } from '../components/ui';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
-import { Checkbox } from '@/components/base/checkbox/checkbox';
+import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { Input } from '@/components/base/input/input';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { RoleLines } from '../components/RoleLines';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -82,7 +83,7 @@ export function InvitesCard({ roles, card }: { roles: Role[]; card: (props: { ti
                 </div>
                 {s.color === 'success' && (
                   <>
-                    <Button size="sm" color="tertiary" iconLeading={Copy01} aria-label={t('Copy code')} onPress={() => navigator.clipboard?.writeText(shown(invite.code))} />
+                    <CopyCode code={shown(invite.code)} />
                     <Button size="sm" color="secondary-destructive" onPress={() => revoke(invite.id)}>
                       {t('Revoke')}
                     </Button>
@@ -108,20 +109,34 @@ export function InvitesCard({ roles, card }: { roles: Role[]; card: (props: { ti
   });
 }
 
+/** The copy button of a usable code: named on hover, "Copied" for a moment after a click. */
+function CopyCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <ButtonUtility
+      size="sm"
+      color="tertiary"
+      icon={copied ? Check : Copy01}
+      tooltip={copied ? t('Copied') : t('Copy invite code')}
+      aria-label={t('Copy invite code')}
+      onPress={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))}
+    />
+  );
+}
+
 function InviteModal({ roles, onClose, onMade }: { roles: Role[]; onClose: () => void; onMade: (invite: CustomerInvite) => void }) {
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  // The roles it gives, in the order added; more come from the Add roles grid, as in Add user.
+  const [picked, setPicked] = useState<number[]>([]);
   const [maxUses, setMaxUses] = useState('');
   const [days, setDays] = useState('7');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const toggle = (id: number, on: boolean) =>
-    setPicked((s) => {
-      const next = new Set(s);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
 
   async function make() {
     setBusy(true);
@@ -130,7 +145,7 @@ function InviteModal({ roles, onClose, onMade }: { roles: Role[]; onClose: () =>
     try {
       onMade(
         await customerApi.createInvite({
-          role_ids: [...picked],
+          role_ids: picked,
           max_uses: maxUses ? Number(maxUses) : null,
           expires_at: dayCount > 0 ? new Date(Date.now() + dayCount * 86_400_000).toISOString() : null,
         }),
@@ -142,19 +157,21 @@ function InviteModal({ roles, onClose, onMade }: { roles: Role[]; onClose: () =>
   }
 
   return (
-    <Modal title={t('New invite code')} description={t('Whoever joins with it gets these roles.')} onClose={onClose} size="sm">
+    <Modal title={t('New invite code')} description={t('Whoever joins with it gets these roles.')} onClose={onClose} size="md">
       <div className="modal-split space-y-4">
         <div className="modal-scroll space-y-4">
         {error && <Alert>{error}</Alert>}
-        <div className="space-y-3">
-          {roles.map((r) => (
-            <Checkbox key={r.id} label={r.name} hint={r.description || undefined} isSelected={picked.has(r.id)} onChange={(on) => toggle(r.id, on)} />
-          ))}
-        </div>
         <div className="grid grid-cols-2 gap-3">
-          <Input label={t('Works for (days)')} type="number" inputMode="numeric" value={days} onChange={setDays} hint={t('Empty: no end')} />
-          <Input label={t('Times it can be used')} type="number" inputMode="numeric" value={maxUses} onChange={setMaxUses} hint={t('Empty: any number')} />
+          <Input label={t('Works for (days)')} type="number" inputMode="numeric" value={days} onChange={setDays} labelTooltip={t('Empty: no end')} />
+          <Input label={t('Times it can be used')} type="number" inputMode="numeric" value={maxUses} onChange={setMaxUses} labelTooltip={t('Empty: any number')} />
         </div>
+        <RoleLines
+          roles={roles}
+          picked={picked}
+          onChange={setPicked}
+          who={t('whoever joins with it')}
+          empty={t('No roles yet. Whoever joins sees nothing until an admin gives them one.')}
+        />
         </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
           <Button size="xs" color="secondary" onPress={onClose}>
