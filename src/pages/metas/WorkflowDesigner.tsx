@@ -427,6 +427,50 @@ function useSave() {
   return { busy, error, run, fe: (k: string) => fieldErrors[k]?.[0] };
 }
 
+type Right = 'can_see' | 'can_enter';
+
+/**
+ * A workflow's status rights for the status and move modals: loaded whole and saved whole, as the
+ * API keeps them. roles/rights stay null without access to them (not an admin): the modals then
+ * show no roles section. rolesWith lists the roles holding a right on a status; saveRight sets
+ * that right on it to exactly these roles, keeping the other right of each role as it was.
+ */
+function useStatusRights(workflowId: number) {
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [rights, setRights] = useState<StatusPermission[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([accessApi.roles(), accessApi.statusPermissions(workflowId)]).then(
+      ([r, p]) => {
+        if (!live) return;
+        setRoles(r);
+        setRights(p);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [workflowId]);
+
+  const rolesWith = (statusId: number | null, right: Right) => (rights ?? []).filter((x) => x.status_id === statusId && x[right]).map((x) => x.role_id);
+
+  async function saveRight(statusId: number, right: Right, roleIds: number[]) {
+    if (!rights) return;
+    if ([...roleIds].sort().join() === rolesWith(statusId, right).sort().join()) return;
+    const others = rights.filter((x) => x.status_id !== statusId);
+    const mine = new Map(rights.filter((x) => x.status_id === statusId).map((x) => [x.role_id, x]));
+    const ids = new Set([...mine.keys(), ...roleIds]);
+    const next = [...ids].map((roleId) => {
+      const row = mine.get(roleId) ?? { status_id: statusId, role_id: roleId, can_enter: false, can_see: false };
+      return { ...row, [right]: roleIds.includes(roleId) };
+    });
+    setRights(await accessApi.saveStatusPermissions(workflowId, [...others, ...next.filter((x) => x.can_enter || x.can_see)]));
+  }
+
+  return { roles, rights, rolesWith, saveRight };
+}
+
 function StatusEditor({
   status,
   workflowId,
@@ -451,41 +495,15 @@ function StatusEditor({
   const save = useSave();
   const remove = useSave();
   // Who may see its records: roles with can_see on it. None: everyone (the status is open).
-  // The workflow's rights are loaded whole, as they are saved whole; without access to them (not an admin) the section stays away.
-  const [roles, setRoles] = useState<Role[] | null>(null);
-  const [rights, setRights] = useState<StatusPermission[] | null>(null);
-  const [seeing, setSeeing] = useState<number[]>([]);
-  useEffect(() => {
-    let live = true;
-    Promise.all([accessApi.roles(), accessApi.statusPermissions(workflowId)]).then(
-      ([r, p]) => {
-        if (!live) return;
-        setRoles(r);
-        setRights(p);
-        setSeeing(status ? p.filter((x) => x.status_id === status.id && x.can_see).map((x) => x.role_id) : []);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [workflowId, status]);
-
-  /** The workflow's rights with this status's can_see set to the picked roles; can_enter kept as it was. */
-  function withSeeing(statusId: number): StatusPermission[] {
-    const others = (rights ?? []).filter((x) => x.status_id !== statusId);
-    const mine = new Map((rights ?? []).filter((x) => x.status_id === statusId).map((x) => [x.role_id, x]));
-    const ids = new Set([...mine.keys(), ...seeing]);
-    const next = [...ids].map((roleId) => ({ status_id: statusId, role_id: roleId, can_enter: mine.get(roleId)?.can_enter ?? false, can_see: seeing.includes(roleId) }));
-    return [...others, ...next.filter((x) => x.can_enter || x.can_see)];
-  }
+  const access = useStatusRights(workflowId);
+  const [seeing, setSeeing] = useState<number[] | null>(null);
+  const shownSeeing = seeing ?? (status ? access.rolesWith(status.id, 'can_see') : []);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     save.run(async () => {
       const saved = await onSave({ code: code.trim(), name: name.trim(), label_name: label || null, color, meta_id: formId ? Number(formId) : null });
-      const before = status ? (rights ?? []).filter((x) => x.status_id === status.id && x.can_see).map((x) => x.role_id).sort().join() : '';
-      if (rights && [...seeing].sort().join() !== before) await accessApi.saveStatusPermissions(workflowId, withSeeing(saved.id));
+      await access.saveRight(saved.id, 'can_see', shownSeeing);
       onClose();
     });
   }
@@ -534,10 +552,10 @@ function StatusEditor({
             hint={save.fe('meta_id') ?? t("Opened for the record when it moves into this status, e.g. to ask why it was rejected. Saving it completes the move.")}
             items={metaChoices(forms)}
           />
-          {roles && rights && (
+          {access.roles && access.rights && (
             <RoleLines
-              roles={roles}
-              picked={seeing}
+              roles={access.roles}
+              picked={shownSeeing}
               onChange={setSeeing}
               who={t('this status')}
               empty={t('No roles: everyone can see records in this status.')}
@@ -595,6 +613,8 @@ function TransitionEditor({
   onSave: (input: Partial<WfmTransition>) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
+  // Who may move records into its target status (can_enter on it), as picked here; null: as saved.
+  const access = useStatusRights(transition.workflow_meta_id);
   const [from, setFrom] = useState(transition.prev_status_id ? String(transition.prev_status_id) : '');
   const [to, setTo] = useState(String(transition.next_status_id));
   const [criteria, setCriteria] = useState(transition.criteria ?? '');
@@ -604,6 +624,8 @@ function TransitionEditor({
   const [nextId, setNextId] = useState(transition.next_id ? String(transition.next_id) : '');
   const save = useSave();
   const remove = useSave();
+  const [entering, setEntering] = useState<number[] | null>(null);
+  const shownEntering = entering ?? access.rolesWith(Number(to), 'can_enter');
 
   const others = transitions
     .filter((item) => item.id !== transition.id)
@@ -613,8 +635,9 @@ function TransitionEditor({
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    save.run(() =>
-      onSave({
+    save.run(async () => {
+      await access.saveRight(Number(to), 'can_enter', shownEntering);
+      await onSave({
         prev_status_id: num(from),
         next_status_id: Number(to),
         criteria: criteria.trim() || null,
@@ -622,8 +645,8 @@ function TransitionEditor({
         source_id: num(source),
         prev_id: num(prevId),
         next_id: num(nextId),
-      }),
-    );
+      });
+    });
   }
 
   return (
@@ -633,7 +656,17 @@ function TransitionEditor({
         <Section title={t("Move")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <NativeSelect label={t("From")} value={from} onChange={(e) => setFrom(e.target.value)} hint={save.fe('prev_status_id')} options={[{ label: t("Start (no status yet)"), value: '' }, ...statusOptions]} />
-            <NativeSelect label={t("To")} value={to} onChange={(e) => setTo(e.target.value)} hint={save.fe('next_status_id')} options={statusOptions} />
+            <NativeSelect
+              label={t("To")}
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                // Another target: its own move-in roles.
+                setEntering(null);
+              }}
+              hint={save.fe('next_status_id')}
+              options={statusOptions}
+            />
           </div>
           <TextArea
             label={t("Criteria")}
@@ -649,6 +682,18 @@ function TransitionEditor({
             }
           />
           <Toggle label={t("People can use it")} hint={t("Off: only drawn in the diagram, as a dashed line.")} isSelected={usable} onChange={setUsable} />
+          {access.roles && access.rights && (
+            <div className="space-y-1.5">
+              <RoleLines
+                roles={access.roles}
+                picked={shownEntering}
+                onChange={setEntering}
+                who={t('this move')}
+                empty={t('No roles: everyone can move records into {status}.', { status: statusName(Number(to)) })}
+              />
+              <p className="text-xs text-tertiary">{t('These roles may move records into {status}, by this move or any other into it.', { status: statusName(Number(to)) })}</p>
+            </div>
+          )}
         </Section>
         <Section title={t("Where and how it's drawn")}>
           <MetaLookupField
