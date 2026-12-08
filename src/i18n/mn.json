@@ -1370,7 +1370,7 @@
   "Quarter": "Дөрөвний нэг",
   "Queries and defaults that use it will get an empty value.": "Үүнийг ашигладаг асуулга, анхдагч утгууд хоосон утга авна.",
   "Queries use :{path}; defaults {{path}}.": "Асуулгууд :{path}, анхдагч утгууд {{path}}-г ашиглана.",
-  "Query": "Асуулга",
+  "Query": "Query",
   "Query and its sub-queries": "Асуулга ба түүний дэд асуулгууд",
   "Query builder": "Асуулга бүтээгч",
   "Query meta {code}. Grids, charts and other queries read it by this meta.": "Асуулгын мета {code}. Хүснэгт, график болон бусад асуулга үүнийг энэ метагаар уншина.",
@@ -3373,5 +3373,13 @@
   "Latin names also become the param name and field path (unit_price); others get column1, column2….": "Латин нэр параметрийн нэр, талбарын зам болно (unit_price); бусад нь column1, column2… болно.",
   "Type a {row} name, Enter": "{row}-н нэр бичээд Enter",
   "From a meta…": "Метагаас…",
-  "the new {row}": "шинэ {row}"
+  "the new {row}": "шинэ {row}",
+  "Added {n}: {names}.": "{n} нэмэгдлээ: {names}.",
+  "Nothing new to add.": "Нэмэх шинэ зүйл алга.",
+  "Already there: {names}.": "Аль хэдийн байгаа: {names}.",
+  "{rows} from a query": "Query-с {rows}",
+  "{rows} from Excel": "Excel-с {rows}",
+  "Excel file": "Excel файл",
+  "Each column the query returns becomes a {row}, unless one already reads it.": "Query-н буцаах багана бүр {row} болно, аль хэдийн байгаа бол алгасна.",
+  "Run and add": "Ажиллуулж нэмэх"
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
-import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
-import { CornerDownRight, Edit01, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
+import { metaApi, type AddedColumns, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
+import { CornerDownRight, Database01, Edit01, FileX02, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
 import { Alert, IconAction } from '../../components/ui';
 import { ComboField } from '../../components/ComboField';
 import { Section, ShownSection } from '../../components/form';
@@ -25,6 +25,8 @@ import { EmptyArt } from '../../components/EmptyArt';
 import { IconPicker } from '../../components/IconPicker';
 import { MENU_ICONS } from '../../render/AppView';
 import { SaveButton } from '@/components/SaveButton';
+import { CodeEditor } from '../../components/CodeEditor';
+import { useAuth } from '../../auth/AuthContext';
 
 type RowsView = 'cards' | 'inline';
 const ROWS_VIEW_KEY = 'meta_rows_view';
@@ -468,6 +470,51 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
     }
   }
 
+  // Columns in one go: from a query's columns (admins: it runs the SQL) or an Excel header row.
+  const { isAdmin } = useAuth();
+  const [querying, setQuerying] = useState(false);
+  const [sql, setSql] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const excelInput = useRef<HTMLInputElement>(null);
+
+  function noteAdded({ added, skipped }: AddedColumns) {
+    const parts = [added.length ? t('Added {n}: {names}.', { n: added.length, names: added.join(', ') }) : t('Nothing new to add.')];
+    if (skipped.length) parts.push(t('Already there: {names}.', { names: skipped.join(', ') }));
+    setBulkNote(parts.join(' '));
+  }
+
+  async function runQuery(e: FormEvent) {
+    e.preventDefault();
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      noteAdded(await metaApi.paramsFromQuery(meta.id, sql));
+      setQuerying(false);
+      await load();
+    } catch (err) {
+      setBulkError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function fromExcel(file: File | undefined) {
+    if (!file) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      noteAdded(await metaApi.paramsFromExcel(meta.id, file));
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
+    } finally {
+      setBulkBusy(false);
+      if (excelInput.current) excelInput.current.value = '';
+    }
+  }
+
   function openEdit(p: MetaParam) {
     setForm(toParamForm(p));
     setShownSection(t("Basics"));
@@ -619,11 +666,44 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               items={metaChoices(options)}
             />
           </div>
+          {isAdmin && (
+            <IconAction
+              icon={Database01}
+              label={t('{rows} from a query', { rows: capitalize(t(`${noun}s`)) })}
+              onPress={() => {
+                setBulkError(null);
+                setQuerying(true);
+              }}
+            />
+          )}
+          <IconAction icon={FileX02} label={t('{rows} from Excel', { rows: capitalize(t(`${noun}s`)) })} onPress={() => !bulkBusy && excelInput.current?.click()} />
+          <input ref={excelInput} type="file" accept=".xlsx,.csv" className="hidden" aria-label={t('Excel file')} onChange={(e) => void fromExcel(e.target.files?.[0])} />
           <Button size="md" iconLeading={Plus} onPress={() => openNew(null)}>
             {t('Add {row}', { row: t(noun) })}
           </Button>
         </div>
       </div>
+
+      {bulkNote && <p role="status" className="mb-4 text-sm text-tertiary">{bulkNote}</p>}
+
+      {querying && (
+        <Modal title={t('{rows} from a query', { rows: capitalize(t(`${noun}s`)) })} description={t('Each column the query returns becomes a {row}, unless one already reads it.', { row: t(noun) })} onClose={() => setQuerying(false)} size="lg">
+          <form onSubmit={runQuery} className="modal-split space-y-4">
+            <div className="modal-scroll space-y-4">
+              {bulkError && <Alert>{bulkError}</Alert>}
+              <CodeEditor language="sql" label={t('Query')} value={sql} onChange={setSql} rows={8} placeholder="SELECT id, code, name FROM ..." />
+            </div>
+            <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
+              <Button size="sm" color="secondary" onPress={() => setQuerying(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button size="sm" type="submit" isLoading={bulkBusy} isDisabled={!sql.trim()} showTextWhileLoading>
+                {t('Run and add')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {error && !editing && (
         <div className="mb-5">

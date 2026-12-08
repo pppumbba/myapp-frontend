@@ -110,6 +110,12 @@ export interface Meta {
   tags?: Tag[];
 }
 
+/** Columns added in one go: the labels added, and those skipped as the meta already had them. */
+export interface AddedColumns {
+  added: string[];
+  skipped: string[];
+}
+
 export interface MetaOption {
   id: number;
   code: string;
@@ -248,6 +254,15 @@ export const metaApi = {
     api<MetaParam[]>(`/metas/${metaId}/params${effective || translated ? `?${[effective && 'effective=1', translated && 'translated=1'].filter(Boolean).join('&')}` : ''}`),
   createParam: (metaId: number, input: MetaParamInput) =>
     api<MetaParam>(`/metas/${metaId}/params`, { method: 'POST', body: JSON.stringify(input) }),
+  /** Adds a column for each column the query returns that the meta doesn't have yet (admins). */
+  paramsFromQuery: (metaId: number, sql: string) =>
+    api<AddedColumns>(`/metas/${metaId}/params/from-query`, { method: 'POST', body: JSON.stringify({ sql }) }),
+  /** Adds a column for each header of the sheet's first row that the meta doesn't have yet. */
+  paramsFromExcel: (metaId: number, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return api<AddedColumns>(`/metas/${metaId}/params/from-excel`, { method: 'POST', body });
+  },
   updateParam: (paramId: number, input: MetaParamInput) =>
     api<MetaParam>(`/params/${paramId}`, { method: 'PUT', body: JSON.stringify(input) }),
   removeParam: (paramId: number) => api<null>(`/params/${paramId}`, { method: 'DELETE' }),
