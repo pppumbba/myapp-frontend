@@ -9,6 +9,7 @@ import { PageHeader } from '../components/AppShell';
 import { EmptyState, MetaRights, Person, RightPill, RoleBadge, StatTiles, StatusPill, StatusStrip, useFitHeight } from '../components/AccessLooks';
 import type { EmptyArtKind } from '../components/EmptyArt';
 import { TypeIcon } from '../components/TypeIcon';
+import { WorkflowCanvasModal } from './WorkflowCanvasModal';
 import { Badge } from '@/components/base/badges/badges';
 import { Alert } from '../components/ui';
 import { t } from '@/i18n';
@@ -307,11 +308,14 @@ export function StatusPermissionsPage() {
   );
 }
 
-/** Workflows (/admin/workflows): each workflow, its statuses, its grids and the roles with status rights; one opens its workspace. */
+/** Workflows (/admin/workflows): each workflow, its statuses, its grids and the roles with status rights; one opens its canvas in a modal. */
 export function WorkflowsPage() {
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
-  const { rows, error } = useList<WorkflowRow>(() => accessApi.workflowList({ search: q }), q);
+  // The workflow whose canvas is open; closing it reads the list again, as its counts may have changed.
+  const [open, setOpen] = useState<WorkflowRow | null>(null);
+  const [round, setRound] = useState(0);
+  const { rows, error } = useList<WorkflowRow>(() => accessApi.workflowList({ search: q }), `${q}|${round}`);
   const sum = (pick: (w: WorkflowRow) => number) => (rows ? rows.reduce((n, w) => n + pick(w), 0) : null);
 
   return (
@@ -341,7 +345,9 @@ export function WorkflowsPage() {
               <span className="flex min-w-0 items-center gap-3">
                 <TypeIcon code="workflow" size="sm" />
                 <span className="min-w-0">
-                  <Link to={`/admin/workflows/${w.id}`} className={`block truncate ${link}`}>{w.name}</Link>
+                  <button type="button" onClick={() => setOpen(w)} className={`block max-w-full cursor-pointer truncate text-left ${link}`}>
+                    {w.name}
+                  </button>
                   <span className="block truncate text-xs text-tertiary">{w.description || w.code}</span>
                 </span>
               </span>
@@ -370,6 +376,16 @@ export function WorkflowsPage() {
           </tr>
         ))}
       </ListCard>
+      {open && (
+        <WorkflowCanvasModal
+          id={open.id}
+          name={open.name}
+          onClose={() => {
+            setOpen(null);
+            setRound((n) => n + 1);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -3362,5 +3362,6 @@
   "How many records a page shows when the grid opens.": "Хүснэгт нээгдэхэд нэг хуудсанд хэдэн бичлэг харагдах вэ.",
   "whoever joins with it": "үүгээр нэгдсэн хүн",
   "No roles yet. Whoever joins sees nothing until an admin gives them one.": "Эрх алга. Нэгдсэн хүн админ эрх өгөх хүртэл юу ч харахгүй.",
-  "Copy invite code": "Урилгын код хуулах"
+  "Copy invite code": "Урилгын код хуулах",
+  "Open workspace": "Ажлын талбар нээх"
 }
