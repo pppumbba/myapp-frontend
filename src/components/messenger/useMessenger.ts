@@ -1,6 +1,7 @@
 import { Centrifuge } from 'centrifuge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatApi, type ChatMessage, type ChatSummary } from '../../lib/chatApi';
+import { notificationsChanged } from '../../lib/useUnread';
 
 /**
  * How often the messenger asks for news: every 3 seconds, slower while the tab is hidden. With push
@@ -145,8 +146,12 @@ export function useMessenger({ userId, visible, sound }: { userId: number; visib
         client.on('connected', () => pushing(true));
         client.on('disconnected', () => pushing(false));
         client.on('connecting', () => pushing(false));
-        // The user's channel comes with the token, so its notes arrive as server-side publications.
-        client.on('publication', () => restart.current());
+        // The user's channel comes with the token, so its notes arrive as server-side publications:
+        // a chat changed (fetch chats now), or new notifications (the bell counts again).
+        client.on('publication', (ctx) => {
+          if ((ctx.data as { notifications?: boolean } | null)?.notifications) notificationsChanged();
+          else restart.current();
+        });
         client.connect();
       })
       .catch(() => {
