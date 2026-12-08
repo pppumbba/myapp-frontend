@@ -448,20 +448,23 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   const [quickBusy, setQuickBusy] = useState(false);
   const quickInput = useRef<HTMLInputElement>(null);
 
-  async function addQuick() {
-    if (!quick.trim() || quickBusy) return;
+  /** Makes a top-level row named from typed text (quickNames), or from a picked meta: its name, its code. */
+  async function addQuick(from?: MetaOption) {
+    const typed = from ? from.code : quick;
+    if (!typed.trim() || quickBusy) return;
     setQuickBusy(true);
     setError(null);
     try {
-      const names = quickNames(quick, allRows(tree));
-      await metaApi.createParam(meta.id, toParamInput({ ...emptyParam(tree.length + 1, null), ...names, field_path: names.param_name }));
-      setQuick('');
+      const names = quickNames(typed, allRows(tree));
+      const row = { ...emptyParam(tree.length + 1, null), ...names, field_path: names.param_name };
+      await metaApi.createParam(meta.id, toParamInput(from ? { ...row, label_name: from.name, ref_meta_id: String(from.id), render_type: 'lookup', data_type: 'integer' } : row));
+      if (!from) setQuick('');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('The {row} could not be saved.', { row: t(noun) }));
     } finally {
       setQuickBusy(false);
-      quickInput.current?.focus();
+      if (!from) quickInput.current?.focus();
     }
   }
 
@@ -587,6 +590,35 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <ButtonGroupItem id="inline" aria-label={t("Inline cards")} iconLeading={List} />
             </Tooltip>
           </ButtonGroup>
+          <div className="w-72">
+            <Input
+              ref={quickInput}
+              aria-label={t('Quick add')}
+              icon={Plus}
+              placeholder={t('Type a {row} name, Enter', { row: t(noun) })}
+              tooltip={t('Latin names also become the param name and field path (unit_price); others get column1, column2….')}
+              value={quick}
+              onChange={setQuick}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void addQuick();
+                }
+              }}
+            />
+          </div>
+          <div className="w-52">
+            <MetaLookupField
+              aria-label={t('the new {row}', { row: t(noun) })}
+              placeholder={t('From a meta…')}
+              value=""
+              onChange={(id) => {
+                const picked = options.find((o) => String(o.id) === id);
+                if (picked) void addQuick(picked);
+              }}
+              items={metaChoices(options)}
+            />
+          </div>
           <Button size="md" iconLeading={Plus} onPress={() => openNew(null)}>
             {t('Add {row}', { row: t(noun) })}
           </Button>
@@ -634,25 +666,6 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
         </div>
       )}
 
-      {!loading && (
-        <div className="mt-4">
-          <Input
-            ref={quickInput}
-            aria-label={t('Quick add')}
-            icon={Plus}
-            placeholder={t('Type a {row} name and press Enter', { row: t(noun) })}
-            value={quick}
-            onChange={setQuick}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void addQuick();
-              }
-            }}
-          />
-          <p className="mt-1.5 text-xs text-tertiary">{t('Latin names also become the param name and field path (unit_price); others get column1, column2….')}</p>
-        </div>
-      )}
 
       {editing !== undefined && (
         <Modal

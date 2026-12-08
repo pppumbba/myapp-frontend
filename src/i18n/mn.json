@@ -3370,6 +3370,8 @@
   "No roles: everyone can use this move.": "Эрх алга: хүн бүр энэ шилжилтийг ашиглаж болно.",
   "Rename {name}": "{name}-н нэрийг солих",
   "Quick add": "Шуурхай нэмэх",
-  "Type a {row} name and press Enter": "{row}-н нэрийг бичээд Enter дарна уу",
-  "Latin names also become the param name and field path (unit_price); others get column1, column2….": "Латин нэр параметрийн нэр, талбарын зам болно (unit_price); бусад нь column1, column2… болно."
+  "Latin names also become the param name and field path (unit_price); others get column1, column2….": "Латин нэр параметрийн нэр, талбарын зам болно (unit_price); бусад нь column1, column2… болно.",
+  "Type a {row} name, Enter": "{row}-н нэр бичээд Enter",
+  "From a meta…": "Метагаас…",
+  "the new {row}": "шинэ {row}"
 }
