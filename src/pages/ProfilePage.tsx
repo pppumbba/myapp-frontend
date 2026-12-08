@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { customerApi, type MyCustomer } from '../lib/customerApi';
-import { ConfirmDialog } from '../components/Modal';
+import { ConfirmDialog, Modal } from '../components/Modal';
 import { CustomerModal } from '../components/CustomerForms';
 import { Badge } from '@/components/base/badges/badges';
 import { ArrowLeft, CheckCircle, Monitor01, Moon01, Sun, Upload01 } from '@untitledui/icons';
@@ -257,6 +257,7 @@ function CustomersCard() {
   const { customer, customers, setCustomers } = useAuth();
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState<MyCustomer | null>(null);
+  const [renaming, setRenaming] = useState<MyCustomer | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -306,6 +307,11 @@ function CustomersCard() {
                 {t('Admin')}
               </Badge>
             )}
+            {c.is_admin && (
+              <Button size="sm" color="secondary" onPress={() => setRenaming(c)}>
+                {t('Rename')}
+              </Button>
+            )}
             <Button size="sm" color="secondary-destructive" onPress={() => setLeaving(c)}>
               {t('Leave')}
             </Button>
@@ -321,6 +327,16 @@ function CustomersCard() {
           }}
         />
       )}
+      {renaming && (
+        <RenameCustomerModal
+          customer={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={(list) => {
+            setCustomers(list);
+            setRenaming(null);
+          }}
+        />
+      )}
       {leaving && (
         <ConfirmDialog
           title={t('Leave {name}?', { name: leaving.name })}
@@ -332,6 +348,46 @@ function CustomersCard() {
         />
       )}
     </Panel>
+  );
+}
+
+/** A customer's admins rename it; everyone in it sees the new name from their next load. */
+function RenameCustomerModal({ customer, onClose, onRenamed }: { customer: MyCustomer; onClose: () => void; onRenamed: (customers: MyCustomer[]) => void }) {
+  const [name, setName] = useState(customer.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const { customers } = await customerApi.rename(customer.id, name.trim());
+      onRenamed(customers);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={t('Rename {name}', { name: customer.name })} onClose={onClose} size="sm">
+      <form onSubmit={onSubmit} className="modal-split space-y-4">
+        <div className="modal-scroll space-y-4">
+          {error && <Alert>{error}</Alert>}
+          <Input label={t('Name')} isRequired autoFocus value={name} onChange={setName} maxLength={120} />
+        </div>
+        <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
+          <Button size="sm" color="secondary" onPress={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button size="sm" type="submit" isLoading={busy} isDisabled={!name.trim() || name.trim() === customer.name} showTextWhileLoading>
+            {t('Save')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

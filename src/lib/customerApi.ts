@@ -50,6 +50,8 @@ export const customerApi = {
   /** Works in another of the person's customers. */
   open: (id: number) => api<OpenedCustomer>(`/customers/${id}/use`, { method: 'POST', notify: false }),
   mine: () => api<MyCustomer[]>('/me/customers'),
+  /** Its admins rename it; answers with the person's customers. */
+  rename: (id: number, name: string) => api<{ customers: MyCustomer[] }>(`/me/customers/${id}`, { method: 'PUT', body: json({ name }) }),
   leave: (id: number) => api<{ customers: MyCustomer[] }>(`/me/customers/${id}`, { method: 'DELETE' }),
   /** An admin takes someone out of the current customer. */
   removeMember: (userId: number) => api<{ message: string }>(`/customer/members/${userId}`, { method: 'DELETE' }),

@@ -3367,5 +3367,6 @@
   "this status": "энэ төлөв",
   "No roles: everyone can see records in this status.": "Эрх алга: энэ төлөвийн бичлэгийг хүн бүр харна.",
   "this move": "энэ шилжилт",
-  "No roles: everyone can use this move.": "Эрх алга: хүн бүр энэ шилжилтийг ашиглаж болно."
+  "No roles: everyone can use this move.": "Эрх алга: хүн бүр энэ шилжилтийг ашиглаж болно.",
+  "Rename {name}": "{name}-н нэрийг солих"
 }

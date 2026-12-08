@@ -55,7 +55,7 @@ interface AuthState {
   customers: MyCustomer[];
   /** Works in the customer just made, joined or picked, with the token that came with it. */
   openCustomer: (opened: OpenedCustomer) => Promise<void>;
-  /** Replaces the list, e.g. after leaving one. */
+  /** Replaces the list, e.g. after leaving or renaming one; the open one takes its new name. */
   setCustomers: (customers: MyCustomer[]) => void;
   login: (email: string, password: string) => Promise<void>;
   /** Signs in with the one-time code the backend hands back after Google sign-in. */
@@ -246,7 +246,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         customer,
         customers,
         openCustomer,
-        setCustomers,
+        setCustomers: (list: MyCustomer[]) => {
+          setCustomers(list);
+          setCustomer((open) => {
+            const now = open && list.find((c) => c.id === open.id);
+            return open && now ? { ...open, name: now.name } : open;
+          });
+        },
         login,
         loginWithGoogle,
         register,
