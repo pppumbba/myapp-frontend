@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle, CheckDone01, InfoCircle, Trash01 } from '@untitledui/icons';
+import { AlertCircle, AlertTriangle, CheckCircle, CheckDone01, FilterLines, InfoCircle, List, Trash01 } from '@untitledui/icons';
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
@@ -193,14 +193,10 @@ function NotificationList({ onDone }: { onDone: () => void }) {
     <>
       <div className="flex items-center justify-between gap-3 border-b border-secondary px-4 py-3">
         <h2 className="text-md font-semibold text-primary">{t("Notifications")}</h2>
-        <div className="flex items-center gap-1">
-          <Button size="sm" color="link-gray" onPress={() => setOnlyUnread((u) => !u)}>
-            {onlyUnread ? t("Show all") : t("Only unread")}
-          </Button>
-          <span className="mx-1.5 h-4 w-px bg-border-secondary" aria-hidden="true" />
-          <Button size="sm" color="link-color" iconLeading={CheckDone01} isDisabled={!hasUnread} onPress={readAll}>
-            {t("Mark all read")}
-          </Button>
+        {/* Icons named on hover (and to screen readers). */}
+        <div className="flex items-center gap-0.5">
+          <IconAction icon={onlyUnread ? List : FilterLines} label={onlyUnread ? t("Show all") : t("Only unread")} onPress={() => setOnlyUnread((u) => !u)} />
+          <IconAction icon={CheckDone01} label={t("Mark all read")} isDisabled={!hasUnread} onPress={readAll} />
         </div>
       </div>
 

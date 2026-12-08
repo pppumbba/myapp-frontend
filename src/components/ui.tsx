@@ -22,12 +22,14 @@ export function IconAction({
   label,
   onPress,
   danger,
+  isDisabled,
   className,
 }: {
   icon: FC<{ className?: string }>;
   label: string;
   onPress: () => void;
   danger?: boolean;
+  isDisabled?: boolean;
   className?: string;
 }) {
   return (
@@ -38,6 +40,7 @@ export function IconAction({
       tooltip={label}
       aria-label={label}
       onPress={onPress}
+      isDisabled={isDisabled}
       className={cx(danger && 'hover:bg-error-primary hover:text-fg-error-primary', className)}
     />
   );
