@@ -19,7 +19,8 @@ export function AppTile({ app, showEdit = false }: { app: Meta; showEdit?: boole
   const showIcon = app.json_config?.show_icon !== false;
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ring-inset">
+    // On hover (or with focus inside, for the keyboard) it grows a little and lifts: a shadow, a white glow in dark mode.
+    <div className="flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ring-inset transition-[transform,box-shadow] duration-200 ease-out hover:scale-[1.02] hover:shadow-xl focus-within:scale-[1.02] focus-within:shadow-xl dark:hover:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] dark:focus-within:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:focus-within:scale-100">
       {showCover && <AppImage app={app} variant="cover" className="aspect-[16/7] w-full" />}
       <div className="flex items-center gap-3 p-3">
         {showIcon ? (
