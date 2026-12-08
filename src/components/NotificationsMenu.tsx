@@ -196,7 +196,8 @@ function NotificationList({ onDone }: { onDone: () => void }) {
         {/* Icons named on hover (and to screen readers). */}
         <div className="flex items-center gap-0.5">
           <IconAction icon={onlyUnread ? List : FilterLines} label={onlyUnread ? t("Show all") : t("Only unread")} onPress={() => setOnlyUnread((u) => !u)} />
-          <IconAction icon={CheckDone01} label={t("Mark all read")} isDisabled={!hasUnread} onPress={readAll} />
+          {/* Dimmed rather than disabled while nothing is unread: a disabled button would not show its name. */}
+          <IconAction icon={CheckDone01} label={t("Mark all read")} onPress={() => hasUnread && void readAll()} className={cx(!hasUnread && 'cursor-default opacity-40 hover:bg-transparent')} />
         </div>
       </div>
 
