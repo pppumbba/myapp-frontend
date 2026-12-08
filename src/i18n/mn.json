@@ -3368,5 +3368,8 @@
   "No roles: everyone can see records in this status.": "Эрх алга: энэ төлөвийн бичлэгийг хүн бүр харна.",
   "this move": "энэ шилжилт",
   "No roles: everyone can use this move.": "Эрх алга: хүн бүр энэ шилжилтийг ашиглаж болно.",
-  "Rename {name}": "{name}-н нэрийг солих"
+  "Rename {name}": "{name}-н нэрийг солих",
+  "Quick add": "Шуурхай нэмэх",
+  "Type a {row} name and press Enter": "{row}-н нэрийг бичээд Enter дарна уу",
+  "Latin names also become the param name and field path (unit_price); others get column1, column2….": "Латин нэр параметрийн нэр, талбарын зам болно (unit_price); бусад нь column1, column2… болно."
 }

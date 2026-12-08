@@ -170,6 +170,42 @@ interface ParamForm {
   json_config: string;
 }
 
+/** Every row of the tree, nested ones included. */
+function allRows(nodes: MetaParam[], out: MetaParam[] = []): MetaParam[] {
+  for (const n of nodes) {
+    out.push(n);
+    if (n.children?.length) allRows(n.children, out);
+  }
+  return out;
+}
+
+/**
+ * The names a row typed into the quick add gets. Latin ("Unit price"): label as typed, param name
+ * and field path in snake case (unit_price). Cyrillic or anything else that makes no column name:
+ * the label only, and column1, column2… for the rest (the next number no row uses). A name already
+ * taken gets _2, _3….
+ */
+export function quickNames(typed: string, rows: { param_name: string | null; field_path?: string | null }[]): { label_name: string; param_name: string } {
+  const label = typed.trim();
+  const taken = new Set(rows.flatMap((r) => [r.param_name, r.field_path]).filter((n): n is string => !!n).map((n) => n.toLowerCase()));
+  const snake = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!/[Ѐ-ӿ]/.test(label) && /^[a-z]/.test(snake)) {
+    let name = snake;
+    for (let i = 2; taken.has(name); i++) name = `${snake}_${i}`;
+    return { label_name: label, param_name: name };
+  }
+  let n = 1;
+  for (const name of taken) {
+    const m = /^column(\d+)$/.exec(name);
+    if (m) n = Math.max(n, Number(m[1]) + 1);
+  }
+  while (taken.has(`column${n}`)) n++;
+  return { label_name: label, param_name: `column${n}` };
+}
+
 function emptyParam(order: number, parentId: number | null): ParamForm {
   return {
     label_name: '',
@@ -407,6 +443,28 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
     setEditing('new');
   }
 
+  // Quick add: a name and Enter makes a top-level row at once (names from quickNames).
+  const [quick, setQuick] = useState('');
+  const [quickBusy, setQuickBusy] = useState(false);
+  const quickInput = useRef<HTMLInputElement>(null);
+
+  async function addQuick() {
+    if (!quick.trim() || quickBusy) return;
+    setQuickBusy(true);
+    setError(null);
+    try {
+      const names = quickNames(quick, allRows(tree));
+      await metaApi.createParam(meta.id, toParamInput({ ...emptyParam(tree.length + 1, null), ...names, field_path: names.param_name }));
+      setQuick('');
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('The {row} could not be saved.', { row: t(noun) }));
+    } finally {
+      setQuickBusy(false);
+      quickInput.current?.focus();
+    }
+  }
+
   function openEdit(p: MetaParam) {
     setForm(toParamForm(p));
     setShownSection(t("Basics"));
@@ -573,6 +631,26 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               />
             );
           })}
+        </div>
+      )}
+
+      {!loading && (
+        <div className="mt-4">
+          <Input
+            ref={quickInput}
+            aria-label={t('Quick add')}
+            icon={Plus}
+            placeholder={t('Type a {row} name and press Enter', { row: t(noun) })}
+            value={quick}
+            onChange={setQuick}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void addQuick();
+              }
+            }}
+          />
+          <p className="mt-1.5 text-xs text-tertiary">{t('Latin names also become the param name and field path (unit_price); others get column1, column2….')}</p>
         </div>
       )}
 
