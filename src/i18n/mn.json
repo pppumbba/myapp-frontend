@@ -3363,5 +3363,7 @@
   "whoever joins with it": "үүгээр нэгдсэн хүн",
   "No roles yet. Whoever joins sees nothing until an admin gives them one.": "Эрх алга. Нэгдсэн хүн админ эрх өгөх хүртэл юу ч харахгүй.",
   "Copy invite code": "Урилгын код хуулах",
-  "Open workspace": "Ажлын талбар нээх"
+  "Open workspace": "Ажлын талбар нээх",
+  "this status": "энэ төлөв",
+  "No roles: everyone can see records in this status.": "Эрх алга: энэ төлөвийн бичлэгийг хүн бүр харна."
 }

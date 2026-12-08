@@ -15,6 +15,8 @@ import { Toggle } from '@/components/base/toggle/toggle';
 import { palette } from '../../render/palette';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
+import { accessApi, type Role, type StatusPermission } from '../../lib/accessApi';
+import { RoleLines } from '../../components/RoleLines';
 
 const NODE_W = 176;
 const NODE_H = 56;
@@ -182,6 +184,7 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
     setStatuses((list) => [...list, s]);
     setLayout(next);
     saveLayout(next);
+    return s;
   }
 
   if (loading) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
@@ -359,15 +362,14 @@ export function WorkflowDesigner({ meta, options }: { meta: Meta; options: MetaO
       {editingStatus && (
         <StatusEditor
           status={editingStatus === 'new' ? null : editingStatus}
+          workflowId={meta.id}
           forms={forms}
           onClose={() => setEditingStatus(null)}
           onSave={async (input) => {
-            if (editingStatus === 'new') await addStatus(input);
-            else {
-              const s = await workflowApi.updateStatus(editingStatus.id, input);
-              setStatuses((list) => list.map((x) => (x.id === s.id ? s : x)));
-            }
-            setEditingStatus(null);
+            if (editingStatus === 'new') return addStatus(input);
+            const s = await workflowApi.updateStatus(editingStatus.id, input);
+            setStatuses((list) => list.map((x) => (x.id === s.id ? s : x)));
+            return s;
           }}
           onDelete={async () => {
             if (editingStatus === 'new') return;
@@ -427,15 +429,17 @@ function useSave() {
 
 function StatusEditor({
   status,
+  workflowId,
   forms,
   onClose,
   onSave,
   onDelete,
 }: {
   status: WfmStatus | null;
+  workflowId: number;
   forms: MetaOption[];
   onClose: () => void;
-  onSave: (input: { code: string; name: string; label_name: string | null; color: string | null; meta_id: number | null }) => Promise<void>;
+  onSave: (input: { code: string; name: string; label_name: string | null; color: string | null; meta_id: number | null }) => Promise<WfmStatus>;
   onDelete: () => Promise<void>;
 }) {
   const [name, setName] = useState(status?.name ?? '');
@@ -446,10 +450,44 @@ function StatusEditor({
   const [confirming, setConfirming] = useState(false);
   const save = useSave();
   const remove = useSave();
+  // Who may see its records: roles with can_see on it. None: everyone (the status is open).
+  // The workflow's rights are loaded whole, as they are saved whole; without access to them (not an admin) the section stays away.
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [rights, setRights] = useState<StatusPermission[] | null>(null);
+  const [seeing, setSeeing] = useState<number[]>([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all([accessApi.roles(), accessApi.statusPermissions(workflowId)]).then(
+      ([r, p]) => {
+        if (!live) return;
+        setRoles(r);
+        setRights(p);
+        setSeeing(status ? p.filter((x) => x.status_id === status.id && x.can_see).map((x) => x.role_id) : []);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [workflowId, status]);
+
+  /** The workflow's rights with this status's can_see set to the picked roles; can_enter kept as it was. */
+  function withSeeing(statusId: number): StatusPermission[] {
+    const others = (rights ?? []).filter((x) => x.status_id !== statusId);
+    const mine = new Map((rights ?? []).filter((x) => x.status_id === statusId).map((x) => [x.role_id, x]));
+    const ids = new Set([...mine.keys(), ...seeing]);
+    const next = [...ids].map((roleId) => ({ status_id: statusId, role_id: roleId, can_enter: mine.get(roleId)?.can_enter ?? false, can_see: seeing.includes(roleId) }));
+    return [...others, ...next.filter((x) => x.can_enter || x.can_see)];
+  }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    save.run(() => onSave({ code: code.trim(), name: name.trim(), label_name: label || null, color, meta_id: formId ? Number(formId) : null }));
+    save.run(async () => {
+      const saved = await onSave({ code: code.trim(), name: name.trim(), label_name: label || null, color, meta_id: formId ? Number(formId) : null });
+      const before = status ? (rights ?? []).filter((x) => x.status_id === status.id && x.can_see).map((x) => x.role_id).sort().join() : '';
+      if (rights && [...seeing].sort().join() !== before) await accessApi.saveStatusPermissions(workflowId, withSeeing(saved.id));
+      onClose();
+    });
   }
 
   return (
@@ -496,6 +534,15 @@ function StatusEditor({
             hint={save.fe('meta_id') ?? t("Opened for the record when it moves into this status, e.g. to ask why it was rejected. Saving it completes the move.")}
             items={metaChoices(forms)}
           />
+          {roles && rights && (
+            <RoleLines
+              roles={roles}
+              picked={seeing}
+              onChange={setSeeing}
+              who={t('this status')}
+              empty={t('No roles: everyone can see records in this status.')}
+            />
+          )}
           <div className="flex items-center justify-between gap-3 border-t border-secondary pt-4">
             {status ? (
               <Button size="sm" color="tertiary-destructive" onPress={() => setConfirming(true)}>
