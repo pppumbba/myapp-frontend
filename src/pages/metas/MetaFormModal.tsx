@@ -392,7 +392,7 @@ export function MetaFormModal({
     // In a dialog only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css).
     <form onSubmit={onSubmit} className={inline ? undefined : 'modal-split space-y-8'}>
       {/* On the meta page its heading and buttons sit on top, like the other sections. */}
-      {inline && (
+      {inline && !(auto && compact) && (
         <div className={compact ? 'flex flex-col gap-3 border-b border-secondary pb-4' : 'flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5'}>
           <div className="min-w-0 flex-1">
             {!compact && <h2 className="text-lg font-semibold text-primary">{title ?? t('Options')}</h2>}
@@ -422,7 +422,7 @@ export function MetaFormModal({
           )}
         </div>
       )}
-      <div className={compact ? 'space-y-4 py-4' : inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>
+      <div className={compact ? (auto ? 'space-y-4 pb-4' : 'space-y-4 py-4') : inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>
         {error && <Alert>{error}</Alert>}
         <div className={inline ? 'divide-y divide-secondary' : 'space-y-8'}>
           {has('type') && (

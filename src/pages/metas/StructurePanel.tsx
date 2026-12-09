@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Database02, RefreshCw01 } from '@untitledui/icons';
+import { Database02, HelpCircle, RefreshCw01 } from '@untitledui/icons';
+import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
+import { NarrowSettings } from './SettingRow';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaParam } from '../../lib/metaApi';
 import { structureApi, type StructureApplied, type StructureChange, type StructurePlan } from '../../lib/structureApi';
@@ -29,6 +31,7 @@ const KIND: Record<StructureChange['kind'], { label: string; color: 'success' | 
  * A column is never dropped: removing its param leaves it and its data.
  */
 export function StructurePanel({ meta }: { meta: Meta }) {
+  const narrowPanel = useContext(NarrowSettings);
   const [plan, setPlan] = useState<StructurePlan | null>(null);
   const [params, setParams] = useState<MetaParam[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +74,9 @@ export function StructurePanel({ meta }: { meta: Meta }) {
   const pending = plan.changes.filter((c) => c.kind !== 'keep');
   const kept = plan.changes.filter((c) => c.kind === 'keep');
 
+  // In a narrow side panel the explanation is a tip beside the title.
+  const narrow = narrowPanel;
+  const about = t('Each param above is a column. Nothing changes in the database until you apply. Later applies add new columns and change edited ones; a column is never dropped.');
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="structure-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
@@ -78,10 +84,18 @@ export function StructurePanel({ meta }: { meta: Meta }) {
           <h2 id="structure-title" className="flex items-center gap-2 text-lg font-semibold text-primary">
             <Database02 className="size-5 text-fg-brand-primary" aria-hidden="true" />
             {t('Database table')}
+            {narrow && (
+              <Tooltip title={about} placement="top">
+                <TooltipTrigger
+                  aria-label={t('About {name}', { name: t('Database table') })}
+                  className="cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover"
+                >
+                  <HelpCircle className="size-4" />
+                </TooltipTrigger>
+              </Tooltip>
+            )}
           </h2>
-          <p className="mt-0.5 max-w-3xl text-sm text-tertiary">
-            {t('Each param above is a column. Nothing changes in the database until you apply. Later applies add new columns and change edited ones; a column is never dropped.')}
-          </p>
+          {!narrow && <p className="mt-0.5 max-w-3xl text-sm text-tertiary">{about}</p>}
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" color="secondary" iconLeading={RefreshCw01} isLoading={checking} onPress={check}>
