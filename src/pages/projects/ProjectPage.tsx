@@ -195,15 +195,18 @@ export default function ProjectPage() {
     parent: number | null;
   } | null>(null);
   const codes = useMemo(() => new Set(options.map((o) => o.code)), [options]);
-  // A meta just made: known to the page, and added to the project at the end of parent.
-  async function placeNewMeta(m: Meta, parent: number | null) {
+  // A meta just made: known to the page, and added to the project in parent, right after the
+  // row after (the rows below it move down one), or at its end.
+  async function placeNewMeta(m: Meta, parent: number | null, after?: number) {
     setOptions((o) => [
       ...o,
       { id: m.id, code: m.code, name: m.name, type: m.type?.code ?? null },
     ]);
-    const inFolder = parent
-      ? (all.find((r) => r.id === parent)?.children?.length ?? 0)
-      : rows.length;
+    const list = parent
+      ? (all.find((r) => r.id === parent)?.children ?? [])
+      : rows;
+    const at = after === undefined ? -1 : list.findIndex((r) => r.id === after);
+    const index = at < 0 ? list.length : at + 1;
     const row = await metaApi.createParam(projectId!, {
       label_name: m.name,
       param_name: m.code,
@@ -211,9 +214,12 @@ export default function ProjectPage() {
       data_type: "string",
       ref_meta_id: m.id,
       parent_id: parent,
-      order_number: inFolder + 1,
+      order_number: index + 1,
       is_show: true,
     });
+    for (const [i, r] of list.slice(index).entries())
+      if (r.order_number !== index + i + 2)
+        await metaApi.updateParam(r.id, { order_number: index + i + 2 });
     setSelected(row.id);
   }
   // A new row named in the tree, in the picked folder (opened, in the folders view).
@@ -1338,9 +1344,9 @@ export default function ProjectPage() {
           }}
           noTagsOrUsage
           onMade={(made) => {
-            // A copy, or a meta made based on it: in this project, in the same folder.
+            // A copy, or a meta made based on it: in this project, right after the original.
             const parent = all.find((r) => r.id === menuRow)?.parent_id ?? null;
-            void change(() => placeNewMeta(made, parent));
+            void change(() => placeNewMeta(made, parent, menuRow ?? undefined));
           }}
           onView={() => {
             if (menuRow === null) return;
