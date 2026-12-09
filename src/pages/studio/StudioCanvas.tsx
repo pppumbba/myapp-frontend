@@ -1,5 +1,5 @@
 import type { DragEvent, ReactNode } from 'react';
-import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, Zap } from '@untitledui/icons';
+import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
 import { MENU_ICONS } from '../../render/AppView';
@@ -97,6 +97,8 @@ function Frame({ node, ctx, axis, className, children, label = true }: { node: S
         picked ? 'ring-2 ring-brand' : 'ring-1 ring-transparent hover:ring-secondary',
         ctx.draggingKey === node.key && 'opacity-40',
         className,
+        // A picked button gets room on its right for the remove x.
+        picked && ctx.remove && node.kind === 'action' && 'pr-6',
       )}
     >
       {hint === 'before' && <span className={cx('pointer-events-none absolute z-20 rounded-full bg-brand-solid', axis === 'x' ? 'inset-y-0 -left-1.5 w-1' : 'inset-x-0 -top-1.5 h-1')} />}
@@ -113,9 +115,9 @@ function Frame({ node, ctx, axis, className, children, label = true }: { node: S
             e.stopPropagation();
             ctx.remove?.(node.key);
           }}
-          className="absolute -top-2.5 right-2 z-10 flex size-5 items-center justify-center rounded-md bg-error-solid text-white outline-focus-ring hover:bg-error-solid_hover focus-visible:outline-2"
+          className={cx("absolute right-1 z-10 flex size-5", node.kind === "action" ? "top-1/2 -translate-y-1/2" : "top-1", " items-center justify-center rounded-md bg-primary text-fg-quaternary ring-1 ring-secondary outline-focus-ring hover:bg-error-primary hover:text-fg-error-primary focus-visible:outline-2")}
         >
-          <Trash01 className="size-3.5" />
+          <XClose className="size-3.5" />
         </button>
       )}
       {children}
