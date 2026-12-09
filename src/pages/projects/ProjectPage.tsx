@@ -877,12 +877,12 @@ export default function ProjectPage() {
           </main>
 
           <aside
-            className="flex w-96 shrink-0 border-l border-secondary"
+            className="flex w-96 shrink-0 flex-row-reverse border-l border-secondary"
             aria-label={t("Properties")}
           >
             {frontMeta && (
               <div
-                className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-secondary py-3"
+                className="flex w-12 shrink-0 flex-col items-center gap-1 border-l border-secondary py-3"
                 role="tablist"
                 aria-label={t("Right panel")}
               >
