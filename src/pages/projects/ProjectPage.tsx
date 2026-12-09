@@ -1327,6 +1327,20 @@ export default function ProjectPage() {
           tags={menuTags}
           full={isAdmin}
           onClose={() => setMenu(null)}
+          onOpen={() => {
+            if (menuRow === null) return;
+            pick(menuRow);
+            // A type with no components has only its preview.
+            setDesign((d) => ({
+              ...d,
+              [menuRow]: componentsFor(menu.meta.type?.code).length > 0,
+            }));
+          }}
+          onView={() => {
+            if (menuRow === null) return;
+            pick(menuRow);
+            setDesign((d) => ({ ...d, [menuRow]: false }));
+          }}
           extra={[
             {
               id: "rename",

@@ -37,6 +37,9 @@ interface Props {
   /** No Delete or Replace item without these. */
   onDelete?: (meta: Meta) => void;
   onReplace?: (meta: Meta) => void;
+  /** Open and View go here instead of to the builder and the run page (the project manager's canvas). */
+  onOpen?: () => void;
+  onView?: () => void;
   /** More items, after the others (before Delete): the project manager's own. */
   extra?: MenuEntry[];
   /** After a copy, a new meta, or tags changed: the list is loaded again. */
@@ -128,7 +131,7 @@ export type MenuEntry = { id: string; icon: FC<{ className?: string }>; label: s
  * edit its settings, copy it whole, replace it with another, make a meta of another type
  * from it, tag it, export it to a file, delete it. Arrow keys move, → opens a submenu, Esc closes.
  */
-export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, extra, onChanged, onError }: Props) {
+export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, onOpen, onView, extra, onChanged, onError }: Props) {
   const navigate = useNavigate();
   const { menu, pos } = useMenuShell(at, onClose);
   const [sub, setSub] = useState<Sub>(null);
@@ -178,8 +181,8 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
         <p className="truncate px-3 pt-1 pb-1.5 text-xs font-semibold text-tertiary" title={`${meta.name} · ${meta.code}`}>
           {meta.name}
         </p>
-        <Item icon={LinkExternal01} label={t('Open')} hint="builder" onSelect={() => go(`/metas/${meta.id}`)} onHover={() => setSub(null)} />
-        <Item icon={Eye} label={t('View')} hint={t('as users see it')} onSelect={() => go(`/run/${meta.id}`)} onHover={() => setSub(null)} />
+        <Item icon={LinkExternal01} label={t('Open')} hint={onOpen ? t('design') : 'builder'} onSelect={() => (onOpen ? (onClose(), onOpen()) : go(`/metas/${meta.id}`))} onHover={() => setSub(null)} />
+        <Item icon={Eye} label={t('View')} hint={t('as users see it')} onSelect={() => (onView ? (onClose(), onView()) : go(`/run/${meta.id}`))} onHover={() => setSub(null)} />
         {full && (
           <>
             <Separator />
