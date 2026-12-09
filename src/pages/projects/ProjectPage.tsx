@@ -58,6 +58,23 @@ import { MetaView } from "../../render/MetaView";
 import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
 import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
 import {
+  AppPicturePanel,
+  AppSettingsPanel,
+  CalendarSettingsPanel,
+  FormSettingsPanel,
+  GridColumnsPanel,
+  GridDrilldownPanel,
+  GridFilterLayoutPanel,
+  GridStylesPanel,
+  MobileSettingsPanel,
+  TabsSettingsPanel,
+} from "../metas/MetaSettings";
+import { ProcessFlowPanel } from "../metas/ProcessFlowPanel";
+import { NarrowSettings } from "../metas/SettingRow";
+import { StructurePanel } from "../metas/StructurePanel";
+import { VersionsPanel } from "../metas/VersionsPanel";
+import { TranslationsPanel } from "../metas/TranslationsPanel";
+import {
   ItemsContextMenu,
   MetaContextMenu,
   menuAt,
@@ -2103,7 +2120,7 @@ function MetaSettings({
   const { isAdmin } = useAuth();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<"general" | "data" | "access">("general");
+  const [tab, setTab] = useState("general");
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -2129,8 +2146,98 @@ function MetaSettings({
     );
 
   const code = meta.type?.code ?? "";
+  const reload = () =>
+    metaApi.get(metaId).then((m) => {
+      setMeta(m);
+      setSaved((n) => n + 1);
+    });
+  // A section: options of the meta form (parts), or a panel of its own (node).
+  const panel = (id: string, label: string, node: ReactNode) => ({
+    id,
+    label,
+    node,
+  });
+  const more: { id: string; label: string; node: ReactNode }[] = [
+    ...(code === "datagrid"
+      ? [
+          panel(
+            "drilldown",
+            t("Drilldown"),
+            <GridDrilldownPanel meta={meta} options={options} />,
+          ),
+          panel("filters", t("Filters"), <GridFilterLayoutPanel meta={meta} />),
+          panel("layout", t("Layout"), <GridColumnsPanel meta={meta} />),
+          panel("styles", t("Styles"), <GridStylesPanel meta={meta} />),
+        ]
+      : []),
+    ...(code === "calendar"
+      ? [
+          panel(
+            "calendar",
+            t("Calendar"),
+            <CalendarSettingsPanel meta={meta} />,
+          ),
+          panel("filters", t("Filters"), <GridFilterLayoutPanel meta={meta} />),
+        ]
+      : []),
+    ...(code === "form"
+      ? [
+          panel(
+            "form",
+            t("Layout and buttons"),
+            <FormSettingsPanel meta={meta} options={options} />,
+          ),
+        ]
+      : []),
+    ...(code === "tabs"
+      ? [panel("tab-style", t("Tab style"), <TabsSettingsPanel meta={meta} />)]
+      : []),
+    ...(code === "app"
+      ? [
+          panel("menu", t("App menu"), <AppSettingsPanel meta={meta} />),
+          panel("picture", t("Pictures"), <AppPicturePanel meta={meta} />),
+          panel("phone", t("Phone app"), <MobileSettingsPanel meta={meta} />),
+        ]
+      : []),
+    ...(isAdmin && code === "form"
+      ? [
+          panel(
+            "process-flow",
+            t("Process flow"),
+            <ProcessFlowPanel meta={meta} options={options} />,
+          ),
+        ]
+      : []),
+    ...(isAdmin && code === "structure"
+      ? [
+          panel(
+            "table",
+            t("Table"),
+            <StructurePanel key={meta.table_name ?? ""} meta={meta} />,
+          ),
+        ]
+      : []),
+    ...(isAdmin && code !== "theme" && code !== "menu_style"
+      ? [
+          panel(
+            "translations",
+            t("Translations"),
+            <TranslationsPanel meta={meta} />,
+          ),
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          panel(
+            "versions",
+            t("Versions"),
+            <VersionsPanel meta={meta} onRestored={reload} />,
+          ),
+        ]
+      : []),
+  ];
   const tabs: {
-    id: typeof tab;
+    id: string;
     label: string;
     parts: MetaFormPart[];
     description: string;
@@ -2159,8 +2266,33 @@ function MetaSettings({
       parts: ["links"],
       description: t("What it refers to, and who may open it."),
     },
+    ...(isAdmin && code === "form"
+      ? [
+          {
+            id: "scripts",
+            label: t("Scripts"),
+            parts: ["scripts"] as MetaFormPart[],
+            description: t("JavaScript run on load, change and save."),
+          },
+        ]
+      : []),
   ];
-  const shown = tabs.find((x) => x.id === tab) ?? tabs[0];
+  // Three tabs; the rest under More (its tab named after the one picked there).
+  const [main, extra] = [tabs.slice(0, 3), tabs.slice(3)];
+  const moreItems = [
+    ...extra.map((x) => ({ id: x.id, label: x.label })),
+    ...more,
+  ];
+  const picked = moreItems.find((x) => x.id === tab);
+  const shown = tabs.find((x) => x.id === tab) ?? (picked ? null : tabs[0]);
+  const shownPanel = more.find((x) => x.id === tab);
+  const tabClass = (on: boolean) =>
+    cx(
+      "flex-1 truncate border-b-2 px-1 py-2.5 outline-focus-ring focus-visible:outline-2",
+      on
+        ? "border-fg-brand-primary_alt text-brand-secondary"
+        : "border-transparent text-tertiary hover:text-secondary",
+    );
 
   return (
     <div>
@@ -2169,41 +2301,76 @@ function MetaSettings({
         role="tablist"
         aria-label={t("Settings")}
       >
-        {tabs.map((x) => (
+        {main.map((x) => (
           <button
             key={x.id}
             type="button"
             role="tab"
-            aria-selected={shown.id === x.id}
+            aria-selected={shown?.id === x.id}
             onClick={() => setTab(x.id)}
-            className={cx(
-              "flex-1 border-b-2 py-2.5 outline-focus-ring focus-visible:outline-2",
-              shown.id === x.id
-                ? "border-fg-brand-primary_alt text-brand-secondary"
-                : "border-transparent text-tertiary hover:text-secondary",
-            )}
+            className={tabClass(shown?.id === x.id)}
           >
             {x.label}
           </button>
         ))}
+        {moreItems.length > 0 && (
+          <Dropdown.Root>
+            <AriaButton
+              aria-label={t("More settings")}
+              className={cx(
+                tabClass(!!picked),
+                "flex items-center justify-center gap-1",
+              )}
+            >
+              <span className="truncate">{picked?.label ?? t("More")}</span>
+              <ChevronDown className="size-4 shrink-0" />
+            </AriaButton>
+            <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
+              <Dropdown.Menu
+                aria-label={t("More settings")}
+                selectionMode="single"
+                selectedKeys={picked ? [picked.id] : []}
+                onAction={(key) => setTab(String(key))}
+              >
+                {moreItems.map((x) => (
+                  <Dropdown.Item key={x.id} id={x.id} label={x.label} />
+                ))}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown.Root>
+        )}
       </div>
-      <MetaFormModal
-        key={`${shown.id}-${saved}`}
-        inline
-        compact
-        parts={shown.parts}
-        title={shown.label}
-        description={shown.description}
-        meta={meta}
-        types={types}
-        options={options}
-        onClose={() => {}}
-        onSaved={(m) => {
-          setMeta(m);
-          setSaved((n) => n + 1);
-          onSaved(m);
-        }}
-      />
+      {shownPanel ? (
+        // The meta page's panel, fitted to the side panel: rows stacked, no card or side padding.
+        <NarrowSettings.Provider value>
+          <div
+            key={`${shownPanel.id}-${saved}`}
+            className="[&>section]:rounded-none [&>section]:bg-transparent [&>section]:shadow-none [&>section>div]:px-0! [&>section>div:first-child]:flex-col! [&>section>div:first-child]:items-stretch! [&>section>div:first-child]:pt-0! [&_select]:max-w-full [&_select]:min-w-0"
+          >
+            {shownPanel.node}
+          </div>
+        </NarrowSettings.Provider>
+      ) : (
+        shown && (
+          <MetaFormModal
+            key={`${shown.id}-${saved}`}
+            inline
+            compact
+            parts={shown.parts}
+            title={shown.label}
+            description={shown.description}
+            meta={meta}
+            types={types}
+            options={options}
+            onClose={() => {}}
+            onSaved={(m) => {
+              setMeta(m);
+              setSaved((n) => n + 1);
+              onSaved(m);
+            }}
+          />
+        )
+      )}
     </div>
   );
 }

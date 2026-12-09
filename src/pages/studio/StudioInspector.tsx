@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowRight, LinkExternal01, Plus } from '@untitledui/icons';
+import { ArrowRight, ChevronDown, LinkExternal01, Plus } from '@untitledui/icons';
+import { Button as AriaButton } from 'react-aria-components';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
+import { ComboField } from '../../components/ComboField';
+import { AutonumberEditor } from '../metas/AutonumberEditor';
+import { FormulaInput, GroupInput, GROUP_TYPES, NOT_CALCULATED, renderTypeChoices } from '../metas/MetaParamsPanel';
 import type { ActionKind } from '../../lib/metaApi';
 import { cx } from '@/utils/cx';
 import { MetaLookupField } from '../metas/MetaLookupField';
@@ -38,22 +43,35 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
   const remove = useCallback((title: string) => setTitles((list) => list.filter((x) => x !== title)), []);
   const active = picked && titles.includes(picked) ? picked : (titles[0] ?? null);
   const value = useMemo(() => ({ active, add, remove }), [active, add, remove]);
+  const main = titles.length > 4 ? titles.slice(0, 3) : titles;
+  const more = titles.length > 4 ? titles.slice(3) : [];
+  const inMore = !!active && more.includes(active);
+  const tabClass = (on: boolean) =>
+    cx('min-w-0 flex-1 truncate border-b-2 px-1 py-2.5 outline-focus-ring focus-visible:outline-2', on ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary');
   return (
     <>
       {titles.length > 1 && (
-        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 overflow-x-auto scrollbar-hide border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
-          {titles.map((title) => (
-            <button
-              key={title}
-              type="button"
-              role="tab"
-              aria-selected={active === title}
-              onClick={() => setPicked(title)}
-              className={cx('shrink-0 grow border-b-2 px-3 py-2.5 outline-focus-ring focus-visible:outline-2', active === title ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
-            >
+        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
+          {main.map((title) => (
+            <button key={title} type="button" role="tab" aria-selected={active === title} onClick={() => setPicked(title)} className={tabClass(active === title)}>
               {title}
             </button>
           ))}
+          {more.length > 0 && (
+            <Dropdown.Root>
+              <AriaButton aria-label={t('More properties')} className={cx(tabClass(inMore), 'flex items-center justify-center gap-1')}>
+                <span className="truncate">{inMore ? active : t('More')}</span>
+                <ChevronDown className="size-4 shrink-0" />
+              </AriaButton>
+              <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
+                <Dropdown.Menu aria-label={t('More properties')} selectionMode="single" selectedKeys={inMore && active ? [active] : []} onAction={(key) => setPicked(String(key))}>
+                  {more.map((title) => (
+                    <Dropdown.Item key={title} id={title} label={title} />
+                  ))}
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown.Root>
+          )}
         </div>
       )}
       <SectionTabs.Provider value={value}>{children}</SectionTabs.Provider>
@@ -179,6 +197,7 @@ export function ParamInspector({
   onRef,
   onOpen,
   onCreate,
+  siblings,
 }: {
   mode: StudioMode;
   node: ParamNode;
@@ -190,8 +209,21 @@ export function ParamInspector({
   onOpen?: () => void;
   /** Makes a new line form or grid for it to point at. */
   onCreate?: () => void;
+  /** The meta's other params: their fields (autonumber rules) and layout groups. */
+  siblings?: ParamValues[];
 }) {
   const v = node.values;
+  const json = v.json_config ? JSON.stringify(v.json_config, null, 2) : '';
+  const setJson = (text: string) => {
+    try {
+      onChange({ json_config: text.trim() ? (JSON.parse(text) as ParamValues['json_config']) : null });
+    } catch {
+      // Not JSON yet: left as it was.
+    }
+  };
+  const groups = [...new Set((siblings ?? []).map((p) => (typeof p.json_config?.group === 'string' ? p.json_config.group.trim() : '')).filter(Boolean))];
+  const otherFields = (siblings ?? []).map((p) => p.field_path ?? '').filter((x) => x && x !== v.field_path);
+  const calculable = !NOT_CALCULATED.includes(String(v.data_type ?? 'string'));
   const config = (v.json_config ?? {}) as Record<string, unknown>;
   const list = Array.isArray(config.options) ? (config.options as unknown[]).map(String) : null;
   const ref = targetValue(v.ref_meta_id, node.refKey);
@@ -308,7 +340,17 @@ export function ParamInspector({
         <Section title={t('Column')}>
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle label={t('Filter by it')} isSelected={!!v.is_criteria} onChange={(is_criteria) => onChange({ is_criteria })} />
+          {v.is_criteria && (
+            <Toggle label={t('Required filter')} hint={t('No records show until it has a value.')} isSelected={!!v.is_mandatory_criteria} onChange={(is_mandatory_criteria) => onChange({ is_mandatory_criteria })} />
+          )}
           <Toggle label={t('Names the record')} hint={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
+          <Toggle label={t('Primary key')} hint={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle
+            label={t('Parent of the record')}
+            hint={t('Holds the id of the record it sits under: the grid shows a tree.')}
+            isSelected={!!v.is_parent}
+            onChange={(is_parent) => onChange({ is_parent })}
+          />
           <Input label={t('Width (px)')} size="sm" type="number" value={v.column_width ?? ''} onChange={(w) => onChange({ column_width: w || null })} />
           <Input label={t('Format')} size="sm" value={v.data_mask ?? ''} onChange={(m) => onChange({ data_mask: m || null })} hint={t('e.g. #,##0.00')} />
         </Section>
@@ -319,6 +361,8 @@ export function ParamInspector({
           <Toggle label={t('Required')} isSelected={!!v.is_required} onChange={(is_required) => onChange({ is_required })} />
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
+          <Toggle label={t('Primary key')} hint={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle label={t('Names the record')} hint={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
           <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} hint={t('{today}, {user_id} and session values work here.')} />
           {['integer', 'decimal', 'date', 'datetime', 'time'].includes(v.data_type ?? '') && (
             <div className="grid grid-cols-2 gap-3">
@@ -327,6 +371,61 @@ export function ParamInspector({
               {['date', 'datetime', 'time'].includes(v.data_type ?? '') && <p className="col-span-2 -mt-1 text-xs text-tertiary">{t('Dates: now, today, today+1, now+2h, {other_field} or a date.')}</p>}
             </div>
           )}
+        </Section>
+      )}
+
+      {field && (
+        <Section title={t('Display')}>
+          <ComboField
+            label={t('Render as')}
+            isOptional
+            placeholder={t('Follows the data type')}
+            items={renderTypeChoices(v.render_type ?? '')}
+            value={v.render_type ?? ''}
+            onChange={(render_type) => onChange({ render_type: render_type || null })}
+            hint={t('Draws it differently from its data type.')}
+          />
+          {mode === 'datagrid' && <IconPicker label={t('Icon')} size="sm" icons={MENU_ICONS} value={v.icon_cls} onChange={(icon_cls) => onChange({ icon_cls })} />}
+          {mode === 'datagrid' && (
+            <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} hint={t('{today}, {user_id} and session values work here.')} />
+          )}
+        </Section>
+      )}
+
+      {field && v.is_select && (
+        <Section title={t('Lookup')}>
+          <Input label={t('Shows field')} size="sm" value={v.display_field ?? ''} onChange={(display_field) => onChange({ display_field: display_field || null })} hint={t("The looked-up record's field shown in the box. Empty: the field that names it, else name.")} />
+          <Input label={t('Stores field')} size="sm" value={v.value_field ?? ''} onChange={(value_field) => onChange({ value_field: value_field || null })} hint={t("The looked-up record's field saved into this one. Empty: id.")} />
+        </Section>
+      )}
+
+      {mode === 'form' && ['string', 'integer'].includes(String(v.data_type ?? 'string')) && (
+        <Section title={t('Autonumber')}>
+          <AutonumberEditor key={node.key} json={json} fields={otherFields} onChange={setJson} />
+        </Section>
+      )}
+
+      {mode === 'form' && calculable && (
+        <Section title={t('Calculated')}>
+          <FormulaInput value={v.expression_string ?? ''} onChange={(expression_string) => onChange({ expression_string: expression_string || null })} />
+        </Section>
+      )}
+
+      {mode === 'form' && calculable && !v.is_primary && (
+        <Section title={t('Consolidate')}>
+          <NativeSelect
+            label={t('Group')}
+            value={v.group_type ?? ''}
+            onChange={(e) => onChange({ group_type: (e.target.value || null) as ParamValues['group_type'] })}
+            hint={t('How this field takes its value when a consolidate button merges records into this form.')}
+            options={GROUP_TYPES.map(([value, label]) => ({ value, label: t(label) }))}
+          />
+        </Section>
+      )}
+
+      {mode === 'form' && (
+        <Section title={t('Form layout')}>
+          <GroupInput key={node.key} json={json} groups={groups} onChange={setJson} />
         </Section>
       )}
 

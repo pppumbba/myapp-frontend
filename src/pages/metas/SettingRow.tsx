@@ -1,7 +1,10 @@
-import { useId, type ReactNode } from 'react';
+import { createContext, useContext, useId, type ReactNode } from 'react';
 import { HelpCircle } from '@untitledui/icons';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { t } from '@/i18n';
+
+/** True inside a narrow column (the project manager's side panel): every SettingRow stacks. */
+export const NarrowSettings = createContext(false);
 
 /**
  * One setting in a list of them on a meta's sections: its name on the left (the hint in a help
@@ -9,8 +12,9 @@ import { t } from '@/i18n';
  * a line parts them. `wide` lets the control use the whole right side (code, several fields side
  * by side). `stacked` puts the name above the control, for a narrow column.
  */
-export function SettingRow({ title, hint, wide = false, stacked = false, children }: { title: string; hint?: ReactNode; wide?: boolean; stacked?: boolean; children: ReactNode }) {
+export function SettingRow({ title, hint, wide = false, stacked: stackedProp = false, children }: { title: string; hint?: ReactNode; wide?: boolean; stacked?: boolean; children: ReactNode }) {
   const id = useId();
+  const stacked = useContext(NarrowSettings) || stackedProp;
   return (
     <div
       role="group"

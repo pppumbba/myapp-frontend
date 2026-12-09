@@ -23,6 +23,7 @@ import {
   fromParams,
   insertNode,
   locateNode,
+  paramsOf,
   removeNode,
   updateNode,
   type PaletteItem,
@@ -363,6 +364,9 @@ export function DesignCanvas({
                 targets={targets}
                 self={String(meta.id)}
                 onChange={(patch) => edit(picked.key, patch)}
+                siblings={paramsOf(nodes)
+                  .filter((n) => n.key !== picked.key)
+                  .map((n) => n.values)}
                 onRef={(value) =>
                   edit(picked.key, {
                     ref_meta_id: value ? Number(value) : null,

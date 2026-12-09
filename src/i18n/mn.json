@@ -3472,5 +3472,10 @@
   "Remove folder": "Хавтсыг хасах",
   "New name": "Шинэ нэр",
   "Code: {code}": "Код: {code}",
-  "design": "загвар"
+  "design": "загвар",
+  "More settings": "Бусад тохиргоо",
+  "More properties": "Бусад шинж",
+  "Holds the id of the record it sits under: the grid shows a tree.": "Дээд бичлэгийн id-г хадгална: хүснэгт мод хэлбэрээр харагдана.",
+  "Draws it differently from its data type.": "Өгөгдлийн төрлөөс өөрөөр зурна.",
+  "How this field takes its value when a consolidate button merges records into this form.": "Нэгтгэх товч бичлэгүүдийг энэ маягт руу нэгтгэхэд энэ талбар утгаа хэрхэн авах."
 }

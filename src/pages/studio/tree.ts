@@ -49,6 +49,7 @@ export const PARAM_FIELDS = [
   'field_path', 'param_name', 'column_path', 'label_name', 'data_type', 'data_mask', 'render_type', 'icon_cls',
   'ref_meta_id', 'is_primary', 'is_show', 'is_required', 'is_criteria', 'is_unique', 'is_select', 'is_label',
   'default_value', 'min_value', 'max_value', 'column_width', 'json_config', 'display_field', 'value_field',
+  'expression_string', 'group_type', 'is_parent', 'is_mandatory_criteria',
 ] as const;
 
 export type ParamValues = Partial<Pick<MetaParam, (typeof PARAM_FIELDS)[number]>>;

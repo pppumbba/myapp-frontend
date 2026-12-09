@@ -60,7 +60,7 @@ const RENDER_TYPES: [string, string][] = [
 ];
 
 /** The render types to pick from, keeping a stored one that is not in the list. Clearing the box picks none (follows the data type). */
-function renderTypeChoices(current: string) {
+export function renderTypeChoices(current: string) {
   const items = [...RENDER_TYPES.map(([id, label]) => ({ id, label: t(label) }))];
   return current && !RENDER_TYPES.some(([id]) => id === current) ? [...items, { id: current, label: current }] : items;
 }
@@ -305,7 +305,7 @@ function toParamInput(f: ParamForm): MetaParamInput {
 }
 
 /** How a consolidate merges a field (meta_params.group_type). */
-const GROUP_TYPES: [string, string][] = [
+export const GROUP_TYPES: [string, string][] = [
   ['', 'First value (default)'],
   ['group', 'Group by'],
   ['sum', 'Sum'],
@@ -318,13 +318,13 @@ const GROUP_TYPES: [string, string][] = [
 ];
 
 /** Param types that hold no value of their own, so they can't be calculated. */
-const NOT_CALCULATED = ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature'];
+export const NOT_CALCULATED = ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature'];
 
 /**
  * A field's formula (expression_string): with one, forms work it out and keep it read-only.
  * It is read as it is typed; the names in it are checked against the form when it is saved.
  */
-function FormulaInput({ value, error, onChange }: { value: string; error?: string; onChange: (value: string) => void }) {
+export function FormulaInput({ value, error, onChange }: { value: string; error?: string; onChange: (value: string) => void }) {
   let problem: string | null = null;
   if (value.trim()) {
     try {
@@ -356,7 +356,7 @@ function groupNames(params: MetaParam[]): string[] {
 }
 
 /** A form field's group (json_config.group), kept in the config JSON text; unusable while that JSON is invalid. */
-function GroupInput({ json, groups, onChange }: { json: string; groups: string[]; onChange: (json: string) => void }) {
+export function GroupInput({ json, groups, onChange }: { json: string; groups: string[]; onChange: (json: string) => void }) {
   let config: Record<string, unknown> | null = null;
   try {
     config = json.trim() ? (JSON.parse(json) as Record<string, unknown>) : {};
