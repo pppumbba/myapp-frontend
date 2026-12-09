@@ -46,21 +46,10 @@ interface Props {
 
 type Sub = 'derive' | 'tags' | null;
 
-/** An item a page adds to the menu. */
-export type MenuEntry = { id: string; icon: FC<{ className?: string }>; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean };
-
-/**
- * A meta's right-click menu on the Metas page: open it in the builder, view it as users do,
- * edit its settings, copy it whole, replace it with another, make a meta of another type
- * from it, tag it, export it to a file, delete it. Arrow keys move, → opens a submenu, Esc closes.
- */
-export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, extra, onChanged, onError }: Props) {
-  const navigate = useNavigate();
+/** A menu at a point: kept inside the window, first item focused, closed by a click elsewhere, scrolling or resizing. */
+function useMenuShell(at: MenuAt, onClose: () => void) {
   const menu = useRef<HTMLDivElement>(null);
-  const [sub, setSub] = useState<Sub>(null);
   const [pos, setPos] = useState(at);
-  const [busy, setBusy] = useState(false);
-
   // Kept inside the window.
   useLayoutEffect(() => {
     const el = menu.current;
@@ -85,6 +74,65 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
       window.removeEventListener('scroll', close, true);
     };
   }, [onClose]);
+  return { menu, pos };
+}
+
+/** A right-click menu of plain items (one without a meta behind it, such as a project folder). */
+export function ItemsContextMenu({ title, at, items, onClose }: { title: string; at: MenuAt; items: (MenuEntry | 'separator')[]; onClose: () => void }) {
+  const { menu, pos } = useMenuShell(at, onClose);
+  return (
+    <div
+      className="fixed inset-0 z-50"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      style={{ pointerEvents: 'none' }}
+    >
+      <div
+        ref={menu}
+        role="menu"
+        aria-label={t('{name} actions', { name: title })}
+        onKeyDown={(e) => keys(e, { onClose })}
+        className="pointer-events-auto absolute rounded-lg bg-primary py-1 shadow-lg ring-1 ring-secondary"
+        style={{ left: pos.x, top: pos.y, width: MENU_W }}
+      >
+        <p className="truncate px-3 pt-1 pb-1.5 text-xs font-semibold text-tertiary">{title}</p>
+        {items.map((x, i) =>
+          x === 'separator' ? (
+            <Separator key={`sep-${i}`} />
+          ) : (
+            <Item
+              key={x.id}
+              icon={x.icon}
+              label={x.label}
+              danger={x.danger}
+              disabled={x.disabled}
+              onSelect={() => {
+                onClose();
+                x.onSelect();
+              }}
+            />
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** An item a page adds to the menu. */
+export type MenuEntry = { id: string; icon: FC<{ className?: string }>; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean };
+
+/**
+ * A meta's right-click menu on the Metas page: open it in the builder, view it as users do,
+ * edit its settings, copy it whole, replace it with another, make a meta of another type
+ * from it, tag it, export it to a file, delete it. Arrow keys move, → opens a submenu, Esc closes.
+ */
+export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, extra, onChanged, onError }: Props) {
+  const navigate = useNavigate();
+  const { menu, pos } = useMenuShell(at, onClose);
+  const [sub, setSub] = useState<Sub>(null);
+  const [busy, setBusy] = useState(false);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);

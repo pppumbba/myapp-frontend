@@ -3468,5 +3468,8 @@
   "Resize left panel": "Зүүн самбарын өргөнийг өөрчлөх",
   "Resize right panel": "Баруун самбарын өргөнийг өөрчлөх",
   "Drag to resize, double-click to reset": "Чирж өргөнийг өөрчилнө, давхар товшиж анхных руу буцаана",
-  "It could not be loaded.": "Ачаалж чадсангүй."
+  "It could not be loaded.": "Ачаалж чадсангүй.",
+  "Remove folder": "Хавтсыг хасах",
+  "New name": "Шинэ нэр",
+  "Code: {code}": "Код: {code}"
 }

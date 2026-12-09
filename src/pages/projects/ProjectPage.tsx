@@ -57,7 +57,12 @@ import { DrilldownHost } from "../../render/DrilldownHost";
 import { MetaView } from "../../render/MetaView";
 import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
 import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
-import { MetaContextMenu, menuAt, type MenuAt } from "../metas/MetaContextMenu";
+import {
+  ItemsContextMenu,
+  MetaContextMenu,
+  menuAt,
+  type MenuAt,
+} from "../metas/MetaContextMenu";
 import { PanelResizer, usePanelWidth } from "./PanelResizer";
 
 /** Side panel widths in px (the right one with its icon strip). */
@@ -181,18 +186,89 @@ export default function ProjectPage() {
   const [newType, setNewType] = useState<string | null>(null);
   // A meta's right-click menu in the explorer (the Metas page's, plus the project's own items).
   const [menu, setMenu] = useState<{ meta: Meta; at: MenuAt } | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [menuRow, setMenuRow] = useState<number | null>(null);
+  const [folderMenu, setFolderMenu] = useState<MenuAt | null>(null);
+  // A new meta being named in the tree: its type and the folder it goes in.
+  const [adding, setAdding] = useState<{
+    type: string;
+    parent: number | null;
+  } | null>(null);
+  const codes = useMemo(() => new Set(options.map((o) => o.code)), [options]);
+  // A meta just made: known to the page, and added to the project at the end of parent.
+  async function placeNewMeta(m: Meta, parent: number | null) {
+    setOptions((o) => [
+      ...o,
+      { id: m.id, code: m.code, name: m.name, type: m.type?.code ?? null },
+    ]);
+    const inFolder = parent
+      ? (all.find((r) => r.id === parent)?.children?.length ?? 0)
+      : rows.length;
+    const row = await metaApi.createParam(projectId!, {
+      label_name: m.name,
+      param_name: m.code,
+      field_path: m.code,
+      data_type: "string",
+      ref_meta_id: m.id,
+      parent_id: parent,
+      order_number: inFolder + 1,
+      is_show: true,
+    });
+    setSelected(row.id);
+  }
+  // The inline row's name: the meta is made (code from the name) and put in its folder.
+  function finishAdding(name: string | null) {
+    const a = adding;
+    setAdding(null);
+    const type = a && types.find((x) => x.code === a.type);
+    if (!a || !name || !type) return;
+    void change(async () => {
+      const made = await metaApi.create({
+        code: metaCode(name, a.type, codes),
+        name,
+        type_id: type.id,
+        is_active: true,
+      });
+      await placeNewMeta({ ...made, type: made.type ?? type }, a.parent);
+    });
+  }
+  // A new name: the meta's own name and its row's label, kept the same.
+  function finishRename(rowId: number, name: string | null) {
+    setRenaming(null);
+    const row = all.find((r) => r.id === rowId);
+    if (!name || !row) return;
+    void change(async () => {
+      if (row.ref_meta_id) {
+        await metaApi.update(row.ref_meta_id, { name });
+        setOptions((o) =>
+          o.map((x) => (x.id === row.ref_meta_id ? { ...x, name } : x)),
+        );
+      }
+      await metaApi.updateParam(rowId, { label_name: name });
+    });
+  }
   const [menuTags, setMenuTags] = useState<Tag[]>([]);
   const { isAdmin } = useAuth();
   async function openMenu(e: ReactMouseEvent<HTMLElement>) {
-    const li = (e.target as HTMLElement).closest<HTMLElement>("[data-meta]");
+    const li = (e.target as HTMLElement).closest<HTMLElement>("[data-row]");
     if (!li) return;
     e.preventDefault();
+    if (!li.dataset.meta) {
+      const id = Number(li.dataset.row);
+      setSelected(id);
+      setMenuRow(id);
+      setFolderMenu(
+        menuAt({ clientX: e.clientX, clientY: e.clientY, currentTarget: li }),
+      );
+      return;
+    }
     const at = menuAt({
       clientX: e.clientX,
       clientY: e.clientY,
       currentTarget: li,
     });
     setSelected(Number(li.dataset.row));
+    setMenuRow(Number(li.dataset.row));
     try {
       const [meta, tags] = await Promise.all([
         metaApi.get(Number(li.dataset.meta)),
@@ -730,8 +806,19 @@ export default function ProjectPage() {
                                 <Dropdown.Menu
                                   aria-label={t("New meta")}
                                   onAction={(key) => {
-                                    setNewType(String(key));
-                                    setDialog("new-meta");
+                                    // Named in a new row of the tree, in the picked folder.
+                                    setView("folders");
+                                    setSearch("");
+                                    if (target !== null)
+                                      setClosed((c) => {
+                                        const next = new Set(c);
+                                        next.delete(target);
+                                        return next;
+                                      });
+                                    setAdding({
+                                      type: String(key),
+                                      parent: target,
+                                    });
                                   }}
                                 >
                                   {types
@@ -765,6 +852,16 @@ export default function ProjectPage() {
                 </div>
                 <div
                   onContextMenu={(e) => void openMenu(e)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "F2" &&
+                      selected !== null &&
+                      view === "folders"
+                    ) {
+                      e.preventDefault();
+                      setRenaming(selected);
+                    }
+                  }}
                   className={cx(
                     "min-h-0 flex-1 overflow-y-auto p-2",
                     dropAt?.id === null &&
@@ -790,7 +887,7 @@ export default function ProjectPage() {
                       selected={selected}
                       onSelect={pick}
                     />
-                  ) : rows.length ? (
+                  ) : rows.length || adding ? (
                     <Tree
                       nodes={rows.filter(visible)}
                       byId={byId}
@@ -799,6 +896,8 @@ export default function ProjectPage() {
                       visible={visible}
                       onSelect={pick}
                       drag={search.trim() ? undefined : treeDrag}
+                      rename={{ id: renaming, onDone: finishRename }}
+                      adding={adding && { ...adding, onDone: finishAdding }}
                       onToggle={(rid) =>
                         setClosed((c) => {
                           const next = new Set(c);
@@ -1166,6 +1265,7 @@ export default function ProjectPage() {
           title={t("New project")}
           description={t("A set of metas worked on together, in folders.")}
           types={types}
+          taken={codes}
           fixedType="project"
           onClose={() => setDialog(null)}
           onCreated={(m) => {
@@ -1215,6 +1315,15 @@ export default function ProjectPage() {
           onClose={() => setMenu(null)}
           extra={[
             {
+              id: "rename",
+              icon: Edit05,
+              label: t("Rename"),
+              onSelect: () => {
+                setView("folders");
+                setRenaming(menuRow);
+              },
+            },
+            {
               id: "earlier",
               icon: ArrowUp,
               label: t("Move earlier"),
@@ -1243,6 +1352,69 @@ export default function ProjectPage() {
           onError={setError}
         />
       )}
+      {folderMenu && current && !current.ref_meta_id && (
+        <ItemsContextMenu
+          title={current.label_name || t("Folder")}
+          at={folderMenu}
+          onClose={() => setFolderMenu(null)}
+          items={[
+            {
+              id: "rename",
+              icon: Edit05,
+              label: t("Rename"),
+              onSelect: () => {
+                setView("folders");
+                setRenaming(current.id);
+              },
+            },
+            "separator",
+            {
+              id: "new",
+              icon: Plus,
+              label: t("New meta…"),
+              onSelect: () => {
+                setNewType(null);
+                setDialog("new-meta");
+              },
+            },
+            {
+              id: "add",
+              icon: Briefcase01,
+              label: t("Add existing metas…"),
+              onSelect: () => setDialog("add"),
+            },
+            {
+              id: "folder",
+              icon: FolderPlus,
+              label: t("New folder…"),
+              onSelect: () => setDialog("folder"),
+            },
+            "separator",
+            {
+              id: "earlier",
+              icon: ArrowUp,
+              label: t("Move earlier"),
+              onSelect: () => move(-1),
+              disabled: position <= 0,
+            },
+            {
+              id: "later",
+              icon: ArrowDown,
+              label: t("Move later"),
+              onSelect: () => move(1),
+              disabled: position < 0 || position >= siblings.length - 1,
+            },
+            "separator",
+            {
+              id: "remove",
+              icon: Trash01,
+              label: t("Remove folder"),
+              onSelect: () => setDialog("remove"),
+              danger: true,
+            },
+          ]}
+        />
+      )}
       {dialog === "new-meta" && (
         <NewMetaDialog
           title={
@@ -1257,33 +1429,11 @@ export default function ProjectPage() {
             "Made here and added to the project; build it in its own editor.",
           )}
           types={types.filter((x) => x.code !== "project")}
+          taken={codes}
           onClose={() => setDialog(null)}
           onCreated={(m) => {
             setDialog(null);
-            setOptions((o) => [
-              ...o,
-              {
-                id: m.id,
-                code: m.code,
-                name: m.name,
-                type: m.type?.code ?? null,
-              },
-            ]);
-            const inFolder = target
-              ? (all.find((r) => r.id === target)?.children?.length ?? 0)
-              : rows.length;
-            void change(() =>
-              metaApi.createParam(projectId!, {
-                label_name: m.name,
-                param_name: m.code,
-                field_path: m.code,
-                data_type: "string",
-                ref_meta_id: m.id,
-                parent_id: target,
-                order_number: inFolder + 1,
-                is_show: true,
-              }),
-            );
+            void change(() => placeNewMeta(m, target));
           }}
         />
       )}
@@ -1346,6 +1496,55 @@ const typeGlyph = (code: string): FC<{ className?: string }> =>
       </span>
     );
   };
+
+/** A new meta's code, made from its name: its slug ending in the type (grid for a datagrid), unique among taken. */
+function metaCode(name: string, typeCode: string, taken: Set<string>) {
+  const suffix = typeCode === "datagrid" ? "grid" : typeCode;
+  const base = slug(name);
+  if (!base) return "";
+  const code =
+    base.endsWith(`_${suffix}`) || base === suffix ? base : `${base}_${suffix}`;
+  let unique = code;
+  for (let n = 2; taken.has(unique); n++) unique = `${code}_${n}`;
+  return unique;
+}
+
+/** A tree row's name as a text box: Enter or leaving it saves, Esc leaves it as it was. */
+function RenameBox({
+  initial,
+  onDone,
+}: {
+  initial: string;
+  onDone: (name: string | null) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const [done, setDone] = useState(false);
+  const finish = (name: string | null) => {
+    if (done) return;
+    setDone(true);
+    onDone(name && name.trim() && name.trim() !== initial ? name.trim() : null);
+  };
+  return (
+    <div className="min-w-0 flex-1 py-0.5">
+      <Input
+        size="sm"
+        value={value}
+        onChange={setValue}
+        aria-label={t("New name")}
+        autoFocus
+        onFocus={(e) => (e.target as HTMLInputElement).select()}
+        onBlur={() => finish(value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") finish(value);
+          else if (e.key === "Escape") finish(null);
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      />
+    </div>
+  );
+}
 
 const MENU_BUTTON =
   "flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover";
@@ -1514,6 +1713,9 @@ function Tree({
   onToggle,
   drag,
   depth = 0,
+  rename,
+  adding,
+  parentId = null,
 }: {
   drag?: TreeDrag;
   nodes: MetaParam[];
@@ -1524,6 +1726,19 @@ function Tree({
   onSelect: (id: number) => void;
   onToggle: (id: number) => void;
   depth?: number;
+  /** The row being renamed, and its end (null name: left as it was). */
+  rename?: {
+    id: number | null;
+    onDone: (id: number, name: string | null) => void;
+  };
+  /** A new meta being named: its folder (null: the top), type, and its end. */
+  adding?: {
+    parent: number | null;
+    type: string;
+    onDone: (name: string | null) => void;
+  } | null;
+  /** The folder these rows are in (null: the top). */
+  parentId?: number | null;
 }) {
   return (
     <ul
@@ -1618,48 +1833,55 @@ function Tree({
               ) : (
                 <span className="w-5 shrink-0" />
               )}
-              <button
-                type="button"
-                onClick={() => onSelect(n.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm outline-focus-ring focus-visible:outline-2"
-              >
-                {folder ? (
-                  <span className="flex size-7 shrink-0 items-center justify-center">
-                    <Folder className="size-5 text-fg-quaternary" />
-                  </span>
-                ) : (
-                  <span className="size-7 shrink-0">
-                    <TypeIcon code={m?.type} size="fill" />
-                  </span>
-                )}
-                <span
-                  className={cx(
-                    "min-w-0 flex-1 truncate",
-                    selected === n.id
-                      ? "font-semibold text-brand-secondary"
-                      : "font-medium text-secondary",
-                  )}
+              {rename?.id === n.id ? (
+                <RenameBox
+                  initial={n.label_name || m?.name || ""}
+                  onDone={(name) => rename.onDone(n.id, name)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelect(n.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm outline-focus-ring focus-visible:outline-2"
                 >
-                  {n.label_name ||
-                    m?.name ||
-                    (folder ? t("Folder") : `#${n.ref_meta_id}`)}
-                </span>
-                {folder ? (
-                  <span className="text-xs text-quaternary">
-                    {n.children?.length ?? 0}
-                  </span>
-                ) : (
-                  !m && (
-                    <span className="text-xs text-error-primary">
-                      {t("gone")}
+                  {folder ? (
+                    <span className="flex size-7 shrink-0 items-center justify-center">
+                      <Folder className="size-5 text-fg-quaternary" />
                     </span>
-                  )
-                )}
-              </button>
+                  ) : (
+                    <span className="size-7 shrink-0">
+                      <TypeIcon code={m?.type} size="fill" />
+                    </span>
+                  )}
+                  <span
+                    className={cx(
+                      "min-w-0 flex-1 truncate",
+                      selected === n.id
+                        ? "font-semibold text-brand-secondary"
+                        : "font-medium text-secondary",
+                    )}
+                  >
+                    {n.label_name ||
+                      m?.name ||
+                      (folder ? t("Folder") : `#${n.ref_meta_id}`)}
+                  </span>
+                  {folder ? (
+                    <span className="text-xs text-quaternary">
+                      {n.children?.length ?? 0}
+                    </span>
+                  ) : (
+                    !m && (
+                      <span className="text-xs text-error-primary">
+                        {t("gone")}
+                      </span>
+                    )
+                  )}
+                </button>
+              )}
             </div>
-            {open && !!n.children?.length && (
+            {open && (!!n.children?.length || adding?.parent === n.id) && (
               <Tree
-                nodes={n.children.filter(visible)}
+                nodes={(n.children ?? []).filter(visible)}
                 byId={byId}
                 selected={selected}
                 closed={closed}
@@ -1668,11 +1890,28 @@ function Tree({
                 onToggle={onToggle}
                 drag={drag}
                 depth={depth + 1}
+                rename={rename}
+                adding={adding}
+                parentId={n.id}
               />
             )}
           </li>
         );
       })}
+      {adding && adding.parent === parentId && (
+        <li
+          role="treeitem"
+          aria-selected
+          className="flex items-center gap-1 rounded-lg bg-brand-primary_alt pr-2"
+          style={{ paddingLeft: depth * 16 + 4 }}
+        >
+          <span className="w-5 shrink-0" />
+          <span className="size-7 shrink-0">
+            <TypeIcon code={adding.type} size="fill" />
+          </span>
+          <RenameBox initial="" onDone={adding.onDone} />
+        </li>
+      )}
     </ul>
   );
 }
@@ -1980,6 +2219,7 @@ function NewMetaDialog({
   description,
   types,
   fixedType,
+  taken,
   onClose,
   onCreated,
 }: {
@@ -1987,24 +2227,16 @@ function NewMetaDialog({
   description: string;
   types: MetaType[];
   fixedType?: string;
+  /** Codes already in use. */
+  taken: Set<string>;
   onClose: () => void;
   onCreated: (m: Meta) => void;
 }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [codeTouched, setCodeTouched] = useState(false);
   const [typeCode, setTypeCode] = useState(fixedType ?? "datagrid");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const suffix = typeCode === "datagrid" ? "grid" : typeCode;
-  const base = slug(name);
-  const shownCode = codeTouched
-    ? code
-    : base
-      ? base.endsWith(`_${suffix}`) || base === suffix
-        ? base
-        : `${base}_${suffix}`
-      : "";
+  const shownCode = metaCode(name, typeCode, taken);
 
   async function create() {
     const type = types.find((x) => x.code === typeCode);
@@ -2032,24 +2264,16 @@ function NewMetaDialog({
       <div className="modal-split space-y-4">
         <div className="modal-scroll space-y-4">
           {error && <Alert>{error}</Alert>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label={t("Name")}
-              value={name}
-              onChange={setName}
-              isRequired
-              autoFocus
-            />
-            <Input
-              label={t("Code")}
-              labelTooltip={t("Unique; letters, digits and _.")}
-              value={shownCode}
-              onChange={(v) => {
-                setCodeTouched(true);
-                setCode(v);
-              }}
-            />
-          </div>
+          <Input
+            label={t("Name")}
+            value={name}
+            onChange={setName}
+            isRequired
+            autoFocus
+            hint={
+              shownCode ? t("Code: {code}", { code: shownCode }) : undefined
+            }
+          />
           {!fixedType && (
             <NativeSelect
               label={t("Type")}
