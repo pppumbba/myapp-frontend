@@ -7,6 +7,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
+import { InspectorTabsSlot } from "../studio/StudioInspector";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDown,
@@ -210,6 +212,9 @@ export default function ProjectPage() {
   // A part picked on the design canvas: its properties show in the left panel.
   const [partPicked, setPartPicked] = useState(false);
   const [propsHost, setPropsHost] = useState<HTMLDivElement | null>(null);
+  // Slots above the right panel's scroller for its tab bars.
+  const [propsTabs, setPropsTabs] = useState<HTMLDivElement | null>(null);
+  const [settingsTabs, setSettingsTabs] = useState<HTMLDivElement | null>(null);
   // Bumped to let go of the picked part (back to the meta's settings).
   const [unpick, setUnpick] = useState(0);
   // The right panel: the meta's settings, or the picked part's properties.
@@ -614,996 +619,1033 @@ export default function ProjectPage() {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-primary text-primary">
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-secondary px-3">
-        <Link
-          to="/metas"
-          aria-label={t("Back to metas")}
-          className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2"
-        >
-          <LogoMark />
-        </Link>
-        <span className="text-sm font-semibold text-primary">
-          {t("Project manager")}
-        </span>
-        {project && (
-          <>
-            <ChevronRight className="size-4 text-fg-quaternary" />
-            <span
-              className={cx(
-                "truncate text-sm",
-                current ? "text-tertiary" : "text-secondary",
-              )}
-            >
-              {project.name}
-            </span>
-          </>
-        )}
-        {current && (
-          <>
-            <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
-            <span
-              className={cx(
-                "flex min-w-0 items-center gap-1.5 text-sm",
-                partPicked && partName
-                  ? "text-tertiary"
-                  : "font-medium text-secondary",
-              )}
-            >
-              {currentMeta ? (
-                <span className="size-4 shrink-0 [&>span]:size-4 [&>span]:rounded [&_svg]:size-2.5">
-                  <TypeIcon code={currentMeta.type} size="sm" />
-                </span>
-              ) : (
-                <Folder className="size-4 shrink-0 text-fg-quaternary" />
-              )}
-              <span className="truncate">
-                {current.label_name || currentMeta?.name || t("Folder")}
+    <InspectorTabsSlot.Provider value={propsTabs}>
+      <div className="flex h-dvh flex-col overflow-hidden bg-primary text-primary">
+        <header className="flex h-11 shrink-0 items-center gap-3 border-b border-secondary px-3">
+          <Link
+            to="/metas"
+            aria-label={t("Back to metas")}
+            className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2"
+          >
+            <LogoMark />
+          </Link>
+          <span className="text-sm font-semibold text-primary">
+            {t("Project manager")}
+          </span>
+          {project && (
+            <>
+              <ChevronRight className="size-4 text-fg-quaternary" />
+              <span
+                className={cx(
+                  "truncate text-sm",
+                  current ? "text-tertiary" : "text-secondary",
+                )}
+              >
+                {project.name}
               </span>
-            </span>
-          </>
-        )}
-        {current && partPicked && partName && (
-          <>
-            <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
-            <span className="truncate text-sm font-medium text-secondary">
-              {partName}
-            </span>
-          </>
-        )}
-        <span className="ml-auto text-sm text-tertiary">
-          {busy ? t("Saving…") : project ? t("Saved") : ""}
-        </span>
-      </header>
+            </>
+          )}
+          {current && (
+            <>
+              <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
+              <span
+                className={cx(
+                  "flex min-w-0 items-center gap-1.5 text-sm",
+                  partPicked && partName
+                    ? "text-tertiary"
+                    : "font-medium text-secondary",
+                )}
+              >
+                {currentMeta ? (
+                  <span className="size-4 shrink-0 [&>span]:size-4 [&>span]:rounded [&_svg]:size-2.5">
+                    <TypeIcon code={currentMeta.type} size="sm" />
+                  </span>
+                ) : (
+                  <Folder className="size-4 shrink-0 text-fg-quaternary" />
+                )}
+                <span className="truncate">
+                  {current.label_name || currentMeta?.name || t("Folder")}
+                </span>
+              </span>
+            </>
+          )}
+          {current && partPicked && partName && (
+            <>
+              <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
+              <span className="truncate text-sm font-medium text-secondary">
+                {partName}
+              </span>
+            </>
+          )}
+          <span className="ml-auto text-sm text-tertiary">
+            {busy ? t("Saving…") : project ? t("Saved") : ""}
+          </span>
+        </header>
 
-      <div
-        className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-secondary bg-secondary_alt px-2"
-        role="toolbar"
-        aria-label={t("Toolbar")}
-      >
-        <Tool
-          icon={Plus}
-          label={t("New project…")}
-          onPress={() => setDialog("new-project")}
-        />
-        <Tool
-          icon={Folder}
-          label={t("Open project…")}
-          onPress={() => setDialog("open")}
-        />
-        <Sep />
-        <Tool
-          icon={Briefcase01}
-          label={t("Add metas…")}
-          onPress={() => setDialog("add")}
-          disabled={!project}
-        />
-        <Tool
-          icon={Edit05}
-          label={t("New meta…")}
-          onPress={() => {
-            setNewType(null);
-            setDialog("new-meta");
-          }}
-          disabled={!project}
-        />
-        <Tool
-          icon={FolderPlus}
-          label={t("New folder…")}
-          onPress={() => startAdding("folder")}
-          disabled={!project}
-        />
-        <Sep />
-        <Tool
-          icon={ArrowUp}
-          label={t("Move earlier")}
-          onPress={() => move(-1)}
-          disabled={!current || position <= 0 || busy}
-        />
-        <Tool
-          icon={ArrowDown}
-          label={t("Move later")}
-          onPress={() => move(1)}
-          disabled={
-            !current || position < 0 || position >= siblings.length - 1 || busy
-          }
-        />
-        <Tool
-          icon={Trash01}
-          label={t("Remove from project")}
-          onPress={() => setDialog("remove")}
-          disabled={!current}
-          danger
-        />
-      </div>
-
-      {error && (
-        <div className="shrink-0 px-3 pt-3">
-          <Alert>{error}</Alert>
+        <div
+          className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-secondary bg-secondary_alt px-2"
+          role="toolbar"
+          aria-label={t("Toolbar")}
+        >
+          <Tool
+            icon={Plus}
+            label={t("New project…")}
+            onPress={() => setDialog("new-project")}
+          />
+          <Tool
+            icon={Folder}
+            label={t("Open project…")}
+            onPress={() => setDialog("open")}
+          />
+          <Sep />
+          <Tool
+            icon={Briefcase01}
+            label={t("Add metas…")}
+            onPress={() => setDialog("add")}
+            disabled={!project}
+          />
+          <Tool
+            icon={Edit05}
+            label={t("New meta…")}
+            onPress={() => {
+              setNewType(null);
+              setDialog("new-meta");
+            }}
+            disabled={!project}
+          />
+          <Tool
+            icon={FolderPlus}
+            label={t("New folder…")}
+            onPress={() => startAdding("folder")}
+            disabled={!project}
+          />
+          <Sep />
+          <Tool
+            icon={ArrowUp}
+            label={t("Move earlier")}
+            onPress={() => move(-1)}
+            disabled={!current || position <= 0 || busy}
+          />
+          <Tool
+            icon={ArrowDown}
+            label={t("Move later")}
+            onPress={() => move(1)}
+            disabled={
+              !current ||
+              position < 0 ||
+              position >= siblings.length - 1 ||
+              busy
+            }
+          />
+          <Tool
+            icon={Trash01}
+            label={t("Remove from project")}
+            onPress={() => setDialog("remove")}
+            disabled={!current}
+            danger
+          />
         </div>
-      )}
 
-      {!projectId ? (
-        <StartScreen
-          options={options}
-          onNew={() => setDialog("new-project")}
-          onOpen={(pid) => navigate(`/projects/${pid}`)}
-        />
-      ) : !project ? (
-        !error && (
-          <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
-        )
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          {leftMin && (
-            <nav
-              className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-secondary py-3"
-              aria-label={t("Left panel")}
-            >
-              <ButtonUtility
-                size="sm"
-                color="tertiary"
-                icon={ChevronRightDouble}
-                tooltip={t("Show panel")}
-                tooltipPlacement="right"
-                aria-label={t("Show panel")}
-                onPress={() => setLeftMin(false)}
-              />
-              {(
-                [
-                  { id: "project", label: t("Explorer"), icon: Folder },
-                  {
-                    id: "components",
-                    label: t("Components"),
-                    icon: PuzzlePiece01,
-                  },
-                ] as const
-              ).map((b) => (
+        {error && (
+          <div className="shrink-0 px-3 pt-3">
+            <Alert>{error}</Alert>
+          </div>
+        )}
+
+        {!projectId ? (
+          <StartScreen
+            options={options}
+            onNew={() => setDialog("new-project")}
+            onOpen={(pid) => navigate(`/projects/${pid}`)}
+          />
+        ) : !project ? (
+          !error && (
+            <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1">
+            {leftMin && (
+              <nav
+                className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-secondary py-3"
+                aria-label={t("Left panel")}
+              >
                 <ButtonUtility
-                  key={b.id}
                   size="sm"
                   color="tertiary"
-                  icon={b.icon}
-                  tooltip={b.label}
+                  icon={ChevronRightDouble}
+                  tooltip={t("Show panel")}
                   tooltipPlacement="right"
-                  aria-label={b.label}
-                  onPress={() => {
-                    setLeftTab(b.id);
-                    setLeftMin(false);
-                  }}
+                  aria-label={t("Show panel")}
+                  onPress={() => setLeftMin(false)}
                 />
-              ))}
-            </nav>
-          )}
-          <aside
-            hidden={leftMin}
-            className="relative flex shrink-0 flex-col border-r border-secondary"
-            style={{ width: leftW }}
-            aria-label={t("Explorer")}
-          >
-            <PanelResizer
-              side="right"
-              width={leftW}
-              limits={LEFT_LIMITS}
-              onResize={setLeftW}
-              label={t("Resize left panel")}
-            />
-            <div
-              className="flex h-11 shrink-0 border-b border-secondary text-sm font-medium"
-              role="tablist"
-              aria-label={t("Left panel")}
-              data-no-rubber-band
-            >
-              {(["project", "components"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={leftTab === tab}
-                  onClick={() => setLeftTab(tab)}
-                  className={cx(
-                    "flex-1 border-b-2 py-2.5 outline-focus-ring focus-visible:outline-2",
-                    leftTab === tab
-                      ? "border-fg-brand-primary_alt text-brand-secondary"
-                      : "border-transparent text-tertiary hover:text-secondary",
-                  )}
-                >
-                  {tab === "project" ? t("Explorer") : t("Components")}
-                </button>
-              ))}
-              <div className="flex items-center px-1.5">
-                <ButtonUtility
-                  size="xs"
-                  color="tertiary"
-                  icon={ChevronLeftDouble}
-                  tooltip={t("Minimize panel")}
-                  aria-label={t("Minimize panel")}
-                  onPress={() => setLeftMin(true)}
-                />
-              </div>
-            </div>
-            {leftTab === "components" ? (
-              <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                <ComponentsPanel
-                  type={frontMeta?.type}
-                  metaName={frontMeta?.name ?? null}
-                  options={options}
-                  onDragStart={setCompDrag}
-                  onDragEnd={() => {
-                    setCompDrag(null);
-                    setCanvasOver(false);
-                  }}
-                  onAdd={(item) =>
-                    frontMeta && placeComponent(frontMeta.id, item)
-                  }
-                />
-              </div>
-            ) : (
-              <>
-                <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-secondary px-3">
-                  {searching ? (
-                    <Input
-                      size="sm"
-                      icon={SearchLg}
-                      placeholder={t("Search the project")}
-                      value={search}
-                      onChange={setSearch}
-                      aria-label={t("Search the project")}
-                      autoFocus
-                      onBlur={() => !search.trim() && setSearching(false)}
-                      onKeyDown={(e) => {
-                        if (e.key !== "Escape") return;
-                        setSearch("");
-                        setSearching(false);
-                      }}
-                    />
-                  ) : (
-                    <>
-                      <ButtonUtility
-                        size="sm"
-                        color="tertiary"
-                        icon={SearchLg}
-                        tooltip={t("Search the project")}
-                        aria-label={t("Search the project")}
-                        onPress={() => setSearching(true)}
-                      />
-                      <ButtonUtility
-                        size="sm"
-                        color="tertiary"
-                        icon={allOpen ? ChevronUpDouble : ChevronDownDouble}
-                        tooltip={allOpen ? t("Collapse all") : t("Expand all")}
-                        aria-label={
-                          allOpen ? t("Collapse all") : t("Expand all")
-                        }
-                        isDisabled={!folderIds.length || view !== "folders"}
-                        onPress={() =>
-                          setClosed(allOpen ? new Set(folderIds) : new Set())
-                        }
-                      />
-                      <ViewMenu
-                        view={view}
-                        onChange={(v) => {
-                          setView(v);
-                          localStorage.setItem("projectView", v);
-                        }}
-                      />
-                      <span className="flex-1" />
-                      <Dropdown.Root>
-                        <AriaButton
-                          aria-label={t("Add metas…")}
-                          className={MENU_BUTTON}
-                        >
-                          <Plus className="size-4" />
-                        </AriaButton>
-                        <Dropdown.Popover
-                          placement="bottom end"
-                          className="w-52"
-                        >
-                          <Dropdown.Menu
-                            onAction={(key) => {
-                              if (key === "folder")
-                                return startAdding("folder");
-                              setNewType(null);
-                              setDialog(key === "new" ? "new-meta" : "add");
-                            }}
-                          >
-                            <SubmenuTrigger>
-                              <Dropdown.Item
-                                id="new"
-                                label={t("New meta")}
-                                icon={Edit05}
-                              />
-                              <Dropdown.Popover
-                                placement="end top"
-                                className="max-h-96 w-56"
-                              >
-                                <Dropdown.Menu
-                                  aria-label={t("New meta")}
-                                  onAction={(key) => startAdding(String(key))}
-                                >
-                                  {types
-                                    .filter((x) => x.code !== "project")
-                                    .map((x) => (
-                                      <Dropdown.Item
-                                        key={x.code}
-                                        id={x.code}
-                                        label={x.name}
-                                        icon={typeGlyph(x.code)}
-                                      />
-                                    ))}
-                                </Dropdown.Menu>
-                              </Dropdown.Popover>
-                            </SubmenuTrigger>
-                            <Dropdown.Item
-                              id="add"
-                              label={t("Add existing metas…")}
-                              icon={Briefcase01}
-                            />
-                            <Dropdown.Item
-                              id="folder"
-                              label={t("New folder…")}
-                              icon={FolderPlus}
-                            />
-                          </Dropdown.Menu>
-                        </Dropdown.Popover>
-                      </Dropdown.Root>
-                    </>
-                  )}
-                </div>
-                <div
-                  onContextMenu={(e) => void openMenu(e)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "F2" &&
-                      selected !== null &&
-                      view === "folders"
-                    ) {
-                      e.preventDefault();
-                      setRenaming(selected);
-                    }
-                  }}
-                  className={cx(
-                    "min-h-0 flex-1 overflow-y-auto p-2",
-                    dropAt?.id === null &&
-                      "shadow-[inset_0_-2px_0_var(--color-bg-brand-solid)]",
-                  )}
-                  onDragOver={(e) => {
-                    if (dragRow === null || view !== "folders") return;
-                    e.preventDefault();
-                    setDropAt({ id: null, zone: "after" });
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragRow !== null)
-                      dropRow(dragRow, { id: null, zone: "after" });
-                    treeDrag.end();
-                  }}
-                >
-                  {rows.length && view !== "folders" ? (
-                    <MetaList
-                      view={view}
-                      rows={all.filter((r) => r.ref_meta_id && visible(r))}
-                      byId={byId}
-                      selected={selected}
-                      onSelect={pick}
-                    />
-                  ) : rows.length || adding ? (
-                    <Tree
-                      nodes={rows.filter(visible)}
-                      byId={byId}
-                      selected={selected}
-                      closed={closed}
-                      visible={visible}
-                      onSelect={pick}
-                      drag={search.trim() ? undefined : treeDrag}
-                      rename={{ id: renaming, onDone: finishRename }}
-                      adding={adding && { ...adding, onDone: finishAdding }}
-                      onToggle={(rid) =>
-                        setClosed((c) => {
-                          const next = new Set(c);
-                          if (next.has(rid)) next.delete(rid);
-                          else next.add(rid);
-                          return next;
-                        })
-                      }
-                    />
-                  ) : (
-                    <div className="px-3 py-10 text-center">
-                      <EmptyArt kind="listPlus" size="sm" className="mb-3" />
-                      <p className="text-sm font-semibold text-primary">
-                        {t("No metas in this project yet")}
-                      </p>
-                      <p className="mt-1 text-sm text-tertiary">
-                        {t(
-                          "Add metas you have, make new ones, or make folders to sort them.",
-                        )}
-                      </p>
-                      <Button
-                        size="sm"
-                        color="secondary"
-                        iconLeading={Plus}
-                        className="mt-4"
-                        onPress={() => setDialog("add")}
-                      >
-                        {t("Add metas")}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </>
+                {(
+                  [
+                    { id: "project", label: t("Explorer"), icon: Folder },
+                    {
+                      id: "components",
+                      label: t("Components"),
+                      icon: PuzzlePiece01,
+                    },
+                  ] as const
+                ).map((b) => (
+                  <ButtonUtility
+                    key={b.id}
+                    size="sm"
+                    color="tertiary"
+                    icon={b.icon}
+                    tooltip={b.label}
+                    tooltipPlacement="right"
+                    aria-label={b.label}
+                    onPress={() => {
+                      setLeftTab(b.id);
+                      setLeftMin(false);
+                    }}
+                  />
+                ))}
+              </nav>
             )}
-          </aside>
-
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
-            {openTabs.length > 0 && (
+            <aside
+              hidden={leftMin}
+              className="relative flex shrink-0 flex-col border-r border-secondary"
+              style={{ width: leftW }}
+              aria-label={t("Explorer")}
+            >
+              <PanelResizer
+                side="right"
+                width={leftW}
+                limits={LEFT_LIMITS}
+                onResize={setLeftW}
+                label={t("Resize left panel")}
+              />
               <div
-                className="flex h-11 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
+                className="flex h-11 shrink-0 border-b border-secondary text-sm font-medium"
                 role="tablist"
-                aria-label={t("Open metas")}
+                aria-label={t("Left panel")}
                 data-no-rubber-band
               >
-                {openTabs.map((tid) => {
-                  const r = all.find((x) => x.id === tid)!;
-                  const m = byId.get(r.ref_meta_id!);
-                  const on = selected === tid;
-                  const name = r.label_name || m?.name || `#${r.ref_meta_id}`;
-                  return (
-                    <div
-                      key={tid}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", String(tid));
-                        setDragTab(tid);
-                      }}
-                      // Over another tab, the dragged one moves to its left or right half at once.
-                      onDragOver={(e) => {
-                        if (dragTab === null) return;
+                {(["project", "components"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={leftTab === tab}
+                    onClick={() => setLeftTab(tab)}
+                    className={cx(
+                      "flex-1 border-b-2 py-2.5 outline-focus-ring focus-visible:outline-2",
+                      leftTab === tab
+                        ? "border-fg-brand-primary_alt text-brand-secondary"
+                        : "border-transparent text-tertiary hover:text-secondary",
+                    )}
+                  >
+                    {tab === "project" ? t("Explorer") : t("Components")}
+                  </button>
+                ))}
+                <div className="flex items-center px-1.5">
+                  <ButtonUtility
+                    size="xs"
+                    color="tertiary"
+                    icon={ChevronLeftDouble}
+                    tooltip={t("Minimize panel")}
+                    aria-label={t("Minimize panel")}
+                    onPress={() => setLeftMin(true)}
+                  />
+                </div>
+              </div>
+              {leftTab === "components" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  <ComponentsPanel
+                    type={frontMeta?.type}
+                    metaName={frontMeta?.name ?? null}
+                    options={options}
+                    onDragStart={setCompDrag}
+                    onDragEnd={() => {
+                      setCompDrag(null);
+                      setCanvasOver(false);
+                    }}
+                    onAdd={(item) =>
+                      frontMeta && placeComponent(frontMeta.id, item)
+                    }
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-secondary px-3">
+                    {searching ? (
+                      <Input
+                        size="sm"
+                        icon={SearchLg}
+                        placeholder={t("Search the project")}
+                        value={search}
+                        onChange={setSearch}
+                        aria-label={t("Search the project")}
+                        autoFocus
+                        onBlur={() => !search.trim() && setSearching(false)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Escape") return;
+                          setSearch("");
+                          setSearching(false);
+                        }}
+                      />
+                    ) : (
+                      <>
+                        <ButtonUtility
+                          size="sm"
+                          color="tertiary"
+                          icon={SearchLg}
+                          tooltip={t("Search the project")}
+                          aria-label={t("Search the project")}
+                          onPress={() => setSearching(true)}
+                        />
+                        <ButtonUtility
+                          size="sm"
+                          color="tertiary"
+                          icon={allOpen ? ChevronUpDouble : ChevronDownDouble}
+                          tooltip={
+                            allOpen ? t("Collapse all") : t("Expand all")
+                          }
+                          aria-label={
+                            allOpen ? t("Collapse all") : t("Expand all")
+                          }
+                          isDisabled={!folderIds.length || view !== "folders"}
+                          onPress={() =>
+                            setClosed(allOpen ? new Set(folderIds) : new Set())
+                          }
+                        />
+                        <ViewMenu
+                          view={view}
+                          onChange={(v) => {
+                            setView(v);
+                            localStorage.setItem("projectView", v);
+                          }}
+                        />
+                        <span className="flex-1" />
+                        <Dropdown.Root>
+                          <AriaButton
+                            aria-label={t("Add metas…")}
+                            className={MENU_BUTTON}
+                          >
+                            <Plus className="size-4" />
+                          </AriaButton>
+                          <Dropdown.Popover
+                            placement="bottom end"
+                            className="w-52"
+                          >
+                            <Dropdown.Menu
+                              onAction={(key) => {
+                                if (key === "folder")
+                                  return startAdding("folder");
+                                setNewType(null);
+                                setDialog(key === "new" ? "new-meta" : "add");
+                              }}
+                            >
+                              <SubmenuTrigger>
+                                <Dropdown.Item
+                                  id="new"
+                                  label={t("New meta")}
+                                  icon={Edit05}
+                                />
+                                <Dropdown.Popover
+                                  placement="end top"
+                                  className="max-h-96 w-56"
+                                >
+                                  <Dropdown.Menu
+                                    aria-label={t("New meta")}
+                                    onAction={(key) => startAdding(String(key))}
+                                  >
+                                    {types
+                                      .filter((x) => x.code !== "project")
+                                      .map((x) => (
+                                        <Dropdown.Item
+                                          key={x.code}
+                                          id={x.code}
+                                          label={x.name}
+                                          icon={typeGlyph(x.code)}
+                                        />
+                                      ))}
+                                  </Dropdown.Menu>
+                                </Dropdown.Popover>
+                              </SubmenuTrigger>
+                              <Dropdown.Item
+                                id="add"
+                                label={t("Add existing metas…")}
+                                icon={Briefcase01}
+                              />
+                              <Dropdown.Item
+                                id="folder"
+                                label={t("New folder…")}
+                                icon={FolderPlus}
+                              />
+                            </Dropdown.Menu>
+                          </Dropdown.Popover>
+                        </Dropdown.Root>
+                      </>
+                    )}
+                  </div>
+                  <div
+                    onContextMenu={(e) => void openMenu(e)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "F2" &&
+                        selected !== null &&
+                        view === "folders"
+                      ) {
                         e.preventDefault();
-                        if (dragTab === tid) return;
-                        const box = e.currentTarget.getBoundingClientRect();
-                        const after = e.clientX > box.left + box.width / 2;
-                        setTabs(() => {
-                          const list = openTabs.filter((x) => x !== dragTab);
-                          const at = list.indexOf(tid) + (after ? 1 : 0);
-                          list.splice(at, 0, dragTab);
-                          return list;
-                        });
-                      }}
-                      onDrop={(e) => e.preventDefault()}
-                      onDragEnd={() => setDragTab(null)}
-                      className={cx(
-                        "group flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-1.5 rounded-t-lg border-x border-t pr-1 pl-2.5 text-sm active:cursor-grabbing",
-                        dragTab === tid && "opacity-50",
-                        on
-                          ? "border-secondary bg-secondary_alt font-semibold text-primary"
-                          : "border-transparent text-tertiary hover:bg-primary_hover hover:text-secondary",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={on}
-                        onClick={() => setSelected(tid)}
-                        onAuxClick={(e) => e.button === 1 && closeTab(tid)}
-                        className="flex min-w-0 items-center gap-1.5 rounded outline-focus-ring focus-visible:outline-2"
-                      >
-                        <span className="size-5 shrink-0">
-                          <TypeIcon code={m?.type} size="fill" />
-                        </span>
-                        <span className="truncate">{name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t("Close {name}", { name })}
-                        onClick={() => closeTab(tid)}
+                        setRenaming(selected);
+                      }
+                    }}
+                    className={cx(
+                      "min-h-0 flex-1 overflow-y-auto p-2",
+                      dropAt?.id === null &&
+                        "shadow-[inset_0_-2px_0_var(--color-bg-brand-solid)]",
+                    )}
+                    onDragOver={(e) => {
+                      if (dragRow === null || view !== "folders") return;
+                      e.preventDefault();
+                      setDropAt({ id: null, zone: "after" });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragRow !== null)
+                        dropRow(dragRow, { id: null, zone: "after" });
+                      treeDrag.end();
+                    }}
+                  >
+                    {rows.length && view !== "folders" ? (
+                      <MetaList
+                        view={view}
+                        rows={all.filter((r) => r.ref_meta_id && visible(r))}
+                        byId={byId}
+                        selected={selected}
+                        onSelect={pick}
+                      />
+                    ) : rows.length || adding ? (
+                      <Tree
+                        nodes={rows.filter(visible)}
+                        byId={byId}
+                        selected={selected}
+                        closed={closed}
+                        visible={visible}
+                        onSelect={pick}
+                        drag={search.trim() ? undefined : treeDrag}
+                        rename={{ id: renaming, onDone: finishRename }}
+                        adding={adding && { ...adding, onDone: finishAdding }}
+                        onToggle={(rid) =>
+                          setClosed((c) => {
+                            const next = new Set(c);
+                            if (next.has(rid)) next.delete(rid);
+                            else next.add(rid);
+                            return next;
+                          })
+                        }
+                      />
+                    ) : (
+                      <div className="px-3 py-10 text-center">
+                        <EmptyArt kind="listPlus" size="sm" className="mb-3" />
+                        <p className="text-sm font-semibold text-primary">
+                          {t("No metas in this project yet")}
+                        </p>
+                        <p className="mt-1 text-sm text-tertiary">
+                          {t(
+                            "Add metas you have, make new ones, or make folders to sort them.",
+                          )}
+                        </p>
+                        <Button
+                          size="sm"
+                          color="secondary"
+                          iconLeading={Plus}
+                          className="mt-4"
+                          onPress={() => setDialog("add")}
+                        >
+                          {t("Add metas")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </aside>
+
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
+              {openTabs.length > 0 && (
+                <div
+                  className="flex h-11 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
+                  role="tablist"
+                  aria-label={t("Open metas")}
+                  data-no-rubber-band
+                >
+                  {openTabs.map((tid) => {
+                    const r = all.find((x) => x.id === tid)!;
+                    const m = byId.get(r.ref_meta_id!);
+                    const on = selected === tid;
+                    const name = r.label_name || m?.name || `#${r.ref_meta_id}`;
+                    return (
+                      <div
+                        key={tid}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(tid));
+                          setDragTab(tid);
+                        }}
+                        // Over another tab, the dragged one moves to its left or right half at once.
+                        onDragOver={(e) => {
+                          if (dragTab === null) return;
+                          e.preventDefault();
+                          if (dragTab === tid) return;
+                          const box = e.currentTarget.getBoundingClientRect();
+                          const after = e.clientX > box.left + box.width / 2;
+                          setTabs(() => {
+                            const list = openTabs.filter((x) => x !== dragTab);
+                            const at = list.indexOf(tid) + (after ? 1 : 0);
+                            list.splice(at, 0, dragTab);
+                            return list;
+                          });
+                        }}
+                        onDrop={(e) => e.preventDefault()}
+                        onDragEnd={() => setDragTab(null)}
                         className={cx(
-                          "rounded p-0.5 text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2",
-                          !on &&
-                            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                          "group flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-1.5 rounded-t-lg border-x border-t pr-1 pl-2.5 text-sm active:cursor-grabbing",
+                          dragTab === tid && "opacity-50",
+                          on
+                            ? "border-secondary bg-secondary_alt font-semibold text-primary"
+                            : "border-transparent text-tertiary hover:bg-primary_hover hover:text-secondary",
                         )}
                       >
-                        <XClose className="size-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={on}
+                          onClick={() => setSelected(tid)}
+                          onAuxClick={(e) => e.button === 1 && closeTab(tid)}
+                          className="flex min-w-0 items-center gap-1.5 rounded outline-focus-ring focus-visible:outline-2"
+                        >
+                          <span className="size-5 shrink-0">
+                            <TypeIcon code={m?.type} size="fill" />
+                          </span>
+                          <span className="truncate">{name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("Close {name}", { name })}
+                          onClick={() => closeTab(tid)}
+                          className={cx(
+                            "rounded p-0.5 text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2",
+                            !on &&
+                              "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                          )}
+                        >
+                          <XClose className="size-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {frontMeta && componentsFor(frontMeta.type).length > 0 && (
+                    <div
+                      className="sticky right-0 ml-auto flex shrink-0 self-center rounded-lg bg-primary p-0.5 ring-1 ring-secondary"
+                      role="group"
+                      aria-label={t("Mode")}
+                    >
+                      {[
+                        {
+                          on: designOf(selected!, frontMeta.type),
+                          label: t("Design"),
+                          icon: Edit05,
+                          value: true,
+                        },
+                        {
+                          on: !designOf(selected!, frontMeta.type),
+                          label: t("Preview"),
+                          icon: Eye,
+                          value: false,
+                        },
+                      ].map((b) => (
+                        <ButtonUtility
+                          key={b.label}
+                          size="xs"
+                          color="tertiary"
+                          icon={b.icon}
+                          tooltip={b.label}
+                          tooltipPlacement="bottom"
+                          aria-label={b.label}
+                          aria-pressed={b.on}
+                          onPress={() =>
+                            setDesign((d) => ({ ...d, [selected!]: b.value }))
+                          }
+                          className={cx(
+                            b.on && "bg-secondary text-fg-secondary",
+                          )}
+                        />
+                      ))}
                     </div>
-                  );
-                })}
-                {frontMeta && componentsFor(frontMeta.type).length > 0 && (
-                  <div
-                    className="sticky right-0 ml-auto flex shrink-0 self-center rounded-lg bg-primary p-0.5 ring-1 ring-secondary"
-                    role="group"
-                    aria-label={t("Mode")}
-                  >
-                    {[
+                  )}
+                </div>
+              )}
+              <div
+                className={cx(
+                  "relative min-h-0 flex-1 overflow-auto",
+                  canvasOver && "ring-2 ring-brand ring-inset",
+                )}
+                // Components drop only on the meta in front, and only ones it can take.
+                onDragOver={(e) => {
+                  if (!canvasItem || !frontMeta) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                  if (!canvasOver) setCanvasOver(true);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                    setCanvasOver(false);
+                }}
+                onDrop={(e) => {
+                  // The design canvas places a component where it was dropped itself.
+                  const handled = e.defaultPrevented;
+                  e.preventDefault();
+                  if (!handled && canvasItem && frontMeta)
+                    placeComponent(frontMeta.id, canvasItem);
+                  setCompDrag(null);
+                  treeDrag.end();
+                  setCanvasOver(false);
+                }}
+              >
+                {canvasItem && frontMeta && (
+                  <div className="pointer-events-none sticky top-0 z-10 flex justify-center pt-3">
+                    <span className="rounded-full bg-brand-solid px-3 py-1 text-xs font-semibold text-white shadow-md">
+                      {t("Drop to add {item} to {name}", {
+                        item: canvasItem.label,
+                        name: frontMeta.name,
+                      })}
+                    </span>
+                  </div>
+                )}
+                {current && !current.ref_meta_id ? (
+                  <Preview
+                    row={current}
+                    meta={null}
+                    folderSize={current.children?.length ?? 0}
+                  />
+                ) : openTabs.length && current ? (
+                  // Open tabs stay mounted, so each keeps its place, filters and scroll.
+                  openTabs.map((tid) => {
+                    const r = all.find((x) => x.id === tid)!;
+                    const m = byId.get(r.ref_meta_id!) ?? null;
+                    return (
+                      <div
+                        key={`${tid}-${previewKey}`}
+                        hidden={tid !== selected}
+                      >
+                        {m && designOf(tid, m.type) ? (
+                          <DesignCanvas
+                            meta={m}
+                            byId={byId}
+                            paletteItem={tid === selected ? canvasItem : null}
+                            onPaletteDone={() => {
+                              setCompDrag(null);
+                              treeDrag.end();
+                              setCanvasOver(false);
+                            }}
+                            onChanged={() => undefined}
+                            propsHost={tid === selected ? propsHost : null}
+                            unpick={unpick}
+                            onPartName={setPartName}
+                            onPick={(on) => {
+                              setPartPicked(on);
+                              setRightView(on ? "properties" : "settings");
+                            }}
+                          />
+                        ) : (
+                          <Preview row={r} meta={m} folderSize={0} />
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <Preview row={null} meta={null} folderSize={0} />
+                )}
+              </div>
+            </main>
+
+            <aside
+              className={cx(
+                "relative flex shrink-0 flex-row-reverse border-l border-secondary",
+                rightMin && "w-12",
+              )}
+              style={rightMin ? undefined : { width: rightW }}
+              aria-label={t("Properties")}
+            >
+              {!rightMin && (
+                <PanelResizer
+                  side="left"
+                  width={rightW}
+                  limits={RIGHT_LIMITS}
+                  onResize={setRightW}
+                  label={t("Resize right panel")}
+                />
+              )}
+              {
+                <div
+                  className={cx(
+                    "flex w-12 shrink-0 flex-col items-center gap-1 py-3",
+                    !rightMin && "border-l border-secondary",
+                  )}
+                  role="tablist"
+                  aria-label={t("Right panel")}
+                >
+                  <ButtonUtility
+                    size="sm"
+                    color="tertiary"
+                    icon={rightMin ? ChevronLeftDouble : ChevronRightDouble}
+                    tooltip={rightMin ? t("Show panel") : t("Minimize panel")}
+                    tooltipPlacement="left"
+                    aria-label={
+                      rightMin ? t("Show panel") : t("Minimize panel")
+                    }
+                    onPress={() => setRightMin((v) => !v)}
+                  />
+                  {frontMeta &&
+                    [
                       {
-                        on: designOf(selected!, frontMeta.type),
-                        label: t("Design"),
-                        icon: Edit05,
-                        value: true,
+                        id: "settings" as const,
+                        label: t("Settings"),
+                        icon: Settings01,
+                        disabled: false,
                       },
                       {
-                        on: !designOf(selected!, frontMeta.type),
-                        label: t("Preview"),
-                        icon: Eye,
-                        value: false,
+                        id: "properties" as const,
+                        label: t("Properties"),
+                        icon: Sliders01,
+                        disabled: !partPicked,
                       },
                     ].map((b) => (
                       <ButtonUtility
-                        key={b.label}
-                        size="xs"
+                        key={b.id}
+                        size="sm"
                         color="tertiary"
                         icon={b.icon}
-                        tooltip={b.label}
-                        tooltipPlacement="bottom"
-                        aria-label={b.label}
-                        aria-pressed={b.on}
-                        onPress={() =>
-                          setDesign((d) => ({ ...d, [selected!]: b.value }))
+                        tooltip={
+                          b.disabled ? t("Pick a part on the canvas") : b.label
                         }
-                        className={cx(b.on && "bg-secondary text-fg-secondary")}
+                        tooltipPlacement="left"
+                        aria-label={b.label}
+                        aria-pressed={showProps === (b.id === "properties")}
+                        isDisabled={b.disabled}
+                        onPress={() => {
+                          setRightView(b.id);
+                          setRightMin(false);
+                        }}
+                        className={cx(
+                          !rightMin &&
+                            showProps === (b.id === "properties") &&
+                            "bg-brand-primary_alt text-fg-brand-primary",
+                        )}
                       />
                     ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <div
-              className={cx(
-                "relative min-h-0 flex-1 overflow-auto",
-                canvasOver && "ring-2 ring-brand ring-inset",
-              )}
-              // Components drop only on the meta in front, and only ones it can take.
-              onDragOver={(e) => {
-                if (!canvasItem || !frontMeta) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "copy";
-                if (!canvasOver) setCanvasOver(true);
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                  setCanvasOver(false);
-              }}
-              onDrop={(e) => {
-                // The design canvas places a component where it was dropped itself.
-                const handled = e.defaultPrevented;
-                e.preventDefault();
-                if (!handled && canvasItem && frontMeta)
-                  placeComponent(frontMeta.id, canvasItem);
-                setCompDrag(null);
-                treeDrag.end();
-                setCanvasOver(false);
-              }}
-            >
-              {canvasItem && frontMeta && (
-                <div className="pointer-events-none sticky top-0 z-10 flex justify-center pt-3">
-                  <span className="rounded-full bg-brand-solid px-3 py-1 text-xs font-semibold text-white shadow-md">
-                    {t("Drop to add {item} to {name}", {
-                      item: canvasItem.label,
-                      name: frontMeta.name,
-                    })}
-                  </span>
                 </div>
-              )}
-              {current && !current.ref_meta_id ? (
-                <Preview
-                  row={current}
-                  meta={null}
-                  folderSize={current.children?.length ?? 0}
+              }
+              <div hidden={rightMin} className="flex min-w-0 flex-1 flex-col">
+                {/* The tabs sit above the scrolling part: they never scroll or band. */}
+                <div
+                  ref={setPropsTabs}
+                  hidden={!showProps}
+                  className="shrink-0 empty:hidden"
+                  data-no-rubber-band
                 />
-              ) : openTabs.length && current ? (
-                // Open tabs stay mounted, so each keeps its place, filters and scroll.
-                openTabs.map((tid) => {
-                  const r = all.find((x) => x.id === tid)!;
-                  const m = byId.get(r.ref_meta_id!) ?? null;
-                  return (
-                    <div key={`${tid}-${previewKey}`} hidden={tid !== selected}>
-                      {m && designOf(tid, m.type) ? (
-                        <DesignCanvas
-                          meta={m}
-                          byId={byId}
-                          paletteItem={tid === selected ? canvasItem : null}
-                          onPaletteDone={() => {
-                            setCompDrag(null);
-                            treeDrag.end();
-                            setCanvasOver(false);
-                          }}
-                          onChanged={() => undefined}
-                          propsHost={tid === selected ? propsHost : null}
-                          unpick={unpick}
-                          onPartName={setPartName}
-                          onPick={(on) => {
-                            setPartPicked(on);
-                            setRightView(on ? "properties" : "settings");
-                          }}
-                        />
-                      ) : (
-                        <Preview row={r} meta={m} folderSize={0} />
-                      )}
-                    </div>
-                  );
-                })
-              ) : (
-                <Preview row={null} meta={null} folderSize={0} />
-              )}
-            </div>
-          </main>
-
-          <aside
-            className={cx(
-              "relative flex shrink-0 flex-row-reverse border-l border-secondary",
-              rightMin && "w-12",
-            )}
-            style={rightMin ? undefined : { width: rightW }}
-            aria-label={t("Properties")}
-          >
-            {!rightMin && (
-              <PanelResizer
-                side="left"
-                width={rightW}
-                limits={RIGHT_LIMITS}
-                onResize={setRightW}
-                label={t("Resize right panel")}
-              />
-            )}
-            {
-              <div
-                className={cx(
-                  "flex w-12 shrink-0 flex-col items-center gap-1 py-3",
-                  !rightMin && "border-l border-secondary",
-                )}
-                role="tablist"
-                aria-label={t("Right panel")}
-              >
-                <ButtonUtility
-                  size="sm"
-                  color="tertiary"
-                  icon={rightMin ? ChevronLeftDouble : ChevronRightDouble}
-                  tooltip={rightMin ? t("Show panel") : t("Minimize panel")}
-                  tooltipPlacement="left"
-                  aria-label={rightMin ? t("Show panel") : t("Minimize panel")}
-                  onPress={() => setRightMin((v) => !v)}
+                <div
+                  ref={setSettingsTabs}
+                  hidden={showProps}
+                  className="shrink-0 empty:hidden"
+                  data-no-rubber-band
                 />
-                {frontMeta &&
-                  [
-                    {
-                      id: "settings" as const,
-                      label: t("Settings"),
-                      icon: Settings01,
-                      disabled: false,
-                    },
-                    {
-                      id: "properties" as const,
-                      label: t("Properties"),
-                      icon: Sliders01,
-                      disabled: !partPicked,
-                    },
-                  ].map((b) => (
-                    <ButtonUtility
-                      key={b.id}
-                      size="sm"
-                      color="tertiary"
-                      icon={b.icon}
-                      tooltip={
-                        b.disabled ? t("Pick a part on the canvas") : b.label
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <div
+                    ref={setPropsHost}
+                    hidden={!showProps}
+                    className="space-y-6"
+                  />
+                  {showProps ? null : current ? (
+                    <Inspector
+                      key={current.id}
+                      row={current}
+                      onSave={(input) =>
+                        void change(() =>
+                          metaApi.updateParam(current.id, input),
+                        )
                       }
-                      tooltipPlacement="left"
-                      aria-label={b.label}
-                      aria-pressed={showProps === (b.id === "properties")}
-                      isDisabled={b.disabled}
-                      onPress={() => {
-                        setRightView(b.id);
-                        setRightMin(false);
-                      }}
-                      className={cx(
-                        !rightMin &&
-                          showProps === (b.id === "properties") &&
-                          "bg-brand-primary_alt text-fg-brand-primary",
-                      )}
+                      settings={
+                        currentMeta && (
+                          <MetaSettings
+                            key={currentMeta.id}
+                            tabsSlot={settingsTabs}
+                            metaId={currentMeta.id}
+                            types={types}
+                            options={options}
+                            onSaved={(m) => {
+                              setOptions((o) =>
+                                o.map((x) =>
+                                  x.id === m.id
+                                    ? { ...x, name: m.name, code: m.code }
+                                    : x,
+                                ),
+                              );
+                              setPreviewKey((k) => k + 1);
+                            }}
+                          />
+                        )
+                      }
                     />
-                  ))}
-              </div>
-            }
-            <div
-              hidden={rightMin}
-              className="min-w-0 flex-1 overflow-y-auto p-4"
-            >
-              <div
-                ref={setPropsHost}
-                hidden={!showProps}
-                className="space-y-6"
-              />
-              {showProps ? null : current ? (
-                <Inspector
-                  key={current.id}
-                  row={current}
-                  onSave={(input) =>
-                    void change(() => metaApi.updateParam(current.id, input))
-                  }
-                  settings={
-                    currentMeta && (
-                      <MetaSettings
-                        key={currentMeta.id}
-                        metaId={currentMeta.id}
-                        types={types}
-                        options={options}
-                        onSaved={(m) => {
-                          setOptions((o) =>
-                            o.map((x) =>
-                              x.id === m.id
-                                ? { ...x, name: m.name, code: m.code }
-                                : x,
-                            ),
-                          );
-                          setPreviewKey((k) => k + 1);
-                        }}
-                      />
-                    )
-                  }
-                />
-              ) : (
-                <div className="space-y-3 text-sm">
-                  <p className="font-semibold text-primary">{project.name}</p>
-                  {project.description && (
-                    <p className="text-tertiary">{project.description}</p>
+                  ) : (
+                    <div className="space-y-3 text-sm">
+                      <p className="font-semibold text-primary">
+                        {project.name}
+                      </p>
+                      {project.description && (
+                        <p className="text-tertiary">{project.description}</p>
+                      )}
+                      <p className="text-tertiary">
+                        {t("{n} metas in {f} folders.", {
+                          n: all.filter((r) => r.ref_meta_id).length,
+                          f: all.filter((r) => !r.ref_meta_id).length,
+                        })}
+                      </p>
+                      <p className="text-xs text-quaternary">
+                        {t("Pick a meta or folder on the left to see it here.")}
+                      </p>
+                    </div>
                   )}
-                  <p className="text-tertiary">
-                    {t("{n} metas in {f} folders.", {
-                      n: all.filter((r) => r.ref_meta_id).length,
-                      f: all.filter((r) => !r.ref_meta_id).length,
-                    })}
-                  </p>
-                  <p className="text-xs text-quaternary">
-                    {t("Pick a meta or folder on the left to see it here.")}
-                  </p>
                 </div>
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
+              </div>
+            </aside>
+          </div>
+        )}
 
-      {dialog === "new-project" && (
-        <NewMetaDialog
-          title={t("New project")}
-          description={t("A set of metas worked on together, in folders.")}
-          types={types}
-          taken={codes}
-          fixedType="project"
-          onClose={() => setDialog(null)}
-          onCreated={(m) => {
-            setDialog(null);
-            setOptions((o) => [
-              ...o,
-              { id: m.id, code: m.code, name: m.name, type: "project" },
-            ]);
-            navigate(`/projects/${m.id}`);
-          }}
-        />
-      )}
-      {dialog === "open" && (
-        <MetaLookupDialog
-          title={t("project")}
-          heading={t("Open project")}
-          items={metaChoices(options.filter((o) => o.type === "project"))}
-          onPick={(v) => {
-            setDialog(null);
-            navigate(`/projects/${v}`);
-          }}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === "add" && (
-        <MetaLookupDialog
-          title={t("project")}
-          heading={t("Add metas to {name}", { name: project?.name ?? "" })}
-          items={metaChoices(
-            options.filter((o) => o.id !== projectId && !mapped.has(o.id)),
-          )}
-          onPickMany={(values) => {
-            setDialog(null);
-            addMetas(values.map(Number));
-          }}
-          pickManyLabel={(n) => t("Add {n} metas", { n })}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {menu && (
-        <MetaContextMenu
-          key={`${menu.meta.id}-${menu.at.x}-${menu.at.y}`}
-          meta={menu.meta}
-          at={menu.at}
-          tags={menuTags}
-          full={isAdmin}
-          onClose={() => setMenu(null)}
-          onOpen={() => {
-            if (menuRow === null) return;
-            pick(menuRow);
-            // A type with no components has only its preview.
-            setDesign((d) => ({
-              ...d,
-              [menuRow]: componentsFor(menu.meta.type?.code).length > 0,
-            }));
-          }}
-          noTagsOrUsage
-          onMade={(made) => {
-            // A copy, or a meta made based on it: in this project, right after the original.
-            const parent = all.find((r) => r.id === menuRow)?.parent_id ?? null;
-            void change(() => placeNewMeta(made, parent, menuRow ?? undefined));
-          }}
-          onView={() => {
-            if (menuRow === null) return;
-            pick(menuRow);
-            setDesign((d) => ({ ...d, [menuRow]: false }));
-          }}
-          extra={[
-            {
-              id: "rename",
-              icon: Edit05,
-              label: t("Rename"),
-              onSelect: () => {
-                setView("folders");
-                setRenaming(menuRow);
+        {dialog === "new-project" && (
+          <NewMetaDialog
+            title={t("New project")}
+            description={t("A set of metas worked on together, in folders.")}
+            types={types}
+            taken={codes}
+            fixedType="project"
+            onClose={() => setDialog(null)}
+            onCreated={(m) => {
+              setDialog(null);
+              setOptions((o) => [
+                ...o,
+                { id: m.id, code: m.code, name: m.name, type: "project" },
+              ]);
+              navigate(`/projects/${m.id}`);
+            }}
+          />
+        )}
+        {dialog === "open" && (
+          <MetaLookupDialog
+            title={t("project")}
+            heading={t("Open project")}
+            items={metaChoices(options.filter((o) => o.type === "project"))}
+            onPick={(v) => {
+              setDialog(null);
+              navigate(`/projects/${v}`);
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "add" && (
+          <MetaLookupDialog
+            title={t("project")}
+            heading={t("Add metas to {name}", { name: project?.name ?? "" })}
+            items={metaChoices(
+              options.filter((o) => o.id !== projectId && !mapped.has(o.id)),
+            )}
+            onPickMany={(values) => {
+              setDialog(null);
+              addMetas(values.map(Number));
+            }}
+            pickManyLabel={(n) => t("Add {n} metas", { n })}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {menu && (
+          <MetaContextMenu
+            key={`${menu.meta.id}-${menu.at.x}-${menu.at.y}`}
+            meta={menu.meta}
+            at={menu.at}
+            tags={menuTags}
+            full={isAdmin}
+            onClose={() => setMenu(null)}
+            onOpen={() => {
+              if (menuRow === null) return;
+              pick(menuRow);
+              // A type with no components has only its preview.
+              setDesign((d) => ({
+                ...d,
+                [menuRow]: componentsFor(menu.meta.type?.code).length > 0,
+              }));
+            }}
+            noTagsOrUsage
+            onMade={(made) => {
+              // A copy, or a meta made based on it: in this project, right after the original.
+              const parent =
+                all.find((r) => r.id === menuRow)?.parent_id ?? null;
+              void change(() =>
+                placeNewMeta(made, parent, menuRow ?? undefined),
+              );
+            }}
+            onView={() => {
+              if (menuRow === null) return;
+              pick(menuRow);
+              setDesign((d) => ({ ...d, [menuRow]: false }));
+            }}
+            extra={[
+              {
+                id: "rename",
+                icon: Edit05,
+                label: t("Rename"),
+                onSelect: () => {
+                  setView("folders");
+                  setRenaming(menuRow);
+                },
               },
-            },
-            {
-              id: "earlier",
-              icon: ArrowUp,
-              label: t("Move earlier"),
-              onSelect: () => move(-1),
-              disabled: position <= 0,
-            },
-            {
-              id: "later",
-              icon: ArrowDown,
-              label: t("Move later"),
-              onSelect: () => move(1),
-              disabled: position < 0 || position >= siblings.length - 1,
-            },
-            {
-              id: "remove",
-              icon: Trash01,
-              label: t("Remove from project"),
-              onSelect: () => setDialog("remove"),
-              danger: true,
-            },
-          ]}
-          onChanged={() => {
-            setMenuTags([]);
-            void metaApi.options().then(setOptions);
-          }}
-          onError={setError}
-        />
-      )}
-      {folderMenu && current && !current.ref_meta_id && (
-        <ItemsContextMenu
-          title={current.label_name || t("Folder")}
-          at={folderMenu}
-          onClose={() => setFolderMenu(null)}
-          items={[
-            {
-              id: "rename",
-              icon: Edit05,
-              label: t("Rename"),
-              onSelect: () => {
-                setView("folders");
-                setRenaming(current.id);
+              {
+                id: "earlier",
+                icon: ArrowUp,
+                label: t("Move earlier"),
+                onSelect: () => move(-1),
+                disabled: position <= 0,
               },
-            },
-            "separator",
-            {
-              id: "new",
-              icon: Plus,
-              label: t("New meta…"),
-              onSelect: () => {
-                setNewType(null);
-                setDialog("new-meta");
+              {
+                id: "later",
+                icon: ArrowDown,
+                label: t("Move later"),
+                onSelect: () => move(1),
+                disabled: position < 0 || position >= siblings.length - 1,
               },
-            },
-            {
-              id: "add",
-              icon: Briefcase01,
-              label: t("Add existing metas…"),
-              onSelect: () => setDialog("add"),
-            },
-            {
-              id: "folder",
-              icon: FolderPlus,
-              label: t("New folder…"),
-              onSelect: () => startAdding("folder"),
-            },
-            "separator",
-            {
-              id: "earlier",
-              icon: ArrowUp,
-              label: t("Move earlier"),
-              onSelect: () => move(-1),
-              disabled: position <= 0,
-            },
-            {
-              id: "later",
-              icon: ArrowDown,
-              label: t("Move later"),
-              onSelect: () => move(1),
-              disabled: position < 0 || position >= siblings.length - 1,
-            },
-            "separator",
-            {
-              id: "remove",
-              icon: Trash01,
-              label: t("Remove folder"),
-              onSelect: () => setDialog("remove"),
-              danger: true,
-            },
-          ]}
-        />
-      )}
-      {dialog === "new-meta" && (
-        <NewMetaDialog
-          title={
-            newType
-              ? t("New {type}", {
-                  type: types.find((x) => x.code === newType)?.name ?? newType,
-                })
-              : t("New meta")
-          }
-          fixedType={newType ?? undefined}
-          description={t(
-            "Made here and added to the project; build it in its own editor.",
-          )}
-          types={types.filter((x) => x.code !== "project")}
-          taken={codes}
-          onClose={() => setDialog(null)}
-          onCreated={(m) => {
-            setDialog(null);
-            void change(() => placeNewMeta(m, target));
-          }}
-        />
-      )}
-      {dialog === "remove" && current && (
-        <ConfirmDialog
-          title={t("Remove {name} from the project?", {
-            name: current.label_name || currentMeta?.name || t("Folder"),
-          })}
-          message={
-            current.ref_meta_id
-              ? t("The meta itself stays; only its place in this project goes.")
-              : t(
-                  "The folder and everything in it leave the project. The metas themselves stay.",
-                )
-          }
-          confirmLabel={t("Remove")}
-          busy={busy}
-          onConfirm={() => {
-            const rid = current.id;
-            setDialog(null);
-            if (current.ref_meta_id) closeTab(rid);
-            else setSelected(null);
-            void change(() => metaApi.removeParam(rid));
-          }}
-          onCancel={() => setDialog(null)}
-        />
-      )}
-    </div>
+              {
+                id: "remove",
+                icon: Trash01,
+                label: t("Remove from project"),
+                onSelect: () => setDialog("remove"),
+                danger: true,
+              },
+            ]}
+            onChanged={() => {
+              setMenuTags([]);
+              void metaApi.options().then(setOptions);
+            }}
+            onError={setError}
+          />
+        )}
+        {folderMenu && current && !current.ref_meta_id && (
+          <ItemsContextMenu
+            title={current.label_name || t("Folder")}
+            at={folderMenu}
+            onClose={() => setFolderMenu(null)}
+            items={[
+              {
+                id: "rename",
+                icon: Edit05,
+                label: t("Rename"),
+                onSelect: () => {
+                  setView("folders");
+                  setRenaming(current.id);
+                },
+              },
+              "separator",
+              {
+                id: "new",
+                icon: Plus,
+                label: t("New meta…"),
+                onSelect: () => {
+                  setNewType(null);
+                  setDialog("new-meta");
+                },
+              },
+              {
+                id: "add",
+                icon: Briefcase01,
+                label: t("Add existing metas…"),
+                onSelect: () => setDialog("add"),
+              },
+              {
+                id: "folder",
+                icon: FolderPlus,
+                label: t("New folder…"),
+                onSelect: () => startAdding("folder"),
+              },
+              "separator",
+              {
+                id: "earlier",
+                icon: ArrowUp,
+                label: t("Move earlier"),
+                onSelect: () => move(-1),
+                disabled: position <= 0,
+              },
+              {
+                id: "later",
+                icon: ArrowDown,
+                label: t("Move later"),
+                onSelect: () => move(1),
+                disabled: position < 0 || position >= siblings.length - 1,
+              },
+              "separator",
+              {
+                id: "remove",
+                icon: Trash01,
+                label: t("Remove folder"),
+                onSelect: () => setDialog("remove"),
+                danger: true,
+              },
+            ]}
+          />
+        )}
+        {dialog === "new-meta" && (
+          <NewMetaDialog
+            title={
+              newType
+                ? t("New {type}", {
+                    type:
+                      types.find((x) => x.code === newType)?.name ?? newType,
+                  })
+                : t("New meta")
+            }
+            fixedType={newType ?? undefined}
+            description={t(
+              "Made here and added to the project; build it in its own editor.",
+            )}
+            types={types.filter((x) => x.code !== "project")}
+            taken={codes}
+            onClose={() => setDialog(null)}
+            onCreated={(m) => {
+              setDialog(null);
+              void change(() => placeNewMeta(m, target));
+            }}
+          />
+        )}
+        {dialog === "remove" && current && (
+          <ConfirmDialog
+            title={t("Remove {name} from the project?", {
+              name: current.label_name || currentMeta?.name || t("Folder"),
+            })}
+            message={
+              current.ref_meta_id
+                ? t(
+                    "The meta itself stays; only its place in this project goes.",
+                  )
+                : t(
+                    "The folder and everything in it leave the project. The metas themselves stay.",
+                  )
+            }
+            confirmLabel={t("Remove")}
+            busy={busy}
+            onConfirm={() => {
+              const rid = current.id;
+              setDialog(null);
+              if (current.ref_meta_id) closeTab(rid);
+              else setSelected(null);
+              void change(() => metaApi.removeParam(rid));
+            }}
+            onCancel={() => setDialog(null)}
+          />
+        )}
+      </div>
+    </InspectorTabsSlot.Provider>
   );
 }
 
@@ -2154,7 +2196,10 @@ function MetaSettings({
   types,
   options,
   onSaved,
+  tabsSlot,
 }: {
+  /** Where its tab bar is drawn (above the scroller); inline when null. */
+  tabsSlot: HTMLElement | null;
   metaId: number;
   types: MetaType[];
   options: MetaOption[];
@@ -2337,53 +2382,59 @@ function MetaSettings({
         : "border-transparent text-tertiary hover:text-secondary",
     );
 
+  const bar = (
+    <div
+      className={cx(
+        "flex h-11 border-b border-secondary bg-primary text-sm font-medium",
+        !tabsSlot && "sticky -top-4 z-10 -mx-4 -mt-4 mb-4",
+      )}
+      role="tablist"
+      aria-label={t("Settings")}
+      data-no-rubber-band
+    >
+      {main.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          role="tab"
+          aria-selected={shown?.id === x.id}
+          onClick={() => setTab(x.id)}
+          className={tabClass(shown?.id === x.id)}
+        >
+          {x.label}
+        </button>
+      ))}
+      {moreItems.length > 0 && (
+        <Dropdown.Root>
+          <AriaButton
+            aria-label={t("More settings")}
+            className={cx(
+              tabClass(!!picked),
+              "flex items-center justify-center gap-1",
+            )}
+          >
+            <span className="truncate">{picked?.label ?? t("More")}</span>
+            <ChevronDown className="size-4 shrink-0" />
+          </AriaButton>
+          <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
+            <Dropdown.Menu
+              aria-label={t("More settings")}
+              selectionMode="single"
+              selectedKeys={picked ? [picked.id] : []}
+              onAction={(key) => setTab(String(key))}
+            >
+              {moreItems.map((x) => (
+                <Dropdown.Item key={x.id} id={x.id} label={x.label} />
+              ))}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown.Root>
+      )}
+    </div>
+  );
   return (
     <div>
-      <div
-        className="sticky -top-4 z-10 -mx-4 -mt-4 mb-4 flex h-11 border-b border-secondary bg-primary text-sm font-medium"
-        role="tablist"
-        aria-label={t("Settings")}
-        data-no-rubber-band
-      >
-        {main.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={shown?.id === x.id}
-            onClick={() => setTab(x.id)}
-            className={tabClass(shown?.id === x.id)}
-          >
-            {x.label}
-          </button>
-        ))}
-        {moreItems.length > 0 && (
-          <Dropdown.Root>
-            <AriaButton
-              aria-label={t("More settings")}
-              className={cx(
-                tabClass(!!picked),
-                "flex items-center justify-center gap-1",
-              )}
-            >
-              <span className="truncate">{picked?.label ?? t("More")}</span>
-              <ChevronDown className="size-4 shrink-0" />
-            </AriaButton>
-            <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
-              <Dropdown.Menu
-                aria-label={t("More settings")}
-                selectionMode="single"
-                selectedKeys={picked ? [picked.id] : []}
-                onAction={(key) => setTab(String(key))}
-              >
-                {moreItems.map((x) => (
-                  <Dropdown.Item key={x.id} id={x.id} label={x.label} />
-                ))}
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown.Root>
-        )}
-      </div>
+      {tabsSlot ? createPortal(bar, tabsSlot) : bar}
       {shownPanel ? (
         // The meta page's panel, fitted to the side panel: rows stacked, no card or side padding.
         <NarrowSettings.Provider value>

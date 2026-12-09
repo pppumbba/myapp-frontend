@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, ChevronDown, LinkExternal01, Plus } from '@untitledui/icons';
 import { Button as AriaButton } from 'react-aria-components';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
@@ -36,7 +37,13 @@ export interface Target {
 }
 
 /** Shows the inspector's sections as tabs, for a narrow side panel (the project manager). */
+const withSlot = (slot: HTMLElement | null, node: ReactNode) => (slot ? createPortal(node, slot) : node);
+
+/** Where the property tabs are drawn, above the panel's scrolling part (so they never scroll or band); inline when not given. */
+export const InspectorTabsSlot = createContext<HTMLElement | null>(null);
+
 export function InspectorTabs({ children }: { children: ReactNode }) {
+  const slot = useContext(InspectorTabsSlot);
   const [titles, setTitles] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const add = useCallback((title: string) => setTitles((list) => (list.includes(title) ? list : [...list, title])), []);
@@ -50,8 +57,8 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
     cx('min-w-0 flex-1 truncate border-b-2 px-1 py-2.5 outline-focus-ring focus-visible:outline-2', on ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary');
   return (
     <>
-      {titles.length > 1 && (
-        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')} data-no-rubber-band>
+      {titles.length > 1 && withSlot(slot,
+        <div className={cx('flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium', !slot && 'sticky -top-4 z-10 -mx-4 -mt-4')} role="tablist" aria-label={t('Properties')} data-no-rubber-band>
           {main.map((title) => (
             <button key={title} type="button" role="tab" aria-selected={active === title} onClick={() => setPicked(title)} className={tabClass(active === title)}>
               {title}
@@ -72,7 +79,7 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
               </Dropdown.Popover>
             </Dropdown.Root>
           )}
-        </div>
+        </div>,
       )}
       <SectionTabs.Provider value={value}>{children}</SectionTabs.Provider>
     </>
