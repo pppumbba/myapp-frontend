@@ -3451,5 +3451,8 @@
   "Drag onto {name}, or click to add it at the end.": "{name} дээр чирэх, эсвэл дарж төгсгөлд нь нэмнэ үү.",
   "Drop to add {item} to {name}": "{item}-г {name}-д нэмэхийн тулд тавина уу",
   "This grid has no form for its buttons yet. Pick one on an Add button in its editor first.": "Энэ хүснэгтийн товчинд маягт алга байна. Эхлээд засварлагч дээр нь Нэмэх товчинд маягт сонгоно уу.",
-  "Folder name": "Хавтасны нэр"
+  "Folder name": "Хавтасны нэр",
+  "Mode": "Горим",
+  "Its parts could not be loaded.": "Хэсгүүдийг нь ачаалж чадсангүй.",
+  "That would nest it too deeply.": "Ингэвэл хэт гүн давхарлана."
 }

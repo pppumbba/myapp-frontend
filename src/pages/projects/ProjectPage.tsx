@@ -19,6 +19,7 @@ import {
   ChevronRight,
   ChevronUpDouble,
   Edit05,
+  Eye,
   Folder,
   FolderPlus,
   PlayCircle,
@@ -50,7 +51,12 @@ import { DrilldownHost } from "../../render/DrilldownHost";
 import { MetaView } from "../../render/MetaView";
 import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
 import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
-import { ComponentsPanel, addComponent } from "./ComponentsPanel";
+import {
+  ComponentsPanel,
+  addComponent,
+  componentsFor,
+} from "./ComponentsPanel";
+import { DesignCanvas } from "./DesignCanvas";
 import type { PaletteItem } from "../studio/tree";
 import { EmptyArt } from "../../components/EmptyArt";
 import { cx } from "@/utils/cx";
@@ -110,6 +116,10 @@ export default function ProjectPage() {
   const [leftTab, setLeftTab] = useState<"project" | "components">("project");
   const [compDrag, setCompDrag] = useState<PaletteItem | null>(null);
   const [canvasOver, setCanvasOver] = useState(false);
+  // Per open tab: its parts on the design canvas, or the meta running. Design where it can be.
+  const [design, setDesign] = useState<Record<number, boolean>>({});
+  const designOf = (tid: number, type: string | null | undefined) =>
+    design[tid] ?? componentsFor(type).length > 0;
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
@@ -752,6 +762,46 @@ export default function ProjectPage() {
                     </div>
                   );
                 })}
+                {frontMeta && componentsFor(frontMeta.type).length > 0 && (
+                  <div
+                    className="sticky right-0 ml-auto flex shrink-0 self-center rounded-lg bg-primary p-0.5 ring-1 ring-secondary"
+                    role="group"
+                    aria-label={t("Mode")}
+                  >
+                    {[
+                      {
+                        on: designOf(selected!, frontMeta.type),
+                        label: t("Design"),
+                        icon: Edit05,
+                        value: true,
+                      },
+                      {
+                        on: !designOf(selected!, frontMeta.type),
+                        label: t("Preview"),
+                        icon: Eye,
+                        value: false,
+                      },
+                    ].map((b) => (
+                      <button
+                        key={b.label}
+                        type="button"
+                        aria-pressed={b.on}
+                        onClick={() =>
+                          setDesign((d) => ({ ...d, [selected!]: b.value }))
+                        }
+                        className={cx(
+                          "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium outline-focus-ring focus-visible:outline-2",
+                          b.on
+                            ? "bg-secondary text-primary"
+                            : "text-tertiary hover:text-secondary",
+                        )}
+                      >
+                        <b.icon className="size-4" />
+                        {b.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <div
@@ -771,8 +821,10 @@ export default function ProjectPage() {
                   setCanvasOver(false);
               }}
               onDrop={(e) => {
+                // The design canvas places a component where it was dropped itself.
+                const handled = e.defaultPrevented;
                 e.preventDefault();
-                if (compDrag && frontMeta)
+                if (!handled && compDrag && frontMeta)
                   placeComponent(frontMeta.id, compDrag);
                 setCompDrag(null);
                 setCanvasOver(false);
@@ -798,13 +850,23 @@ export default function ProjectPage() {
                 // Open tabs stay mounted, so each keeps its place, filters and scroll.
                 openTabs.map((tid) => {
                   const r = all.find((x) => x.id === tid)!;
+                  const m = byId.get(r.ref_meta_id!) ?? null;
                   return (
                     <div key={`${tid}-${previewKey}`} hidden={tid !== selected}>
-                      <Preview
-                        row={r}
-                        meta={byId.get(r.ref_meta_id!) ?? null}
-                        folderSize={0}
-                      />
+                      {m && designOf(tid, m.type) ? (
+                        <DesignCanvas
+                          meta={m}
+                          byId={byId}
+                          paletteItem={tid === selected ? compDrag : null}
+                          onPaletteDone={() => {
+                            setCompDrag(null);
+                            setCanvasOver(false);
+                          }}
+                          onChanged={() => undefined}
+                        />
+                      ) : (
+                        <Preview row={r} meta={m} folderSize={0} />
+                      )}
                     </div>
                   );
                 })

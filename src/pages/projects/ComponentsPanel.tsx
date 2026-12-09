@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { SearchLg } from "@untitledui/icons";
 import { ApiError } from "../../lib/api";
-import { metaApi } from "../../lib/metaApi";
+import { metaApi, type MetaAction, type MetaParam } from "../../lib/metaApi";
 import { Input } from "@/components/base/input/input";
 import { paletteFor, type PaletteItem, type StudioMode } from "../studio/tree";
 import { t } from "@/i18n";
@@ -22,7 +22,9 @@ export function componentsFor(type: string | null | undefined): PaletteItem[] {
 export async function addComponent(
   metaId: number,
   item: PaletteItem,
-): Promise<void> {
+): Promise<
+  { kind: "param"; param: MetaParam } | { kind: "action"; action: MetaAction }
+> {
   const params = await metaApi.params(metaId);
   const flat = (list: typeof params): typeof params =>
     list.flatMap((p) => [p, ...flat(p.children ?? [])]);
@@ -36,21 +38,27 @@ export async function addComponent(
     // A new button opens the form the grid's other buttons open.
     if (!values.form_meta_id && values.action !== "custom") {
       values.form_meta_id =
-        (await metaApi.actions(metaId)).find((a) => a.form_meta_id)?.form_meta_id ?? null;
+        (await metaApi.actions(metaId)).find((a) => a.form_meta_id)
+          ?.form_meta_id ?? null;
       if (!values.form_meta_id)
         throw new ApiError(
           422,
-          t("This grid has no form for its buttons yet. Pick one on an Add button in its editor first."),
+          t(
+            "This grid has no form for its buttons yet. Pick one on an Add button in its editor first.",
+          ),
         );
     }
-    await metaApi.createAction(metaId, values);
-    return;
+    return {
+      kind: "action",
+      action: await metaApi.createAction(metaId, values),
+    };
   }
   // A lookup, detail or subgrid points at nothing yet; its meta is picked on the field later.
-  await metaApi.createParam(metaId, {
+  const param = await metaApi.createParam(metaId, {
     ...made.node.values,
     order_number: params.length + 1,
   });
+  return { kind: "param", param };
 }
 
 /** The components the meta in front can take, to drag onto the canvas or click to add. */
