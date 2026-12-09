@@ -129,6 +129,7 @@ export function MetaLookupDialog({
   onPickMany,
   pickManyLabel,
   heading,
+  initialQuery = '',
   onClose,
 }: {
   title: string;
@@ -140,12 +141,14 @@ export function MetaLookupDialog({
   onPickMany?: (values: string[]) => void;
   /** The footer button's text for a count, e.g. "Add {count} steps". */
   pickManyLabel?: (count: number) => string;
+  /** The search it opens with. */
+  initialQuery?: string;
   onClose: () => void;
 }) {
   const many = !!onPickMany;
   const [chosen, setChosen] = useState<string[]>([]);
   const toggle = (v: string) => setChosen((list) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]));
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState<string | null>(null);
   // The types there are, most metas first, to narrow the list by.
   const types = useMemo(() => {

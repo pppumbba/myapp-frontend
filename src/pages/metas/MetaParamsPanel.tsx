@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { metaApi, type AddedColumns, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
-import { CornerDownRight, Database01, Edit01, FileX02, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
+import { CornerDownRight, Edit01, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
 import { Alert, IconAction } from '../../components/ui';
 import { ComboField } from '../../components/ComboField';
 import { Section, ShownSection } from '../../components/form';
 import { Badge, BadgeWithIcon } from '@/components/base/badges/badges';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
-import { Input } from '@/components/base/input/input';
+import { Input, InputBase } from '@/components/base/input/input';
+import { InputGroup } from '@/components/base/input/input-group';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
@@ -16,7 +17,7 @@ import { Tooltip } from '@/components/base/tooltip/tooltip';
 import { ConfirmDialog, Modal } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
 import { AutonumberEditor } from './AutonumberEditor';
-import { MetaLookupField, metaChoices } from './MetaLookupField';
+import { MetaLookupDialog, MetaLookupField, metaChoices } from './MetaLookupField';
 import { SectionNav } from './SectionNav';
 import { typeUses, type ParamSetting } from './paramFields';
 import { parse as parseFormula } from '../../render/formula';
@@ -25,7 +26,6 @@ import { EmptyArt } from '../../components/EmptyArt';
 import { IconPicker } from '../../components/IconPicker';
 import { MENU_ICONS } from '../../render/AppView';
 import { SaveButton } from '@/components/SaveButton';
-import { CodeEditor } from '../../components/CodeEditor';
 import { useAuth } from '../../auth/AuthContext';
 
 type RowsView = 'cards' | 'inline';
@@ -171,6 +171,9 @@ interface ParamForm {
   /** json_config as text; it must be valid JSON. */
   json_config: string;
 }
+
+/** What the add box makes a row from. */
+type AddMode = 'name' | 'meta' | 'query' | 'excel';
 
 /** Every row of the tree, nested ones included. */
 function allRows(nodes: MetaParam[], out: MetaParam[] = []): MetaParam[] {
@@ -470,14 +473,37 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
     }
   }
 
-  // Columns in one go: from a query's columns (admins: it runs the SQL) or an Excel header row.
+  // The add box's mode, picked on its right: a name, a meta (Enter searches for it), a query
+  // (admins: Enter runs it and adds its columns) or an Excel file's header row.
   const { isAdmin } = useAuth();
-  const [querying, setQuerying] = useState(false);
-  const [sql, setSql] = useState('');
+  const [mode, setMode] = useState<AddMode>('name');
+  const [metaPicking, setMetaPicking] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
   const excelInput = useRef<HTMLInputElement>(null);
+  const modes: { label: string; value: AddMode }[] = [
+    { label: t('Name'), value: 'name' },
+    { label: t('Meta'), value: 'meta' },
+    ...(isAdmin ? [{ label: t('Query'), value: 'query' as const }] : []),
+    { label: 'Excel', value: 'excel' },
+  ];
+  const modeLook: Record<AddMode, { placeholder: string; tip: string }> = {
+    name: {
+      placeholder: t('Type a {row} name, Enter', { row: t(noun) }),
+      tip: t('Latin names also become the param name and field path (unit_price); others get column1, column2….'),
+    },
+    meta: { placeholder: t('Search a meta, Enter'), tip: t('Adds a lookup {row}: label the meta’s name, param name and field path its code.', { row: t(noun) }) },
+    query: { placeholder: 'SELECT id, code, name FROM …', tip: t('Each column the query returns becomes a {row}, unless one already reads it.', { row: t(noun) }) },
+    excel: { placeholder: t('Choose an Excel or CSV file…'), tip: t('Each header of the first row becomes a {row}, unless one already has its label.', { row: t(noun) }) },
+  };
+
+  function submitAdd() {
+    if (quickBusy || bulkBusy) return;
+    if (mode === 'name') void addQuick();
+    else if (mode === 'meta') setMetaPicking(true);
+    else if (mode === 'query') void runQuery();
+    else excelInput.current?.click();
+  }
 
   function noteAdded({ added, skipped }: AddedColumns) {
     const parts = [added.length ? t('Added {n}: {names}.', { n: added.length, names: added.join(', ') }) : t('Nothing new to add.')];
@@ -485,18 +511,19 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
     setBulkNote(parts.join(' '));
   }
 
-  async function runQuery(e: FormEvent) {
-    e.preventDefault();
+  async function runQuery() {
+    if (!quick.trim()) return;
     setBulkBusy(true);
-    setBulkError(null);
+    setError(null);
     try {
-      noteAdded(await metaApi.paramsFromQuery(meta.id, sql));
-      setQuerying(false);
+      noteAdded(await metaApi.paramsFromQuery(meta.id, quick));
+      setQuick('');
       await load();
     } catch (err) {
-      setBulkError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
+      setError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
     } finally {
       setBulkBusy(false);
+      quickInput.current?.focus();
     }
   }
 
@@ -637,72 +664,55 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <ButtonGroupItem id="inline" aria-label={t("Inline cards")} iconLeading={List} />
             </Tooltip>
           </ButtonGroup>
-          <div className="w-72">
-            <Input
-              ref={quickInput}
-              aria-label={t('Quick add')}
-              icon={Plus}
-              placeholder={t('Type a {row} name, Enter', { row: t(noun) })}
-              tooltip={t('Latin names also become the param name and field path (unit_price); others get column1, column2….')}
+          <div className="w-[30rem] max-w-full" onClick={(e) => mode === 'excel' && (e.target as HTMLElement).tagName === 'INPUT' && submitAdd()}>
+            <InputGroup
+              aria-label={t('Add {rows}', { rows: t(`${noun}s`) })}
               value={quick}
               onChange={setQuick}
+              isReadOnly={mode === 'excel'}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  void addQuick();
+                  submitAdd();
                 }
               }}
-            />
+              trailingAddon={
+                <NativeSelect
+                  aria-label={t('Add from')}
+                  value={mode}
+                  onChange={(e) => {
+                    setMode(e.target.value as AddMode);
+                    setQuick('');
+                    quickInput.current?.focus();
+                  }}
+                  options={modes}
+                />
+              }
+            >
+              <InputBase ref={quickInput} placeholder={modeLook[mode].placeholder} tooltip={modeLook[mode].tip} />
+            </InputGroup>
           </div>
-          <div className="w-52">
-            <MetaLookupField
-              aria-label={t('the new {row}', { row: t(noun) })}
-              placeholder={t('From a meta…')}
-              value=""
-              onChange={(id) => {
-                const picked = options.find((o) => String(o.id) === id);
-                if (picked) void addQuick(picked);
-              }}
-              items={metaChoices(options)}
-            />
-          </div>
-          {isAdmin && (
-            <IconAction
-              icon={Database01}
-              label={t('{rows} from a query', { rows: capitalize(t(`${noun}s`)) })}
-              onPress={() => {
-                setBulkError(null);
-                setQuerying(true);
-              }}
-            />
-          )}
-          <IconAction icon={FileX02} label={t('{rows} from Excel', { rows: capitalize(t(`${noun}s`)) })} onPress={() => !bulkBusy && excelInput.current?.click()} />
           <input ref={excelInput} type="file" accept=".xlsx,.csv" className="hidden" aria-label={t('Excel file')} onChange={(e) => void fromExcel(e.target.files?.[0])} />
-          <Button size="md" iconLeading={Plus} onPress={() => openNew(null)}>
-            {t('Add {row}', { row: t(noun) })}
-          </Button>
         </div>
       </div>
 
       {bulkNote && <p role="status" className="mb-4 text-sm text-tertiary">{bulkNote}</p>}
 
-      {querying && (
-        <Modal title={t('{rows} from a query', { rows: capitalize(t(`${noun}s`)) })} description={t('Each column the query returns becomes a {row}, unless one already reads it.', { row: t(noun) })} onClose={() => setQuerying(false)} size="lg">
-          <form onSubmit={runQuery} className="modal-split space-y-4">
-            <div className="modal-scroll space-y-4">
-              {bulkError && <Alert>{bulkError}</Alert>}
-              <CodeEditor language="sql" label={t('Query')} value={sql} onChange={setSql} rows={8} placeholder="SELECT id, code, name FROM ..." />
-            </div>
-            <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
-              <Button size="sm" color="secondary" onPress={() => setQuerying(false)}>
-                {t('Cancel')}
-              </Button>
-              <Button size="sm" type="submit" isLoading={bulkBusy} isDisabled={!sql.trim()} showTextWhileLoading>
-                {t('Run and add')}
-              </Button>
-            </div>
-          </form>
-        </Modal>
+      {metaPicking && (
+        <MetaLookupDialog
+          title={t('the new {row}', { row: t(noun) })}
+          items={metaChoices(options)}
+          initialQuery={quick}
+          onPick={(id) => {
+            setMetaPicking(false);
+            const picked = options.find((o) => String(o.id) === id);
+            if (picked) {
+              setQuick('');
+              void addQuick(picked);
+            }
+          }}
+          onClose={() => setMetaPicking(false)}
+        />
       )}
 
       {error && !editing && (
@@ -721,10 +731,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
         <div className="rounded-xl border border-dashed border-primary bg-primary px-6 py-12 text-center">
           <EmptyArt kind="listPlus" className="mb-4" />
           <p className="text-md font-semibold text-primary">{t('No {rows} yet', { rows: t(`${noun}s`) })}</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-tertiary">{t("Add the first one. You can nest more inside it afterwards.")}</p>
-          <Button iconLeading={Plus} color="secondary" className="mt-5" onPress={() => openNew(null)}>
-            {t('Add {row}', { row: t(noun) })}
-          </Button>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-tertiary">{t('Add the first one in the box above. You can nest more inside it afterwards.')}</p>
         </div>
       ) : (
         <div className={listClass}>

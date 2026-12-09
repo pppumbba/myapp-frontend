@@ -3372,14 +3372,17 @@
   "Quick add": "Шуурхай нэмэх",
   "Latin names also become the param name and field path (unit_price); others get column1, column2….": "Латин нэр параметрийн нэр, талбарын зам болно (unit_price); бусад нь column1, column2… болно.",
   "Type a {row} name, Enter": "{row}-н нэр бичээд Enter",
-  "From a meta…": "Метагаас…",
   "the new {row}": "шинэ {row}",
   "Added {n}: {names}.": "{n} нэмэгдлээ: {names}.",
   "Nothing new to add.": "Нэмэх шинэ зүйл алга.",
   "Already there: {names}.": "Аль хэдийн байгаа: {names}.",
-  "{rows} from a query": "Query-с {rows}",
-  "{rows} from Excel": "Excel-с {rows}",
   "Excel file": "Excel файл",
   "Each column the query returns becomes a {row}, unless one already reads it.": "Query-н буцаах багана бүр {row} болно, аль хэдийн байгаа бол алгасна.",
-  "Run and add": "Ажиллуулж нэмэх"
+  "Add from": "Юунаас нэмэх",
+  "Add {rows}": "{rows} нэмэх",
+  "Search a meta, Enter": "Мета хайгаад Enter",
+  "Adds a lookup {row}: label the meta’s name, param name and field path its code.": "Lookup {row} нэмнэ: нэр нь метагийн нэр, параметр болон талбарын зам нь код.",
+  "Choose an Excel or CSV file…": "Excel эсвэл CSV файл сонгох…",
+  "Each header of the first row becomes a {row}, unless one already has its label.": "Эхний мөрийн гарчиг бүр {row} болно, ийм нэртэй нь байвал алгасна.",
+  "Add the first one in the box above. You can nest more inside it afterwards.": "Дээрх хайрцагт эхнийхийг нэмнэ үү. Дараа нь дотор нь үүрлүүлж болно."
 }
