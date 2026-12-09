@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Briefcase01, Dataflow04, List, Rows01, ChevronDown, ChevronDownDouble, ChevronRight, ChevronUpDouble, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01 } from '@untitledui/icons';
+import { ArrowDown, ArrowUp, Briefcase01, Dataflow04, List, Rows01, ChevronDown, ChevronDownDouble, ChevronRight, ChevronUpDouble, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01, XClose } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaType } from '../../lib/metaApi';
 import { useAuth } from '../../auth/AuthContext';
@@ -65,6 +65,9 @@ export default function ProjectPage() {
   const [options, setOptions] = useState<MetaOption[]>([]);
   const [types, setTypes] = useState<MetaType[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
+  // Metas opened from the tree, each in its own tab over the preview (row ids, in opening order).
+  const [tabs, setTabs] = useState<number[]>([]);
+  const [dragTab, setDragTab] = useState<number | null>(null);
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
@@ -117,6 +120,22 @@ export default function ProjectPage() {
   const mapped = new Set(all.flatMap((r) => (r.ref_meta_id ? [r.ref_meta_id] : [])));
   // New rows go into the picked folder, or the picked row's folder.
   const target = current ? (current.ref_meta_id ? current.parent_id ?? null : current.id) : null;
+
+  const openTabs = tabs.filter((tid) => all.some((r) => r.id === tid && r.ref_meta_id));
+
+  /** Picks a row; a meta also opens in a tab, or its tab comes to the front. */
+  function pick(rid: number) {
+    setSelected(rid);
+    if (all.find((r) => r.id === rid)?.ref_meta_id) setTabs((open) => (open.includes(rid) ? open : [...open, rid]));
+  }
+
+  /** Closes a tab; closing the one in front brings up its neighbour. */
+  function closeTab(rid: number) {
+    const at = openTabs.indexOf(rid);
+    const rest = openTabs.filter((x) => x !== rid);
+    setTabs(rest);
+    if (selected === rid) setSelected(rest[Math.min(at, rest.length - 1)] ?? null);
+  }
 
   /** Runs a change, then reloads the rows; errors show above the panels. */
   async function change(work: () => Promise<unknown>) {
@@ -288,7 +307,7 @@ export default function ProjectPage() {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               {rows.length && view !== 'folders' ? (
-                <MetaList view={view} rows={all.filter((r) => r.ref_meta_id && visible(r))} byId={byId} selected={selected} onSelect={(rid) => setSelected((s) => (s === rid ? null : rid))} />
+                <MetaList view={view} rows={all.filter((r) => r.ref_meta_id && visible(r))} byId={byId} selected={selected} onSelect={pick} />
               ) : rows.length ? (
                 <Tree
                   nodes={rows.filter(visible)}
@@ -296,7 +315,7 @@ export default function ProjectPage() {
                   selected={selected}
                   closed={closed}
                   visible={visible}
-                  onSelect={(rid) => setSelected((s) => (s === rid ? null : rid))}
+                  onSelect={pick}
                   onToggle={(rid) =>
                     setClosed((c) => {
                       const next = new Set(c);
@@ -319,8 +338,88 @@ export default function ProjectPage() {
             </div>
           </aside>
 
-          <main className="min-h-0 min-w-0 flex-1 overflow-auto bg-secondary_alt">
-            <Preview key={previewKey} row={current} meta={currentMeta} folderSize={current?.children?.length ?? 0} />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
+            {openTabs.length > 0 && (
+              <div className="flex h-10 shrink-0 items-end overflow-x-auto border-b border-secondary bg-primary px-1" role="tablist" aria-label={t('Open metas')}>
+                {openTabs.map((tid) => {
+                  const r = all.find((x) => x.id === tid)!;
+                  const m = byId.get(r.ref_meta_id!);
+                  const on = selected === tid;
+                  const name = r.label_name || m?.name || `#${r.ref_meta_id}`;
+                  return (
+                    <div
+                      key={tid}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(tid));
+                        setDragTab(tid);
+                      }}
+                      // Over another tab, the dragged one moves to its left or right half at once.
+                      onDragOver={(e) => {
+                        if (dragTab === null) return;
+                        e.preventDefault();
+                        if (dragTab === tid) return;
+                        const box = e.currentTarget.getBoundingClientRect();
+                        const after = e.clientX > box.left + box.width / 2;
+                        setTabs(() => {
+                          const list = openTabs.filter((x) => x !== dragTab);
+                          const at = list.indexOf(tid) + (after ? 1 : 0);
+                          list.splice(at, 0, dragTab);
+                          return list;
+                        });
+                      }}
+                      onDrop={(e) => e.preventDefault()}
+                      onDragEnd={() => setDragTab(null)}
+                      className={cx(
+                        'group flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-1.5 rounded-t-lg border-x border-t pr-1 pl-2.5 text-sm active:cursor-grabbing',
+                        dragTab === tid && 'opacity-50',
+                        on ? 'border-secondary bg-secondary_alt font-semibold text-primary' : 'border-transparent text-tertiary hover:bg-primary_hover hover:text-secondary',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        onClick={() => setSelected(tid)}
+                        onAuxClick={(e) => e.button === 1 && closeTab(tid)}
+                        className="flex min-w-0 items-center gap-1.5 rounded outline-focus-ring focus-visible:outline-2"
+                      >
+                        <span className="size-5 shrink-0">
+                          <TypeIcon code={m?.type} size="fill" />
+                        </span>
+                        <span className="truncate">{name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('Close {name}', { name })}
+                        onClick={() => closeTab(tid)}
+                        className={cx('rounded p-0.5 text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2', !on && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
+                      >
+                        <XClose className="size-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-auto">
+              {current && !current.ref_meta_id ? (
+                <Preview row={current} meta={null} folderSize={current.children?.length ?? 0} />
+              ) : openTabs.length && current ? (
+                // Open tabs stay mounted, so each keeps its place, filters and scroll.
+                openTabs.map((tid) => {
+                  const r = all.find((x) => x.id === tid)!;
+                  return (
+                    <div key={`${tid}-${previewKey}`} hidden={tid !== selected}>
+                      <Preview row={r} meta={byId.get(r.ref_meta_id!) ?? null} folderSize={0} />
+                    </div>
+                  );
+                })
+              ) : (
+                <Preview row={null} meta={null} folderSize={0} />
+              )}
+            </div>
           </main>
 
           <aside className="w-96 shrink-0 overflow-y-auto border-l border-secondary p-4" aria-label={t('Properties')}>
@@ -437,7 +536,8 @@ export default function ProjectPage() {
           onConfirm={() => {
             const rid = current.id;
             setDialog(null);
-            setSelected(null);
+            if (current.ref_meta_id) closeTab(rid);
+            else setSelected(null);
             void change(() => metaApi.removeParam(rid));
           }}
           onCancel={() => setDialog(null)}
