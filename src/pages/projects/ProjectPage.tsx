@@ -179,7 +179,7 @@ export default function ProjectPage() {
       : "folders",
   );
   const [dialog, setDialog] = useState<
-    "new-project" | "open" | "add" | "new-meta" | "folder" | "remove" | null
+    "new-project" | "open" | "add" | "new-meta" | "remove" | null
   >(null);
   const [error, setError] = useState<string | null>(null);
   // The type picked on the toolbar's New meta menu (none: picked in the dialog).
@@ -189,7 +189,7 @@ export default function ProjectPage() {
   const [renaming, setRenaming] = useState<number | null>(null);
   const [menuRow, setMenuRow] = useState<number | null>(null);
   const [folderMenu, setFolderMenu] = useState<MenuAt | null>(null);
-  // A new meta being named in the tree: its type and the folder it goes in.
+  // A new meta or folder being named in the tree: its type ("folder" for a folder) and the folder it goes in.
   const [adding, setAdding] = useState<{
     type: string;
     parent: number | null;
@@ -216,10 +216,42 @@ export default function ProjectPage() {
     });
     setSelected(row.id);
   }
-  // The inline row's name: the meta is made (code from the name) and put in its folder.
+  // A new row named in the tree, in the picked folder (opened, in the folders view).
+  function startAdding(type: string) {
+    setLeftMin(false);
+    setLeftTab("project");
+    setView("folders");
+    setSearch("");
+    if (target !== null)
+      setClosed((c) => {
+        const next = new Set(c);
+        next.delete(target);
+        return next;
+      });
+    setAdding({ type, parent: target });
+  }
+  // The inline row's name: a folder, or a meta made (code from the name), put in its folder.
   function finishAdding(name: string | null) {
     const a = adding;
     setAdding(null);
+    if (a?.type === "folder" && name) {
+      const inFolder = a.parent
+        ? (all.find((r) => r.id === a.parent)?.children?.length ?? 0)
+        : rows.length;
+      void change(async () => {
+        const row = await metaApi.createParam(projectId!, {
+          label_name: name,
+          param_name: slug(name) || "folder",
+          field_path: slug(name) || "folder",
+          data_type: "string",
+          parent_id: a.parent,
+          order_number: inFolder + 1,
+          is_show: true,
+        });
+        setSelected(row.id);
+      });
+      return;
+    }
     const type = a && types.find((x) => x.code === a.type);
     if (!a || !name || !type) return;
     void change(async () => {
@@ -573,7 +605,7 @@ export default function ProjectPage() {
         <Tool
           icon={FolderPlus}
           label={t("New folder…")}
-          onPress={() => setDialog("folder")}
+          onPress={() => startAdding("folder")}
           disabled={!project}
         />
         <Sep />
@@ -783,14 +815,10 @@ export default function ProjectPage() {
                         >
                           <Dropdown.Menu
                             onAction={(key) => {
+                              if (key === "folder")
+                                return startAdding("folder");
                               setNewType(null);
-                              setDialog(
-                                key === "new"
-                                  ? "new-meta"
-                                  : key === "folder"
-                                    ? "folder"
-                                    : "add",
-                              );
+                              setDialog(key === "new" ? "new-meta" : "add");
                             }}
                           >
                             <SubmenuTrigger>
@@ -805,21 +833,7 @@ export default function ProjectPage() {
                               >
                                 <Dropdown.Menu
                                   aria-label={t("New meta")}
-                                  onAction={(key) => {
-                                    // Named in a new row of the tree, in the picked folder.
-                                    setView("folders");
-                                    setSearch("");
-                                    if (target !== null)
-                                      setClosed((c) => {
-                                        const next = new Set(c);
-                                        next.delete(target);
-                                        return next;
-                                      });
-                                    setAdding({
-                                      type: String(key),
-                                      parent: target,
-                                    });
-                                  }}
+                                  onAction={(key) => startAdding(String(key))}
                                 >
                                   {types
                                     .filter((x) => x.code !== "project")
@@ -1387,7 +1401,7 @@ export default function ProjectPage() {
               id: "folder",
               icon: FolderPlus,
               label: t("New folder…"),
-              onSelect: () => setDialog("folder"),
+              onSelect: () => startAdding("folder"),
             },
             "separator",
             {
@@ -1434,28 +1448,6 @@ export default function ProjectPage() {
           onCreated={(m) => {
             setDialog(null);
             void change(() => placeNewMeta(m, target));
-          }}
-        />
-      )}
-      {dialog === "folder" && (
-        <FolderDialog
-          onClose={() => setDialog(null)}
-          onMake={(name) => {
-            setDialog(null);
-            const inFolder = target
-              ? (all.find((r) => r.id === target)?.children?.length ?? 0)
-              : rows.length;
-            void change(() =>
-              metaApi.createParam(projectId!, {
-                label_name: name,
-                param_name: slug(name) || "folder",
-                field_path: slug(name) || "folder",
-                data_type: "string",
-                parent_id: target,
-                order_number: inFolder + 1,
-                is_show: true,
-              }),
-            );
           }}
         />
       )}
@@ -1906,9 +1898,15 @@ function Tree({
           style={{ paddingLeft: depth * 16 + 4 }}
         >
           <span className="w-5 shrink-0" />
-          <span className="size-7 shrink-0">
-            <TypeIcon code={adding.type} size="fill" />
-          </span>
+          {adding.type === "folder" ? (
+            <span className="flex size-7 shrink-0 items-center justify-center">
+              <Folder className="size-5 text-fg-quaternary" />
+            </span>
+          ) : (
+            <span className="size-7 shrink-0">
+              <TypeIcon code={adding.type} size="fill" />
+            </span>
+          )}
           <RenameBox initial="" onDone={adding.onDone} />
         </li>
       )}
@@ -2298,45 +2296,6 @@ function NewMetaDialog({
           </Button>
         </div>
       </div>
-    </Modal>
-  );
-}
-
-function FolderDialog({
-  onClose,
-  onMake,
-}: {
-  onClose: () => void;
-  onMake: (name: string) => void;
-}) {
-  const [name, setName] = useState("");
-  return (
-    <Modal title={t("New folder")} onClose={onClose} size="sm">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) onMake(name.trim());
-        }}
-        className="modal-split space-y-4"
-      >
-        <div className="modal-scroll">
-          <Input
-            label={t("Name")}
-            value={name}
-            onChange={setName}
-            isRequired
-            autoFocus
-          />
-        </div>
-        <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
-          <Button size="sm" color="secondary" onPress={onClose}>
-            {t("Cancel")}
-          </Button>
-          <Button size="sm" type="submit" isDisabled={!name.trim()}>
-            {t("Make folder")}
-          </Button>
-        </div>
-      </form>
     </Modal>
   );
 }
