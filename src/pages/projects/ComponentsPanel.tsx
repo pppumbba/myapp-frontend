@@ -19,6 +19,22 @@ import { t } from "@/i18n";
 /** Meta types the project manager adds components to (as the studio's palette offers them). */
 const WITH_COMPONENTS: StudioMode[] = ["app", "tabs", "datagrid", "form"];
 
+/** The field kinds that are a structure's column types: string, text, integer, decimal, date, datetime, time, boolean. */
+const STRUCTURE_KINDS = [
+  "text",
+  "long_text",
+  "integer",
+  "decimal",
+  "date",
+  "datetime",
+  "time",
+  "yes_no",
+];
+
+/** The studio canvas a meta's parts are drawn on: a structure's columns as a grid's. */
+export const canvasMode = (type: string | null | undefined): StudioMode =>
+  (type === "structure" ? "datagrid" : type) as StudioMode;
+
 /** How many forms the list shows before a search narrows it. */
 const FORMS_SHOWN = 30;
 
@@ -37,6 +53,12 @@ const TOOLBAR: { action: ActionKind; label: string; icon: string }[] = [
  * screen (here every drop saves at once) and single buttons (a grid's toolbar comes from a form).
  */
 export function componentsFor(type: string | null | undefined): PaletteItem[] {
+  if (type === "structure") {
+    // A table's columns: only the kinds a structure can make (backend Structure::TYPES).
+    return paletteFor("form")
+      .filter((p) => STRUCTURE_KINDS.includes(p.id))
+      .map((p) => ({ ...p, group: t("Columns") }));
+  }
   if (!type || !WITH_COMPONENTS.includes(type as StudioMode)) return [];
   return paletteFor(type as StudioMode).filter(
     (p) => !p.id.startsWith("new-") && !p.action,

@@ -29,7 +29,7 @@ import {
   type StudioMode,
   type StudioNode,
 } from "../studio/tree";
-import { addComponent } from "./ComponentsPanel";
+import { addComponent, canvasMode } from "./ComponentsPanel";
 import { t } from "@/i18n";
 
 const height = (n: StudioNode): number =>
@@ -105,7 +105,7 @@ export function DesignCanvas({
   onPaletteDone: () => void;
   onChanged: () => void;
 }) {
-  const mode = meta.type as StudioMode;
+  const mode = canvasMode(meta.type);
   const [nodes, setNodes] = useState<StudioNode[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -177,7 +177,7 @@ export function DesignCanvas({
   const load = useCallback(async () => {
     const [params, actions] = await Promise.all([
       metaApi.params(meta.id),
-      mode === "datagrid" ? metaApi.actions(meta.id) : Promise.resolve([]),
+      meta.type === "datagrid" ? metaApi.actions(meta.id) : Promise.resolve([]),
     ]);
     setNodes([...fromParams(params), ...fromActions(actions)]);
   }, [meta.id, mode]);
