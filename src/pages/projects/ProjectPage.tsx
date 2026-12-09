@@ -698,7 +698,7 @@ export default function ProjectPage() {
           <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
             {openTabs.length > 0 && (
               <div
-                className="flex h-10 shrink-0 items-end overflow-x-auto border-b border-secondary bg-primary px-1"
+                className="flex h-10 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
                 role="tablist"
                 aria-label={t("Open metas")}
               >
