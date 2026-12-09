@@ -48,6 +48,7 @@ import MetasHomePage from './pages/metas/MetasHomePage';
 import MetaDetailPage from './pages/metas/MetaDetailPage';
 import MetasPage from './pages/metas/MetasPage';
 import StudioPage from './pages/studio/StudioPage';
+import ProjectPage from './pages/projects/ProjectPage';
 import SiteManagerPage from './pages/sites/SiteManagerPage';
 import SitesPage from './pages/sites/SitesPage';
 import SitesOverviewPage from './pages/sites/SitesOverviewPage';
@@ -136,6 +137,8 @@ export default function App() {
       </Route>
       <Route path="/studio" element={<BuilderRoute feature="studio"><StudioPage /></BuilderRoute>} />
       <Route path="/studio/:id" element={<BuilderRoute feature="studio"><StudioPage /></BuilderRoute>} />
+      <Route path="/projects" element={<BuilderRoute feature="studio"><ProjectPage /></BuilderRoute>} />
+      <Route path="/projects/:id" element={<BuilderRoute feature="studio"><ProjectPage /></BuilderRoute>} />
       <Route path="/query-builder" element={<AdminRoute><QueryBuilderPage /></AdminRoute>} />
       <Route path="/query-builder/:id" element={<AdminRoute><QueryBuilderPage /></AdminRoute>} />
       <Route path="/page-builder" element={<BuilderRoute><PageBuilderPage /></BuilderRoute>} />

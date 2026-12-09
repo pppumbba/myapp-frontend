@@ -34,6 +34,7 @@ const looks: Record<string, TypeLook> = {
   stage_query: { ink: '#B45309', tint: '#FFFBEB', rowNoun: 'parameter' },
   theme: { ink: '#C026D3', tint: '#FDF4FF', rowNoun: 'setting' },
   menu_style: { ink: '#C026D3', tint: '#FDF4FF', rowNoun: 'setting' },
+  project: { ink: '#0F766E', tint: '#F0FDFA', rowNoun: 'item' },
   structure: { ink: '#475569', tint: '#F1F5F9', rowNoun: 'column' },
 };
 

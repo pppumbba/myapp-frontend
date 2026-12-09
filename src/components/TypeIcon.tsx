@@ -30,6 +30,7 @@ const icons: Record<string, Icon> = {
   tabs: Folder,
   theme: Palette,
   menu_style: LayoutLeft,
+  project: Briefcase01,
   website: Globe01,
   widget: PuzzlePiece01,
   widget_template: PuzzlePiece02,

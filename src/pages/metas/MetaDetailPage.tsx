@@ -141,6 +141,11 @@ export default function MetaDetailPage() {
                 {t('Open in studio')}
               </Button>
             )}
+            {hasFeature('studio') && meta.type?.code === 'project' && (
+              <Button size="sm" color="secondary" iconLeading={Dataflow03} onPress={() => navigate(`/projects/${meta.id}`)}>
+                {t('Open in project manager')}
+              </Button>
+            )}
             {isAdmin && meta.type?.code === 'query' && (
               <Button size="sm" color="secondary" iconLeading={Dataflow03} onPress={() => navigate(`/query-builder/${meta.id}`)}>
                 {t('Open in query builder')}

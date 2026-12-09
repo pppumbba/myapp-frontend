@@ -283,6 +283,8 @@ export function RunMeta({ metaId, portal = false, frame }: { metaId: number; por
   if (def?.meta.type?.code === 'app') return <AppView def={def} home={portal ? `/portal/${metaId}` : '/'} />;
   // A built-in page lives at its own address.
   if (def?.meta.type?.code === 'screen' && typeof def.meta.json_config?.path === 'string') return <Navigate to={def.meta.json_config.path} replace />;
+  // A project opens in the project manager.
+  if (def?.meta.type?.code === 'project' && !portal) return <Navigate to={`/projects/${metaId}`} replace />;
   // Until it's known whether this is an app (own layout) or not (the frame below), show nothing:
   // no builder bar flashing before an app opens.
   if (!def && !error) return <div className="min-h-screen" aria-busy="true" />;

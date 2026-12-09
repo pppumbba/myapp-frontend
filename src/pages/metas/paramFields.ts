@@ -20,7 +20,7 @@ export type ParamSetting =
 const ALL_KNOWN = [
   'app', 'datagrid', 'form', 'calendar', 'gantt', 'tabs', 'get', 'workflow', 'dashboard', 'chart', 'statement', 'report',
   'excel_import', 'page', 'widget', 'widget_template', 'notification', 'workspace', 'matrix', 'stage_query', 'theme',
-  'menu_style', 'structure',
+  'menu_style', 'structure', 'project',
 ];
 
 /** Types that hold records or values (not menus, layouts or statuses). */
