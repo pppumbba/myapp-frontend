@@ -40,6 +40,10 @@ interface Props {
   /** Open and View go here instead of to the builder and the run page (the project manager's canvas). */
   onOpen?: () => void;
   onView?: () => void;
+  /** A copy or a meta made based on it goes here instead of opening in the builder. */
+  onMade?: (made: Meta) => void;
+  /** Leaves out Tags and Where used. */
+  noTagsOrUsage?: boolean;
   /** More items, after the others (before Delete): the project manager's own. */
   extra?: MenuEntry[];
   /** After a copy, a new meta, or tags changed: the list is loaded again. */
@@ -131,7 +135,7 @@ export type MenuEntry = { id: string; icon: FC<{ className?: string }>; label: s
  * edit its settings, copy it whole, replace it with another, make a meta of another type
  * from it, tag it, export it to a file, delete it. Arrow keys move, → opens a submenu, Esc closes.
  */
-export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, onOpen, onView, extra, onChanged, onError }: Props) {
+export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, onOpen, onView, onMade, noTagsOrUsage, extra, onChanged, onError }: Props) {
   const navigate = useNavigate();
   const { menu, pos } = useMenuShell(at, onClose);
   const [sub, setSub] = useState<Sub>(null);
@@ -153,7 +157,8 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
     run(async () => {
       const made = await metaApi.copy(meta.id);
       onChanged(`Copied as ${made.name} (${made.code}).`);
-      navigate(`/metas/${made.id}`);
+      if (onMade) onMade(made);
+      else navigate(`/metas/${made.id}`);
     });
 
   const go = (to: string) => {
@@ -199,9 +204,9 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
               />
             )}
             <Item icon={LayersTwo01} label={t('Make based on')} submenu open={sub === 'derive'} onSelect={() => setSub('derive')} onHover={() => setSub('derive')} />
-            <Item icon={Tag01} label={t('Tags')} submenu open={sub === 'tags'} onSelect={() => setSub('tags')} onHover={() => setSub('tags')} />
+            {!noTagsOrUsage && <Item icon={Tag01} label={t('Tags')} submenu open={sub === 'tags'} onSelect={() => setSub('tags')} onHover={() => setSub('tags')} />}
             <Item icon={Download01} label={t('Export…')} onSelect={() => go(`/metas/${meta.id}?section=export`)} onHover={() => setSub(null)} />
-            <Item icon={Link03} label={t('Where used')} onSelect={() => go(`/metas/${meta.id}?section=usage`)} onHover={() => setSub(null)} />
+            {!noTagsOrUsage && <Item icon={Link03} label={t('Where used')} onSelect={() => go(`/metas/${meta.id}?section=usage`)} onHover={() => setSub(null)} />}
           </>
         )}
         {(onStar || onShare) && <Separator />}
@@ -274,7 +279,8 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
               onMade={(made) =>
                 run(async () => {
                   onChanged(`Made ${made.type?.name ?? 'a meta'} ${made.name}.`);
-                  navigate(`/metas/${made.id}`);
+                  if (onMade) onMade(made);
+                  else navigate(`/metas/${made.id}`);
                 })
               }
               onError={onError}

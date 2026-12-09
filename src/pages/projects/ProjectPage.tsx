@@ -1336,6 +1336,12 @@ export default function ProjectPage() {
               [menuRow]: componentsFor(menu.meta.type?.code).length > 0,
             }));
           }}
+          noTagsOrUsage
+          onMade={(made) => {
+            // A copy, or a meta made based on it: in this project, in the same folder.
+            const parent = all.find((r) => r.id === menuRow)?.parent_id ?? null;
+            void change(() => placeNewMeta(made, parent));
+          }}
           onView={() => {
             if (menuRow === null) return;
             pick(menuRow);
