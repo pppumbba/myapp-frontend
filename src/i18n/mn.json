@@ -3439,5 +3439,7 @@
   "Collapse all": "Бүгдийг хураах",
   "Add existing metas…": "Байгаа мета нэмэх…",
   "Folders": "Хавтсаар",
-  "By type": "Төрлөөр"
+  "By type": "Төрлөөр",
+  "Its settings could not be loaded.": "Тохиргоог нь ачаалж чадсангүй.",
+  "Data source": "Өгөгдлийн эх"
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Briefcase01, Dataflow04, List, Rows01, ChevronDown, ChevronDownDouble, ChevronRight, ChevronUpDouble, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
@@ -17,6 +17,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { DrilldownHost } from '../../render/DrilldownHost';
 import { MetaView } from '../../render/MetaView';
 import { MetaLookupDialog, metaChoices } from '../metas/MetaLookupField';
+import { MetaFormModal, type MetaFormPart } from '../metas/MetaFormModal';
 import { EmptyArt } from '../../components/EmptyArt';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
@@ -67,6 +68,7 @@ export default function ProjectPage() {
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
   const [view, setView] = useState<ProjectView>(() => (VIEWS.some((v) => v.id === localStorage.getItem('projectView')) ? (localStorage.getItem('projectView') as ProjectView) : 'folders'));
   const [dialog, setDialog] = useState<'new-project' | 'open' | 'add' | 'new-meta' | 'folder' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -318,10 +320,10 @@ export default function ProjectPage() {
           </aside>
 
           <main className="min-h-0 min-w-0 flex-1 overflow-auto bg-secondary_alt">
-            <Preview row={current} meta={currentMeta} folderSize={current?.children?.length ?? 0} />
+            <Preview key={previewKey} row={current} meta={currentMeta} folderSize={current?.children?.length ?? 0} />
           </main>
 
-          <aside className="w-80 shrink-0 overflow-y-auto border-l border-secondary p-4" aria-label={t('Properties')}>
+          <aside className="w-96 shrink-0 overflow-y-auto border-l border-secondary p-4" aria-label={t('Properties')}>
             {current ? (
               <Inspector
                 key={current.id}
@@ -330,6 +332,20 @@ export default function ProjectPage() {
                 folders={folderChoices(rows, current)}
                 busy={busy}
                 onSave={(input) => void change(() => metaApi.updateParam(current.id, input))}
+                settings={
+                  currentMeta && (
+                    <MetaSettings
+                      key={currentMeta.id}
+                      metaId={currentMeta.id}
+                      types={types}
+                      options={options}
+                      onSaved={(m) => {
+                        setOptions((o) => o.map((x) => (x.id === m.id ? { ...x, name: m.name, code: m.code } : x)));
+                        setPreviewKey((k) => k + 1);
+                      }}
+                    />
+                  )
+                }
               />
             ) : (
               <div className="space-y-3 text-sm">
@@ -610,12 +626,14 @@ function Inspector({
   folders,
   busy,
   onSave,
+  settings,
 }: {
   row: MetaParam;
   meta: MetaOption | null;
   folders: { label: string; value: string }[];
   busy: boolean;
   onSave: (input: { label_name?: string | null; parent_id?: number | null }) => void;
+  settings?: ReactNode;
 }) {
   const [label, setLabel] = useState(row.label_name ?? '');
   const folder = row.parent_id ? String(row.parent_id) : '';
@@ -653,6 +671,80 @@ function Inspector({
         disabled={busy}
         onChange={(e) => onSave({ parent_id: e.target.value ? Number(e.target.value) : null })}
         options={[{ label: t('Top level'), value: '' }, ...folders]}
+      />
+      {settings}
+    </div>
+  );
+}
+
+/** Types with no table, query or service of their own (as on the meta's page). */
+const NO_DATA_SOURCE = ['app', 'tabs', 'theme', 'menu_style', 'website', 'screen', 'project'];
+
+/** The meta's own settings, as on its page: its name and tags, data source, and links and access. */
+function MetaSettings({ metaId, types, options, onSaved }: { metaId: number; types: MetaType[]; options: MetaOption[]; onSaved: (m: Meta) => void }) {
+  const { isAdmin } = useAuth();
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState<'general' | 'data' | 'access'>('general');
+  const [saved, setSaved] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    metaApi.get(metaId).then(
+      (m) => live && setMeta(m),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [metaId]);
+
+  if (failed) return <p className="text-sm text-tertiary">{t('Its settings could not be loaded.')}</p>;
+  if (!meta) return <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />;
+
+  const code = meta.type?.code ?? '';
+  const tabs: { id: typeof tab; label: string; parts: MetaFormPart[]; description: string }[] = [
+    { id: 'general', label: t('General'), parts: ['name'], description: t('Its name, code, description and tags.') },
+    ...(NO_DATA_SOURCE.includes(code)
+      ? []
+      : [{ id: 'data' as const, label: t('Data source'), parts: ['table', 'query', 'service'] as MetaFormPart[], description: isAdmin ? t('Its table, query or outside service.') : t('The table its records are kept in.') }]),
+    { id: 'access', label: t('Access'), parts: ['links'], description: t('What it refers to, and who may open it.') },
+  ];
+  const shown = tabs.find((x) => x.id === tab) ?? tabs[0];
+
+  return (
+    <div className="border-t border-secondary pt-4">
+      <p className="mb-2 text-xs font-semibold text-quaternary uppercase">{t('Settings')}</p>
+      <div className="mb-4 flex border-b border-secondary text-sm font-medium" role="tablist" aria-label={t('Settings')}>
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={shown.id === x.id}
+            onClick={() => setTab(x.id)}
+            className={cx('flex-1 border-b-2 py-2 outline-focus-ring focus-visible:outline-2', shown.id === x.id ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <MetaFormModal
+        key={`${shown.id}-${saved}`}
+        inline
+        compact
+        parts={shown.parts}
+        title={shown.label}
+        description={shown.description}
+        meta={meta}
+        types={types}
+        options={options}
+        onClose={() => {}}
+        onSaved={(m) => {
+          setMeta(m);
+          setSaved((n) => n + 1);
+          onSaved(m);
+        }}
       />
     </div>
   );

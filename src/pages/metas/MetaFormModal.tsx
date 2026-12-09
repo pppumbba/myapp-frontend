@@ -217,6 +217,7 @@ export function MetaFormModal({
   onClose,
   onSaved,
   inline = false,
+  compact = false,
   parts,
   title,
   description,
@@ -230,6 +231,8 @@ export function MetaFormModal({
   onSaved: (meta: Meta) => void;
   /** On the page (the meta's Options sections) instead of in a dialog: Discard changes in place of Cancel. */
   inline?: boolean;
+  /** With inline, for a narrow side panel: each option stacked, no card around it. */
+  compact?: boolean;
   /** Only these groups of the form (each of the meta's Options sections shows some); all when left out. */
   parts?: MetaFormPart[];
   /** The card's heading and line under it, when inline. */
@@ -302,7 +305,7 @@ export function MetaFormModal({
   // dialog, a field with its label and hint above and below it, in groups.
   const row = (title: string, hint: ReactNode, control: ReactNode, wide = false) =>
     inline ? (
-      <SettingRow title={title} hint={hint} wide={wide}>
+      <SettingRow title={title} hint={hint} wide={wide} stacked={compact}>
         {control}
       </SettingRow>
     ) : (
@@ -322,7 +325,7 @@ export function MetaFormModal({
   const tipped = (error: string | undefined, hint: string) => (inline ? { hint: error, tooltip: hint } : { hint: error ?? hint });
   const toggleRow = (title: string, hint: ReactNode, isSelected: boolean, onChange: (on: boolean) => void) =>
     inline ? (
-      <SettingRow title={title} hint={hint}>
+      <SettingRow title={title} hint={hint} stacked={compact}>
         <Toggle aria-label={title} label={isSelected ? t('On') : t('Off')} isSelected={isSelected} onChange={onChange} />
       </SettingRow>
     ) : (
@@ -359,9 +362,9 @@ export function MetaFormModal({
     <form onSubmit={onSubmit} className={inline ? undefined : 'modal-split space-y-8'}>
       {/* On the meta page its heading and buttons sit on top, like the other sections. */}
       {inline && (
-        <div className="flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+        <div className={compact ? 'flex flex-col gap-3 border-b border-secondary pb-4' : 'flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5'}>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold text-primary">{title ?? t('Options')}</h2>
+            {!compact && <h2 className="text-lg font-semibold text-primary">{title ?? t('Options')}</h2>}
             {description && <p className="mt-0.5 max-w-prose text-sm text-tertiary">{description}</p>}
           </div>
           <div className="flex shrink-0 gap-3">
@@ -382,7 +385,7 @@ export function MetaFormModal({
           </div>
         </div>
       )}
-      <div className={inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>
+      <div className={compact ? 'space-y-4 py-4' : inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>
         {error && <Alert>{error}</Alert>}
         <div className={inline ? 'divide-y divide-secondary' : 'space-y-8'}>
           {has('type') && (
@@ -761,6 +764,7 @@ export function MetaFormModal({
     </form>
   );
 
+  if (inline && compact) return <section aria-label={title ?? t('Options')}>{body}</section>;
   if (inline) {
     return (
       <section aria-label={title ?? t('Options')} className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
