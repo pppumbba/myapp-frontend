@@ -10,7 +10,10 @@ import {
 import { Input } from "@/components/base/input/input";
 import {
   buttonValues,
+  newKey,
   paletteFor,
+  uniqueField,
+  type ParamValues,
   type PaletteItem,
   type StudioMode,
 } from "../studio/tree";
@@ -63,6 +66,78 @@ export function componentsFor(type: string | null | undefined): PaletteItem[] {
   return paletteFor(type as StudioMode).filter(
     (p) => !p.id.startsWith("new-") && !p.action,
   );
+}
+
+/** Metas a menu item or tab can open (as the studio's). */
+const OPENABLE = [
+  "datagrid",
+  "form",
+  "tabs",
+  "page",
+  "dashboard",
+  "chart",
+  "calendar",
+  "gantt",
+  "statement",
+  "report",
+  "workspace",
+  "matrix",
+  "query",
+  "excel_import",
+  "stage_query",
+];
+
+/**
+ * A meta from the project, dropped on the meta being designed: a menu item or tab that opens
+ * it, a grid's toolbar (a form on a grid), a lookup (a grid on a form) or detail lines (a form
+ * on a form). Null when it has no place there.
+ */
+export function metaComponent(
+  target: string | null | undefined,
+  o: MetaOption | null | undefined,
+): Component | null {
+  if (!o || !target) return null;
+  if (target === "datagrid") return o.type === "form" ? formComponent(o) : null;
+  let values: ParamValues | null = null;
+  if (
+    (target === "app" || target === "tabs") &&
+    OPENABLE.includes(o.type ?? "")
+  ) {
+    values = {
+      label_name: o.name,
+      ref_meta_id: o.id,
+      data_type: "string",
+      icon_cls: target === "app" ? "file" : null,
+    };
+  } else if (target === "form" && o.type === "datagrid") {
+    values = {
+      label_name: o.name,
+      ref_meta_id: o.id,
+      data_type: "integer",
+      is_select: true,
+    };
+  } else if (target === "form" && o.type === "form") {
+    values = { label_name: o.name, ref_meta_id: o.id, data_type: "detail" };
+  }
+  if (!values) return null;
+  const v = values;
+  return {
+    id: `meta-${o.id}`,
+    group: t("Project"),
+    label: o.name,
+    icon: File06,
+    make: ({ taken }) => {
+      const field = uniqueField(o.code, taken);
+      return {
+        node: {
+          key: newKey(),
+          kind: "param",
+          values: { field_path: field, param_name: field, is_show: true, ...v },
+          children: [],
+        },
+      };
+    },
+  };
 }
 
 /** A form as a component: dropped on a grid, it makes the Add, Edit and Delete buttons. */

@@ -56,6 +56,7 @@ import {
   ComponentsPanel,
   addComponent,
   componentsFor,
+  metaComponent,
 } from "./ComponentsPanel";
 import { DesignCanvas } from "./DesignCanvas";
 import type { PaletteItem } from "../studio/tree";
@@ -283,6 +284,16 @@ export default function ProjectPage() {
   const frontMeta =
     current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
   const showProps = rightView === "properties" && partPicked && !!frontMeta;
+  // What the canvas takes while dragging: a component, or a meta of the project from the tree.
+  const dragMetaId =
+    dragRow !== null
+      ? (all.find((r) => r.id === dragRow)?.ref_meta_id ?? null)
+      : null;
+  const canvasItem =
+    compDrag ??
+    (frontMeta && dragMetaId && dragMetaId !== frontMeta.id
+      ? metaComponent(frontMeta.type, byId.get(dragMetaId))
+      : null);
 
   /** Saves a component on a meta, then reloads the open previews to show it. */
   function placeComponent(metaId: number, item: PaletteItem) {
@@ -806,7 +817,7 @@ export default function ProjectPage() {
               )}
               // Components drop only on the meta in front, and only ones it can take.
               onDragOver={(e) => {
-                if (!compDrag || !frontMeta) return;
+                if (!canvasItem || !frontMeta) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "copy";
                 if (!canvasOver) setCanvasOver(true);
@@ -819,17 +830,18 @@ export default function ProjectPage() {
                 // The design canvas places a component where it was dropped itself.
                 const handled = e.defaultPrevented;
                 e.preventDefault();
-                if (!handled && compDrag && frontMeta)
-                  placeComponent(frontMeta.id, compDrag);
+                if (!handled && canvasItem && frontMeta)
+                  placeComponent(frontMeta.id, canvasItem);
                 setCompDrag(null);
+                treeDrag.end();
                 setCanvasOver(false);
               }}
             >
-              {compDrag && frontMeta && (
+              {canvasItem && frontMeta && (
                 <div className="pointer-events-none sticky top-0 z-10 flex justify-center pt-3">
                   <span className="rounded-full bg-brand-solid px-3 py-1 text-xs font-semibold text-white shadow-md">
                     {t("Drop to add {item} to {name}", {
-                      item: compDrag.label,
+                      item: canvasItem.label,
                       name: frontMeta.name,
                     })}
                   </span>
@@ -852,9 +864,10 @@ export default function ProjectPage() {
                         <DesignCanvas
                           meta={m}
                           byId={byId}
-                          paletteItem={tid === selected ? compDrag : null}
+                          paletteItem={tid === selected ? canvasItem : null}
                           onPaletteDone={() => {
                             setCompDrag(null);
+                            treeDrag.end();
                             setCanvasOver(false);
                           }}
                           onChanged={() => undefined}
@@ -1308,7 +1321,7 @@ function Tree({
               draggable={!!drag}
               onDragStart={(e) => {
                 e.stopPropagation();
-                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.effectAllowed = "copyMove";
                 e.dataTransfer.setData("text/plain", String(n.id));
                 drag?.start(n.id);
               }}
