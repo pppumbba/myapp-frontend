@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaInput, type MetaOption, type MetaType, type Tag } from '../../lib/metaApi';
 import { Alert } from '../../components/ui';
@@ -221,7 +221,10 @@ export function MetaFormModal({
   parts,
   title,
   description,
+  autoSave = false,
 }: {
+  /** With inline and a saved meta: each change saves by itself shortly after (no Discard or Save buttons). */
+  autoSave?: boolean;
   /** null creates a new meta. */
   meta: Meta | null;
   types: MetaType[];
@@ -279,7 +282,34 @@ export function MetaFormModal({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (SERVICE_JSON_COLUMNS.some((c) => jsonError(form.service[c]))) {
+    await save(form);
+  }
+
+  // Autosave: what was last saved, and a save waiting for typing to stop (sent at once on leaving).
+  const auto = autoSave && inline && !!meta;
+  const lastSaved = useRef(JSON.stringify(toInput(initialState(meta, presetTypeId))));
+  const latest = useRef(form);
+  latest.current = form;
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!auto || JSON.stringify(toInput(form)) === lastSaved.current) return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      void save(latest.current);
+    }, 800);
+  }, [auto, form]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      if (timer.current === undefined) return;
+      window.clearTimeout(timer.current);
+      void save(latest.current);
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  async function save(state: FormState) {
+    if (SERVICE_JSON_COLUMNS.some((c) => jsonError(state.service[c]))) {
       setError(t('Fix the JSON in the external service settings first.'));
       return;
     }
@@ -287,7 +317,8 @@ export function MetaFormModal({
     setError(null);
     setFieldErrors({});
     try {
-      const saved = meta ? await metaApi.update(meta.id, toInput(form)) : await metaApi.create(toInput(form));
+      const saved = meta ? await metaApi.update(meta.id, toInput(state)) : await metaApi.create(toInput(state));
+      lastSaved.current = JSON.stringify(toInput(state));
       onSaved(saved);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -367,6 +398,11 @@ export function MetaFormModal({
             {!compact && <h2 className="text-lg font-semibold text-primary">{title ?? t('Options')}</h2>}
             {description && <p className="mt-0.5 max-w-prose text-sm text-tertiary">{description}</p>}
           </div>
+          {auto ? (
+            <p className="text-xs text-tertiary" aria-live="polite">
+              {saving ? t('Saving…') : error || Object.keys(fieldErrors).length ? t('Not saved') : t('Changes save by themselves.')}
+            </p>
+          ) : (
           <div className="flex shrink-0 gap-3">
             <Button
               size="sm"
@@ -383,6 +419,7 @@ export function MetaFormModal({
               {saving ? t('Saving…') : t('Save changes')}
             </SaveButton>
           </div>
+          )}
         </div>
       )}
       <div className={compact ? 'space-y-4 py-4' : inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>

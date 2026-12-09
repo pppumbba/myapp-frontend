@@ -2407,9 +2407,10 @@ function MetaSettings({
             types={types}
             options={options}
             onClose={() => {}}
+            autoSave
             onSaved={(m) => {
+              // Not remounted: the box being typed in keeps its place.
               setMeta(m);
-              setSaved((n) => n + 1);
               onSaved(m);
             }}
           />
