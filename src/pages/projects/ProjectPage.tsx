@@ -216,9 +216,12 @@ export default function ProjectPage() {
   const [rightView, setRightView] = useState<"settings" | "properties">(
     "settings",
   );
+  // The picked part's name, for the breadcrumb.
+  const [partName, setPartName] = useState<string | null>(null);
   // Another tab or row in front: let go of the picked part.
   useEffect(() => {
     setPartPicked(false);
+    setPartName(null);
     setUnpick((n) => n + 1);
   }, [selected]);
   const [compDrag, setCompDrag] = useState<PaletteItem | null>(null);
@@ -626,8 +629,45 @@ export default function ProjectPage() {
         {project && (
           <>
             <ChevronRight className="size-4 text-fg-quaternary" />
-            <span className="truncate text-sm text-secondary">
+            <span
+              className={cx(
+                "truncate text-sm",
+                current ? "text-tertiary" : "text-secondary",
+              )}
+            >
               {project.name}
+            </span>
+          </>
+        )}
+        {current && (
+          <>
+            <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
+            <span
+              className={cx(
+                "flex min-w-0 items-center gap-1.5 text-sm",
+                partPicked && partName
+                  ? "text-tertiary"
+                  : "font-medium text-secondary",
+              )}
+            >
+              {currentMeta ? (
+                <span className="size-4 shrink-0 [&>span]:size-4 [&>span]:rounded [&_svg]:size-2.5">
+                  <TypeIcon code={currentMeta.type} size="sm" />
+                </span>
+              ) : (
+                <Folder className="size-4 shrink-0 text-fg-quaternary" />
+              )}
+              <span className="truncate">
+                {current.label_name || currentMeta?.name || t("Folder")}
+              </span>
+            </span>
+          </>
+        )}
+        {current && partPicked && partName && (
+          <>
+            <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />
+            <span className="truncate text-sm font-medium text-secondary">
+              {partName}
             </span>
           </>
         )}
@@ -772,6 +812,7 @@ export default function ProjectPage() {
               className="flex h-11 shrink-0 border-b border-secondary text-sm font-medium"
               role="tablist"
               aria-label={t("Left panel")}
+              data-no-rubber-band
             >
               {(["project", "components"] as const).map((tab) => (
                 <button
@@ -1019,6 +1060,7 @@ export default function ProjectPage() {
                 className="flex h-11 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
                 role="tablist"
                 aria-label={t("Open metas")}
+                data-no-rubber-band
               >
                 {openTabs.map((tid) => {
                   const r = all.find((x) => x.id === tid)!;
@@ -1188,6 +1230,7 @@ export default function ProjectPage() {
                           onChanged={() => undefined}
                           propsHost={tid === selected ? propsHost : null}
                           unpick={unpick}
+                          onPartName={setPartName}
                           onPick={(on) => {
                             setPartPicked(on);
                             setRightView(on ? "properties" : "settings");
@@ -2300,6 +2343,7 @@ function MetaSettings({
         className="sticky -top-4 z-10 -mx-4 -mt-4 mb-4 flex h-11 border-b border-secondary bg-primary text-sm font-medium"
         role="tablist"
         aria-label={t("Settings")}
+        data-no-rubber-band
       >
         {main.map((x) => (
           <button

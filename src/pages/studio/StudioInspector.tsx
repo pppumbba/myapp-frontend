@@ -51,7 +51,7 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
   return (
     <>
       {titles.length > 1 && (
-        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
+        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')} data-no-rubber-band>
           {main.map((title) => (
             <button key={title} type="button" role="tab" aria-selected={active === title} onClick={() => setPicked(title)} className={tabClass(active === title)}>
               {title}

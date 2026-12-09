@@ -23,6 +23,7 @@ import {
   fromParams,
   insertNode,
   locateNode,
+  nodeLabel,
   paramsOf,
   removeNode,
   updateNode,
@@ -92,7 +93,10 @@ export function DesignCanvas({
   propsHost,
   unpick,
   onPick,
+  onPartName,
 }: {
+  /** The picked part's name (null: none), from the tab in front only; kept up as it is renamed. */
+  onPartName?: (name: string | null) => void;
   /** Changes when the page lets go of the picked part. */
   unpick: number;
   /** Where the picked part's properties are drawn (the left panel), when it is shown. */
@@ -109,6 +113,11 @@ export function DesignCanvas({
   const mode = canvasMode(meta.type);
   const [nodes, setNodes] = useState<StudioNode[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const partNode = selected && nodes ? findNode(nodes, selected) : null;
+  const partName = partNode ? nodeLabel(partNode) : null;
+  useEffect(() => {
+    if (propsHost) onPartName?.(partName);
+  }, [propsHost, partName, onPartName]);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [hint, setHint] = useState<DropHint | null>(null);
   const [error, setError] = useState<string | null>(null);
