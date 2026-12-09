@@ -68,6 +68,8 @@ export default function ProjectPage() {
   // Metas opened from the tree, each in its own tab over the preview (row ids, in opening order).
   const [tabs, setTabs] = useState<number[]>([]);
   const [dragTab, setDragTab] = useState<number | null>(null);
+  const [dragRow, setDragRow] = useState<number | null>(null);
+  const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
@@ -128,6 +130,44 @@ export default function ProjectPage() {
     setSelected(rid);
     if (all.find((r) => r.id === rid)?.ref_meta_id) setTabs((open) => (open.includes(rid) ? open : [...open, rid]));
   }
+
+  /**
+   * Puts a dragged row before or after another, into a folder, or at the end of the top level
+   * (target null), then renumbers that folder's rows. A folder never goes inside itself.
+   */
+  function dropRow(dragId: number, at: DropAt) {
+    const drag = all.find((r) => r.id === dragId);
+    const target = at.id === null ? null : all.find((r) => r.id === at.id);
+    if (!drag || (at.id !== null && !target) || at.id === dragId) return;
+    if (target && flat(drag.children ?? []).some((r) => r.id === target.id)) return;
+    const parent = !target ? null : at.zone === 'into' ? target.id : (target.parent_id ?? null);
+    const list = (parent ? (all.find((r) => r.id === parent)?.children ?? []) : rows).filter((r) => r.id !== dragId);
+    const index = !target || at.zone === 'into' ? list.length : list.findIndex((r) => r.id === target.id) + (at.zone === 'after' ? 1 : 0);
+    list.splice(index, 0, drag);
+    if (parent) setClosed((c) => new Set([...c].filter((x) => x !== parent)));
+    void change(async () => {
+      for (const [i, r] of list.entries()) {
+        if (r.id === dragId) await metaApi.updateParam(r.id, { parent_id: parent, order_number: i + 1 });
+        else if (r.order_number !== i + 1) await metaApi.updateParam(r.id, { order_number: i + 1 });
+      }
+    });
+  }
+
+  const treeDrag: TreeDrag = {
+    dragId: dragRow,
+    dropAt,
+    start: setDragRow,
+    hover: setDropAt,
+    drop: () => {
+      if (dragRow !== null && dropAt) dropRow(dragRow, dropAt);
+      setDragRow(null);
+      setDropAt(null);
+    },
+    end: () => {
+      setDragRow(null);
+      setDropAt(null);
+    },
+  };
 
   /** Closes a tab; closing the one in front brings up its neighbour. */
   function closeTab(rid: number) {
@@ -305,7 +345,19 @@ export default function ProjectPage() {
                 </>
               )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div
+              className={cx('min-h-0 flex-1 overflow-y-auto p-2', dropAt?.id === null && 'shadow-[inset_0_-2px_0_var(--color-bg-brand-solid)]')}
+              onDragOver={(e) => {
+                if (dragRow === null || view !== 'folders') return;
+                e.preventDefault();
+                setDropAt({ id: null, zone: 'after' });
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragRow !== null) dropRow(dragRow, { id: null, zone: 'after' });
+                treeDrag.end();
+              }}
+            >
               {rows.length && view !== 'folders' ? (
                 <MetaList view={view} rows={all.filter((r) => r.ref_meta_id && visible(r))} byId={byId} selected={selected} onSelect={pick} />
               ) : rows.length ? (
@@ -316,6 +368,7 @@ export default function ProjectPage() {
                   closed={closed}
                   visible={visible}
                   onSelect={pick}
+                  drag={search.trim() ? undefined : treeDrag}
                   onToggle={(rid) =>
                     setClosed((c) => {
                       const next = new Set(c);
@@ -549,6 +602,11 @@ export default function ProjectPage() {
 
 const MENU_BUTTON = 'flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover';
 
+type DropZone = 'before' | 'after' | 'into';
+/** Where a dragged tree row would land; id null is the end of the top level. */
+type DropAt = { id: number | null; zone: DropZone };
+type TreeDrag = { dragId: number | null; dropAt: DropAt | null; start: (id: number) => void; hover: (at: DropAt) => void; drop: () => void; end: () => void };
+
 type ProjectView = 'folders' | 'type' | 'list';
 
 const VIEWS: { id: ProjectView; label: string; icon: FC<{ className?: string }> }[] = [
@@ -629,8 +687,10 @@ function Tree({
   visible,
   onSelect,
   onToggle,
+  drag,
   depth = 0,
 }: {
+  drag?: TreeDrag;
   nodes: MetaParam[];
   byId: Map<number, MetaOption>;
   selected: number | null;
@@ -649,9 +709,40 @@ function Tree({
         return (
           <li key={n.id} role="treeitem" aria-selected={selected === n.id} aria-expanded={folder ? open : undefined}>
             <div
-              className={cx('flex items-center gap-1 rounded-lg pr-2', selected === n.id ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover')}
+              draggable={!!drag}
+              onDragStart={(e) => {
+                e.stopPropagation();
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(n.id));
+                drag?.start(n.id);
+              }}
+              // Top or bottom edge: before or after it; the middle of a folder: into it.
+              onDragOver={(e) => {
+                if (!drag || drag.dragId === null) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const box = e.currentTarget.getBoundingClientRect();
+                const y = (e.clientY - box.top) / box.height;
+                const zone: DropZone = folder ? (y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into') : y < 0.5 ? 'before' : 'after';
+                if (drag.dropAt?.id !== n.id || drag.dropAt.zone !== zone) drag.hover({ id: n.id, zone });
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                drag?.drop();
+              }}
+              onDragEnd={() => drag?.end()}
+              className={cx(
+                'relative flex items-center gap-1 rounded-lg pr-2',
+                selected === n.id ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover',
+                drag?.dragId === n.id && 'opacity-50',
+                drag?.dropAt?.id === n.id && drag.dropAt.zone === 'into' && 'ring-2 ring-brand ring-inset',
+              )}
               style={{ paddingLeft: depth * 16 + 4 }}
             >
+              {drag?.dropAt?.id === n.id && drag.dropAt.zone !== 'into' && (
+                <span className={cx('pointer-events-none absolute right-1 h-0.5 rounded-full bg-brand-solid', drag.dropAt.zone === 'before' ? '-top-px' : '-bottom-px')} style={{ left: depth * 16 + 4 }} />
+              )}
               {folder ? (
                 <button type="button" aria-label={open ? t('Close {name}', { name: n.label_name ?? '' }) : t('Open {name}', { name: n.label_name ?? '' })} onClick={() => onToggle(n.id)} className="rounded p-0.5 text-fg-quaternary outline-focus-ring focus-visible:outline-2">
                   {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
@@ -674,7 +765,7 @@ function Tree({
               </button>
             </div>
             {open && !!n.children?.length && (
-              <Tree nodes={n.children.filter(visible)} byId={byId} selected={selected} closed={closed} visible={visible} onSelect={onSelect} onToggle={onToggle} depth={depth + 1} />
+              <Tree nodes={n.children.filter(visible)} byId={byId} selected={selected} closed={closed} visible={visible} onSelect={onSelect} onToggle={onToggle} drag={drag} depth={depth + 1} />
             )}
           </li>
         );
