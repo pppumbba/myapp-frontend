@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Briefcase01, ChevronDown, ChevronRight, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01 } from '@untitledui/icons';
+import { ArrowDown, ArrowUp, Briefcase01, Dataflow04, List, Rows01, ChevronDown, ChevronDownDouble, ChevronRight, ChevronUpDouble, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaType } from '../../lib/metaApi';
 import { useAuth } from '../../auth/AuthContext';
@@ -8,7 +8,9 @@ import { Alert } from '../../components/ui';
 import { ConfirmDialog, Modal } from '../../components/Modal';
 import { LogoMark } from '../../components/AppShell';
 import { TypeIcon } from '../../components/TypeIcon';
+import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '@/components/base/buttons/button';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
@@ -64,6 +66,8 @@ export default function ProjectPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [view, setView] = useState<ProjectView>(() => (VIEWS.some((v) => v.id === localStorage.getItem('projectView')) ? (localStorage.getItem('projectView') as ProjectView) : 'folders'));
   const [dialog, setDialog] = useState<'new-project' | 'open' | 'add' | 'new-meta' | 'folder' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,6 +107,7 @@ export default function ProjectPage() {
 
   const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options]);
   const all = useMemo(() => flat(rows), [rows]);
+  const folderIds = all.flatMap((r) => (r.ref_meta_id ? [] : [r.id]));
   const current = all.find((r) => r.id === selected) ?? null;
   const currentMeta = current?.ref_meta_id ? byId.get(current.ref_meta_id) ?? null : null;
   const siblings = current ? (current.parent_id ? all.find((r) => r.id === current.parent_id)?.children ?? [] : rows) : [];
@@ -218,11 +223,71 @@ export default function ProjectPage() {
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-72 shrink-0 flex-col border-r border-secondary" aria-label={t('Project')}>
-            <div className="shrink-0 border-b border-secondary p-3">
-              <Input size="sm" icon={SearchLg} placeholder={t('Search the project')} value={search} onChange={setSearch} aria-label={t('Search the project')} />
+            <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-secondary px-3">
+              {searching ? (
+                <Input
+                  size="sm"
+                  icon={SearchLg}
+                  placeholder={t('Search the project')}
+                  value={search}
+                  onChange={setSearch}
+                  aria-label={t('Search the project')}
+                  autoFocus
+                  onBlur={() => !search.trim() && setSearching(false)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape') return;
+                    setSearch('');
+                    setSearching(false);
+                  }}
+                />
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-quaternary uppercase">{t('Project')}</span>
+                  <Dropdown.Root>
+                    <AriaButton aria-label={t('Add metas…')} className={MENU_BUTTON}>
+                      <Plus className="size-4" />
+                    </AriaButton>
+                    <Dropdown.Popover placement="bottom end" className="w-52">
+                      <Dropdown.Menu onAction={(key) => setDialog(key === 'new' ? 'new-meta' : key === 'folder' ? 'folder' : 'add')}>
+                        <Dropdown.Item id="new" label={t('New meta…')} icon={Edit05} />
+                        <Dropdown.Item id="add" label={t('Add existing metas…')} icon={Briefcase01} />
+                        <Dropdown.Item id="folder" label={t('New folder…')} icon={FolderPlus} />
+                      </Dropdown.Menu>
+                    </Dropdown.Popover>
+                  </Dropdown.Root>
+                  <ButtonUtility size="sm" color="tertiary" icon={SearchLg} tooltip={t('Search the project')} aria-label={t('Search the project')} onPress={() => setSearching(true)} />
+                  <ButtonUtility
+                    size="sm"
+                    color="tertiary"
+                    icon={ChevronDownDouble}
+                    tooltip={t('Expand all')}
+                    aria-label={t('Expand all')}
+                    isDisabled={!folderIds.length || view !== 'folders'}
+                    onPress={() => setClosed(new Set())}
+                  />
+                  <ButtonUtility
+                    size="sm"
+                    color="tertiary"
+                    icon={ChevronUpDouble}
+                    tooltip={t('Collapse all')}
+                    aria-label={t('Collapse all')}
+                    isDisabled={!folderIds.length || view !== 'folders'}
+                    onPress={() => setClosed(new Set(folderIds))}
+                  />
+                  <ViewMenu
+                    view={view}
+                    onChange={(v) => {
+                      setView(v);
+                      localStorage.setItem('projectView', v);
+                    }}
+                  />
+                </>
+              )}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              {rows.length ? (
+              {rows.length && view !== 'folders' ? (
+                <MetaList view={view} rows={all.filter((r) => r.ref_meta_id && visible(r))} byId={byId} selected={selected} onSelect={(rid) => setSelected((s) => (s === rid ? null : rid))} />
+              ) : rows.length ? (
                 <Tree
                   nodes={rows.filter(visible)}
                   byId={byId}
@@ -362,6 +427,62 @@ export default function ProjectPage() {
           onCancel={() => setDialog(null)}
         />
       )}
+    </div>
+  );
+}
+
+const MENU_BUTTON = 'flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover';
+
+type ProjectView = 'folders' | 'type' | 'list';
+
+const VIEWS: { id: ProjectView; label: string; icon: FC<{ className?: string }> }[] = [
+  { id: 'folders', label: 'Folders', icon: Dataflow04 },
+  { id: 'type', label: 'By type', icon: Rows01 },
+  { id: 'list', label: 'List', icon: List },
+];
+
+/** How the left panel lists the project: its folders, grouped by meta type, or one list A–Z. */
+function ViewMenu({ view, onChange }: { view: ProjectView; onChange: (v: ProjectView) => void }) {
+  const Icon = VIEWS.find((v) => v.id === view)?.icon ?? Dataflow04;
+  return (
+    <Dropdown.Root>
+      <AriaButton aria-label={t('View')} className={MENU_BUTTON}>
+        <Icon className="size-4" />
+      </AriaButton>
+      <Dropdown.Popover placement="bottom end" className="w-44">
+        <Dropdown.Menu selectionMode="single" selectedKeys={[view]} disallowEmptySelection onAction={(key) => onChange(String(key) as ProjectView)}>
+          {VIEWS.map((v) => (
+            <Dropdown.Item key={v.id} id={v.id} label={t(v.label)} icon={v.icon} />
+          ))}
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
+  );
+}
+
+/** The project's metas without folders: grouped by type, or in one list, A–Z. */
+function MetaList({ view, rows, byId, selected, onSelect }: { view: ProjectView; rows: MetaParam[]; byId: Map<number, MetaOption>; selected: number | null; onSelect: (id: number) => void }) {
+  const name = (r: MetaParam) => r.label_name || byId.get(r.ref_meta_id!)?.name || '';
+  const sorted = [...rows].sort((a, b) => name(a).localeCompare(name(b)));
+  const tree = (nodes: MetaParam[]) => <Tree nodes={nodes} byId={byId} selected={selected} closed={new Set()} visible={() => true} onSelect={onSelect} onToggle={() => undefined} />;
+  if (!sorted.length) return <p className="px-3 py-6 text-center text-sm text-tertiary">{t('Nothing matches.')}</p>;
+  if (view === 'list') return tree(sorted);
+  const groups = new Map<string, MetaParam[]>();
+  for (const r of sorted) {
+    const type = byId.get(r.ref_meta_id!)?.type ?? t('no type');
+    groups.set(type, [...(groups.get(type) ?? []), r]);
+  }
+  return (
+    <div className="space-y-3">
+      {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([type, items]) => (
+        <section key={type} aria-label={type}>
+          <p className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-quaternary">
+            {type}
+            <span className="font-normal">{items.length}</span>
+          </p>
+          {tree(items)}
+        </section>
+      ))}
     </div>
   );
 }

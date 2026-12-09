@@ -3434,5 +3434,10 @@
   "Create": "Үүсгэх",
   "New folder": "Шинэ хавтас",
   "Make folder": "Хавтас үүсгэх",
-  "Open in project manager": "Төслийн менежерт нээх"
+  "Open in project manager": "Төслийн менежерт нээх",
+  "Expand all": "Бүгдийг дэлгэх",
+  "Collapse all": "Бүгдийг хураах",
+  "Add existing metas…": "Байгаа мета нэмэх…",
+  "Folders": "Хавтсаар",
+  "By type": "Төрлөөр"
 }
