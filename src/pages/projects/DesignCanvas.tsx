@@ -321,6 +321,7 @@ export function DesignCanvas({
       return id ? (byId.get(id)?.name ?? `#${id}`) : null;
     },
     remove: (key) => void remove(key),
+    noButtons: meta.type === "structure",
     canOpen: () => false,
     open: () => undefined,
     menu: (key) => pickPart(key),

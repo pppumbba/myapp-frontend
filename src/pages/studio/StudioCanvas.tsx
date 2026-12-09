@@ -35,6 +35,8 @@ export interface CanvasCtx {
   open: (n: StudioNode) => void;
   /** Opens the right-click menu for a node, or for the canvas itself (null). */
   menu: (key: string | null, at: MenuPoint) => void;
+  /** A grid canvas without the buttons bar (a structure's columns). */
+  noButtons?: boolean;
   /** When given, the picked node shows a remove button (the project manager). */
   remove?: (key: string) => void;
 }
@@ -326,7 +328,7 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-tertiary ring-1 ring-primary"><SearchLg className="size-4" />{t('Search')}</span>
             {buttons.map((a) => <ButtonChip key={a.key} a={a} ctx={ctx} />)}
-            {!buttons.length && <span className="rounded-lg border border-dashed border-primary px-3 py-1.5 text-xs text-quaternary">{t('Drop buttons or forms here')}</span>}
+            {!buttons.length && !ctx.noButtons && <span className="rounded-lg border border-dashed border-primary px-3 py-1.5 text-xs text-quaternary">{t('Drop buttons or forms here')}</span>}
           </div>
         </div>
         <div className="flex overflow-x-auto p-3">
