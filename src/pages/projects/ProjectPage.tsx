@@ -1,35 +1,82 @@
-import { useCallback, useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Briefcase01, Dataflow04, List, Rows01, ChevronDown, ChevronDownDouble, ChevronRight, ChevronUpDouble, Edit05, Folder, FolderPlus, PlayCircle, Plus, SearchLg, Trash01, XClose } from '@untitledui/icons';
-import { ApiError } from '../../lib/api';
-import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaType } from '../../lib/metaApi';
-import { useAuth } from '../../auth/AuthContext';
-import { Alert } from '../../components/ui';
-import { ConfirmDialog, Modal } from '../../components/Modal';
-import { LogoMark } from '../../components/AppShell';
-import { TypeIcon } from '../../components/TypeIcon';
-import { Button as AriaButton } from 'react-aria-components';
-import { Button } from '@/components/base/buttons/button';
-import { Dropdown } from '@/components/base/dropdown/dropdown';
-import { ButtonUtility } from '@/components/base/buttons/button-utility';
-import { Input } from '@/components/base/input/input';
-import { NativeSelect } from '@/components/base/select/select-native';
-import { DrilldownHost } from '../../render/DrilldownHost';
-import { MetaView } from '../../render/MetaView';
-import { MetaLookupDialog, metaChoices } from '../metas/MetaLookupField';
-import { MetaFormModal, type MetaFormPart } from '../metas/MetaFormModal';
-import { EmptyArt } from '../../components/EmptyArt';
-import { cx } from '@/utils/cx';
-import { t } from '@/i18n';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FC,
+  type ReactNode,
+} from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowDown,
+  ArrowUp,
+  Briefcase01,
+  Dataflow04,
+  List,
+  Rows01,
+  ChevronDown,
+  ChevronDownDouble,
+  ChevronRight,
+  ChevronUpDouble,
+  Edit05,
+  Folder,
+  FolderPlus,
+  PlayCircle,
+  Plus,
+  SearchLg,
+  Trash01,
+  XClose,
+} from "@untitledui/icons";
+import { ApiError } from "../../lib/api";
+import {
+  metaApi,
+  type Meta,
+  type MetaOption,
+  type MetaParam,
+  type MetaType,
+} from "../../lib/metaApi";
+import { useAuth } from "../../auth/AuthContext";
+import { Alert } from "../../components/ui";
+import { ConfirmDialog, Modal } from "../../components/Modal";
+import { LogoMark } from "../../components/AppShell";
+import { TypeIcon } from "../../components/TypeIcon";
+import { Button as AriaButton } from "react-aria-components";
+import { Button } from "@/components/base/buttons/button";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { ButtonUtility } from "@/components/base/buttons/button-utility";
+import { Input } from "@/components/base/input/input";
+import { NativeSelect } from "@/components/base/select/select-native";
+import { DrilldownHost } from "../../render/DrilldownHost";
+import { MetaView } from "../../render/MetaView";
+import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
+import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
+import { ComponentsPanel, addComponent } from "./ComponentsPanel";
+import type { PaletteItem } from "../studio/tree";
+import { EmptyArt } from "../../components/EmptyArt";
+import { cx } from "@/utils/cx";
+import { t } from "@/i18n";
 
 /** Types the preview can't draw on its own: they open in their own designer instead. */
-const NO_PREVIEW = ['project', 'theme', 'menu_style', 'structure', 'query', 'stage_query', 'notification', 'excel_import', 'workflow', 'website', 'widget', 'widget_template'];
+const NO_PREVIEW = [
+  "project",
+  "theme",
+  "menu_style",
+  "structure",
+  "query",
+  "stage_query",
+  "notification",
+  "excel_import",
+  "workflow",
+  "website",
+  "widget",
+  "widget_template",
+];
 
 const slug = (s: string) =>
   s
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 
 /** Every row of the project, nested ones included. */
 function flat(nodes: MetaParam[], out: MetaParam[] = []): MetaParam[] {
@@ -41,10 +88,18 @@ function flat(nodes: MetaParam[], out: MetaParam[] = []): MetaParam[] {
 }
 
 /** The folders a row may move into: any folder that isn't the row itself or inside it. */
-function folderChoices(nodes: MetaParam[], moving: MetaParam | null, depth = 0, out: { label: string; value: string }[] = []) {
+function folderChoices(
+  nodes: MetaParam[],
+  moving: MetaParam | null,
+  depth = 0,
+  out: { label: string; value: string }[] = [],
+) {
   for (const n of nodes) {
     if (n.ref_meta_id || n.id === moving?.id) continue;
-    out.push({ label: `${'   '.repeat(depth)}${n.label_name || t('Folder')}`, value: String(n.id) });
+    out.push({
+      label: `${"   ".repeat(depth)}${n.label_name || t("Folder")}`,
+      value: String(n.id),
+    });
     if (n.children?.length) folderChoices(n.children, moving, depth + 1, out);
   }
   return out;
@@ -70,12 +125,21 @@ export default function ProjectPage() {
   const [dragTab, setDragTab] = useState<number | null>(null);
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
+  const [leftTab, setLeftTab] = useState<"project" | "components">("project");
+  const [compDrag, setCompDrag] = useState<PaletteItem | null>(null);
+  const [canvasOver, setCanvasOver] = useState(false);
   const [closed, setClosed] = useState<Set<number>>(new Set());
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
-  const [view, setView] = useState<ProjectView>(() => (VIEWS.some((v) => v.id === localStorage.getItem('projectView')) ? (localStorage.getItem('projectView') as ProjectView) : 'folders'));
-  const [dialog, setDialog] = useState<'new-project' | 'open' | 'add' | 'new-meta' | 'folder' | 'remove' | null>(null);
+  const [view, setView] = useState<ProjectView>(() =>
+    VIEWS.some((v) => v.id === localStorage.getItem("projectView"))
+      ? (localStorage.getItem("projectView") as ProjectView)
+      : "folders",
+  );
+  const [dialog, setDialog] = useState<
+    "new-project" | "open" | "add" | "new-meta" | "folder" | "remove" | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -104,7 +168,13 @@ export default function ProjectPage() {
           setProject(m);
           setRows(p);
         },
-        (err) => live && setError(err instanceof ApiError ? err.message : t('This project could not be loaded.')),
+        (err) =>
+          live &&
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : t("This project could not be loaded."),
+          ),
       );
     }
     return () => {
@@ -116,19 +186,36 @@ export default function ProjectPage() {
   const all = useMemo(() => flat(rows), [rows]);
   const folderIds = all.flatMap((r) => (r.ref_meta_id ? [] : [r.id]));
   const current = all.find((r) => r.id === selected) ?? null;
-  const currentMeta = current?.ref_meta_id ? byId.get(current.ref_meta_id) ?? null : null;
-  const siblings = current ? (current.parent_id ? all.find((r) => r.id === current.parent_id)?.children ?? [] : rows) : [];
-  const position = current ? siblings.findIndex((s) => s.id === current.id) : -1;
-  const mapped = new Set(all.flatMap((r) => (r.ref_meta_id ? [r.ref_meta_id] : [])));
+  const currentMeta = current?.ref_meta_id
+    ? (byId.get(current.ref_meta_id) ?? null)
+    : null;
+  const siblings = current
+    ? current.parent_id
+      ? (all.find((r) => r.id === current.parent_id)?.children ?? [])
+      : rows
+    : [];
+  const position = current
+    ? siblings.findIndex((s) => s.id === current.id)
+    : -1;
+  const mapped = new Set(
+    all.flatMap((r) => (r.ref_meta_id ? [r.ref_meta_id] : [])),
+  );
   // New rows go into the picked folder, or the picked row's folder.
-  const target = current ? (current.ref_meta_id ? current.parent_id ?? null : current.id) : null;
+  const target = current
+    ? current.ref_meta_id
+      ? (current.parent_id ?? null)
+      : current.id
+    : null;
 
-  const openTabs = tabs.filter((tid) => all.some((r) => r.id === tid && r.ref_meta_id));
+  const openTabs = tabs.filter((tid) =>
+    all.some((r) => r.id === tid && r.ref_meta_id),
+  );
 
   /** Picks a row; a meta also opens in a tab, or its tab comes to the front. */
   function pick(rid: number) {
     setSelected(rid);
-    if (all.find((r) => r.id === rid)?.ref_meta_id) setTabs((open) => (open.includes(rid) ? open : [...open, rid]));
+    if (all.find((r) => r.id === rid)?.ref_meta_id)
+      setTabs((open) => (open.includes(rid) ? open : [...open, rid]));
   }
 
   /**
@@ -139,16 +226,32 @@ export default function ProjectPage() {
     const drag = all.find((r) => r.id === dragId);
     const target = at.id === null ? null : all.find((r) => r.id === at.id);
     if (!drag || (at.id !== null && !target) || at.id === dragId) return;
-    if (target && flat(drag.children ?? []).some((r) => r.id === target.id)) return;
-    const parent = !target ? null : at.zone === 'into' ? target.id : (target.parent_id ?? null);
-    const list = (parent ? (all.find((r) => r.id === parent)?.children ?? []) : rows).filter((r) => r.id !== dragId);
-    const index = !target || at.zone === 'into' ? list.length : list.findIndex((r) => r.id === target.id) + (at.zone === 'after' ? 1 : 0);
+    if (target && flat(drag.children ?? []).some((r) => r.id === target.id))
+      return;
+    const parent = !target
+      ? null
+      : at.zone === "into"
+        ? target.id
+        : (target.parent_id ?? null);
+    const list = (
+      parent ? (all.find((r) => r.id === parent)?.children ?? []) : rows
+    ).filter((r) => r.id !== dragId);
+    const index =
+      !target || at.zone === "into"
+        ? list.length
+        : list.findIndex((r) => r.id === target.id) +
+          (at.zone === "after" ? 1 : 0);
     list.splice(index, 0, drag);
     if (parent) setClosed((c) => new Set([...c].filter((x) => x !== parent)));
     void change(async () => {
       for (const [i, r] of list.entries()) {
-        if (r.id === dragId) await metaApi.updateParam(r.id, { parent_id: parent, order_number: i + 1 });
-        else if (r.order_number !== i + 1) await metaApi.updateParam(r.id, { order_number: i + 1 });
+        if (r.id === dragId)
+          await metaApi.updateParam(r.id, {
+            parent_id: parent,
+            order_number: i + 1,
+          });
+        else if (r.order_number !== i + 1)
+          await metaApi.updateParam(r.id, { order_number: i + 1 });
       }
     });
   }
@@ -169,12 +272,25 @@ export default function ProjectPage() {
     },
   };
 
+  // The meta in the front tab: components go to it.
+  const frontMeta =
+    current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
+
+  /** Saves a component on a meta, then reloads the open previews to show it. */
+  function placeComponent(metaId: number, item: PaletteItem) {
+    void change(async () => {
+      await addComponent(metaId, item);
+      setPreviewKey((k) => k + 1);
+    });
+  }
+
   /** Closes a tab; closing the one in front brings up its neighbour. */
   function closeTab(rid: number) {
     const at = openTabs.indexOf(rid);
     const rest = openTabs.filter((x) => x !== rid);
     setTabs(rest);
-    if (selected === rid) setSelected(rest[Math.min(at, rest.length - 1)] ?? null);
+    if (selected === rid)
+      setSelected(rest[Math.min(at, rest.length - 1)] ?? null);
   }
 
   /** Runs a change, then reloads the rows; errors show above the panels. */
@@ -185,7 +301,11 @@ export default function ProjectPage() {
       await work();
       await loadRows();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('Something went wrong. Try again.'));
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : t("Something went wrong. Try again."),
+      );
     } finally {
       setBusy(false);
     }
@@ -195,7 +315,9 @@ export default function ProjectPage() {
   function addMetas(ids: number[]) {
     const fresh = ids.filter((m) => !mapped.has(m));
     if (!projectId || !fresh.length) return;
-    const inFolder = target ? all.find((r) => r.id === target)?.children?.length ?? 0 : rows.length;
+    const inFolder = target
+      ? (all.find((r) => r.id === target)?.children?.length ?? 0)
+      : rows.length;
     void change(async () => {
       for (const [i, metaId] of fresh.entries()) {
         const m = byId.get(metaId);
@@ -203,7 +325,7 @@ export default function ProjectPage() {
           label_name: m?.name ?? null,
           param_name: m?.code ?? `meta_${metaId}`,
           field_path: m?.code ?? `meta_${metaId}`,
-          data_type: 'string',
+          data_type: "string",
           ref_meta_id: metaId,
           parent_id: target,
           order_number: inFolder + i + 1,
@@ -218,8 +340,12 @@ export default function ProjectPage() {
     const other = siblings[position + step];
     if (!other) return;
     void change(async () => {
-      await metaApi.updateParam(current.id, { order_number: other.order_number });
-      await metaApi.updateParam(other.id, { order_number: current.order_number });
+      await metaApi.updateParam(current.id, {
+        order_number: other.order_number,
+      });
+      await metaApi.updateParam(other.id, {
+        order_number: current.order_number,
+      });
     });
   }
 
@@ -227,44 +353,113 @@ export default function ProjectPage() {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     const m = n.ref_meta_id ? byId.get(n.ref_meta_id) : null;
-    return `${n.label_name ?? ''} ${m?.name ?? ''} ${m?.code ?? ''}`.toLowerCase().includes(q) || !!n.children?.some(visible);
+    return (
+      `${n.label_name ?? ""} ${m?.name ?? ""} ${m?.code ?? ""}`
+        .toLowerCase()
+        .includes(q) || !!n.children?.some(visible)
+    );
   };
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-primary text-primary">
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-secondary px-3">
-        <Link to="/metas" aria-label={t('Back to metas')} className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2">
+        <Link
+          to="/metas"
+          aria-label={t("Back to metas")}
+          className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2"
+        >
           <LogoMark />
         </Link>
-        <span className="text-sm font-semibold text-primary">{t('Project manager')}</span>
+        <span className="text-sm font-semibold text-primary">
+          {t("Project manager")}
+        </span>
         {project && (
           <>
             <ChevronRight className="size-4 text-fg-quaternary" />
-            <span className="truncate text-sm text-secondary">{project.name}</span>
+            <span className="truncate text-sm text-secondary">
+              {project.name}
+            </span>
           </>
         )}
-        <span className="ml-auto text-sm text-tertiary">{busy ? t('Saving…') : project ? t('Saved') : ''}</span>
+        <span className="ml-auto text-sm text-tertiary">
+          {busy ? t("Saving…") : project ? t("Saved") : ""}
+        </span>
       </header>
 
-      <div className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-secondary bg-secondary_alt px-2" role="toolbar" aria-label={t('Toolbar')}>
-        <Tool icon={Plus} label={t('New project…')} onPress={() => setDialog('new-project')} />
-        <Tool icon={Folder} label={t('Open project…')} onPress={() => setDialog('open')} />
+      <div
+        className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-secondary bg-secondary_alt px-2"
+        role="toolbar"
+        aria-label={t("Toolbar")}
+      >
+        <Tool
+          icon={Plus}
+          label={t("New project…")}
+          onPress={() => setDialog("new-project")}
+        />
+        <Tool
+          icon={Folder}
+          label={t("Open project…")}
+          onPress={() => setDialog("open")}
+        />
         <Sep />
-        <Tool icon={Briefcase01} label={t('Add metas…')} onPress={() => setDialog('add')} disabled={!project} />
-        <Tool icon={Edit05} label={t('New meta…')} onPress={() => setDialog('new-meta')} disabled={!project} />
-        <Tool icon={FolderPlus} label={t('New folder…')} onPress={() => setDialog('folder')} disabled={!project} />
+        <Tool
+          icon={Briefcase01}
+          label={t("Add metas…")}
+          onPress={() => setDialog("add")}
+          disabled={!project}
+        />
+        <Tool
+          icon={Edit05}
+          label={t("New meta…")}
+          onPress={() => setDialog("new-meta")}
+          disabled={!project}
+        />
+        <Tool
+          icon={FolderPlus}
+          label={t("New folder…")}
+          onPress={() => setDialog("folder")}
+          disabled={!project}
+        />
         <Sep />
-        <Tool icon={ArrowUp} label={t('Move earlier')} onPress={() => move(-1)} disabled={!current || position <= 0 || busy} />
-        <Tool icon={ArrowDown} label={t('Move later')} onPress={() => move(1)} disabled={!current || position < 0 || position >= siblings.length - 1 || busy} />
-        <Tool icon={Trash01} label={t('Remove from project')} onPress={() => setDialog('remove')} disabled={!current} danger />
+        <Tool
+          icon={ArrowUp}
+          label={t("Move earlier")}
+          onPress={() => move(-1)}
+          disabled={!current || position <= 0 || busy}
+        />
+        <Tool
+          icon={ArrowDown}
+          label={t("Move later")}
+          onPress={() => move(1)}
+          disabled={
+            !current || position < 0 || position >= siblings.length - 1 || busy
+          }
+        />
+        <Tool
+          icon={Trash01}
+          label={t("Remove from project")}
+          onPress={() => setDialog("remove")}
+          disabled={!current}
+          danger
+        />
         <div className="ml-auto flex items-center gap-2 pl-2">
           {currentMeta && (
             <>
-              <Button size="sm" color="secondary" iconLeading={Edit05} onPress={() => navigate(`/metas/${currentMeta.id}`)}>
-                {t('Edit meta')}
+              <Button
+                size="sm"
+                color="secondary"
+                iconLeading={Edit05}
+                onPress={() => navigate(`/metas/${currentMeta.id}`)}
+              >
+                {t("Edit meta")}
               </Button>
-              <Button size="sm" color="secondary" iconLeading={PlayCircle} onPress={() => window.open(`/run/${currentMeta.id}`, '_blank')}>
-                {t('Run')}
+              <Button
+                size="sm"
+                color="secondary"
+                iconLeading={PlayCircle}
+                onPress={() => window.open(`/run/${currentMeta.id}`, "_blank")}
+              >
+                {t("Run")}
               </Button>
             </>
           )}
@@ -278,122 +473,237 @@ export default function ProjectPage() {
       )}
 
       {!projectId ? (
-        <StartScreen options={options} onNew={() => setDialog('new-project')} onOpen={(pid) => navigate(`/projects/${pid}`)} />
+        <StartScreen
+          options={options}
+          onNew={() => setDialog("new-project")}
+          onOpen={(pid) => navigate(`/projects/${pid}`)}
+        />
       ) : !project ? (
-        !error && <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        !error && (
+          <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        )
       ) : (
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-72 shrink-0 flex-col border-r border-secondary" aria-label={t('Project')}>
-            <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-secondary px-3">
-              {searching ? (
-                <Input
-                  size="sm"
-                  icon={SearchLg}
-                  placeholder={t('Search the project')}
-                  value={search}
-                  onChange={setSearch}
-                  aria-label={t('Search the project')}
-                  autoFocus
-                  onBlur={() => !search.trim() && setSearching(false)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Escape') return;
-                    setSearch('');
-                    setSearching(false);
-                  }}
-                />
-              ) : (
-                <>
-                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-quaternary uppercase">{t('Project')}</span>
-                  <Dropdown.Root>
-                    <AriaButton aria-label={t('Add metas…')} className={MENU_BUTTON}>
-                      <Plus className="size-4" />
-                    </AriaButton>
-                    <Dropdown.Popover placement="bottom end" className="w-52">
-                      <Dropdown.Menu onAction={(key) => setDialog(key === 'new' ? 'new-meta' : key === 'folder' ? 'folder' : 'add')}>
-                        <Dropdown.Item id="new" label={t('New meta…')} icon={Edit05} />
-                        <Dropdown.Item id="add" label={t('Add existing metas…')} icon={Briefcase01} />
-                        <Dropdown.Item id="folder" label={t('New folder…')} icon={FolderPlus} />
-                      </Dropdown.Menu>
-                    </Dropdown.Popover>
-                  </Dropdown.Root>
-                  <ButtonUtility size="sm" color="tertiary" icon={SearchLg} tooltip={t('Search the project')} aria-label={t('Search the project')} onPress={() => setSearching(true)} />
-                  <ButtonUtility
-                    size="sm"
-                    color="tertiary"
-                    icon={ChevronDownDouble}
-                    tooltip={t('Expand all')}
-                    aria-label={t('Expand all')}
-                    isDisabled={!folderIds.length || view !== 'folders'}
-                    onPress={() => setClosed(new Set())}
-                  />
-                  <ButtonUtility
-                    size="sm"
-                    color="tertiary"
-                    icon={ChevronUpDouble}
-                    tooltip={t('Collapse all')}
-                    aria-label={t('Collapse all')}
-                    isDisabled={!folderIds.length || view !== 'folders'}
-                    onPress={() => setClosed(new Set(folderIds))}
-                  />
-                  <ViewMenu
-                    view={view}
-                    onChange={(v) => {
-                      setView(v);
-                      localStorage.setItem('projectView', v);
-                    }}
-                  />
-                </>
-              )}
-            </div>
+          <aside
+            className="flex w-72 shrink-0 flex-col border-r border-secondary"
+            aria-label={t("Project")}
+          >
             <div
-              className={cx('min-h-0 flex-1 overflow-y-auto p-2', dropAt?.id === null && 'shadow-[inset_0_-2px_0_var(--color-bg-brand-solid)]')}
-              onDragOver={(e) => {
-                if (dragRow === null || view !== 'folders') return;
-                e.preventDefault();
-                setDropAt({ id: null, zone: 'after' });
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragRow !== null) dropRow(dragRow, { id: null, zone: 'after' });
-                treeDrag.end();
-              }}
+              className="flex shrink-0 border-b border-secondary text-sm font-medium"
+              role="tablist"
+              aria-label={t("Left panel")}
             >
-              {rows.length && view !== 'folders' ? (
-                <MetaList view={view} rows={all.filter((r) => r.ref_meta_id && visible(r))} byId={byId} selected={selected} onSelect={pick} />
-              ) : rows.length ? (
-                <Tree
-                  nodes={rows.filter(visible)}
-                  byId={byId}
-                  selected={selected}
-                  closed={closed}
-                  visible={visible}
-                  onSelect={pick}
-                  drag={search.trim() ? undefined : treeDrag}
-                  onToggle={(rid) =>
-                    setClosed((c) => {
-                      const next = new Set(c);
-                      if (next.has(rid)) next.delete(rid);
-                      else next.add(rid);
-                      return next;
-                    })
+              {(["project", "components"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={leftTab === tab}
+                  onClick={() => setLeftTab(tab)}
+                  className={cx(
+                    "flex-1 border-b-2 py-2.5 outline-focus-ring focus-visible:outline-2",
+                    leftTab === tab
+                      ? "border-fg-brand-primary_alt text-brand-secondary"
+                      : "border-transparent text-tertiary hover:text-secondary",
+                  )}
+                >
+                  {tab === "project" ? t("Project") : t("Components")}
+                </button>
+              ))}
+            </div>
+            {leftTab === "components" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <ComponentsPanel
+                  type={frontMeta?.type}
+                  metaName={frontMeta?.name ?? null}
+                  onDragStart={setCompDrag}
+                  onDragEnd={() => {
+                    setCompDrag(null);
+                    setCanvasOver(false);
+                  }}
+                  onAdd={(item) =>
+                    frontMeta && placeComponent(frontMeta.id, item)
                   }
                 />
-              ) : (
-                <div className="px-3 py-10 text-center">
-                  <EmptyArt kind="listPlus" size="sm" className="mb-3" />
-                  <p className="text-sm font-semibold text-primary">{t('No metas in this project yet')}</p>
-                  <p className="mt-1 text-sm text-tertiary">{t('Add metas you have, make new ones, or make folders to sort them.')}</p>
-                  <Button size="sm" color="secondary" iconLeading={Plus} className="mt-4" onPress={() => setDialog('add')}>
-                    {t('Add metas')}
-                  </Button>
+              </div>
+            ) : (
+              <>
+                <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-secondary px-3">
+                  {searching ? (
+                    <Input
+                      size="sm"
+                      icon={SearchLg}
+                      placeholder={t("Search the project")}
+                      value={search}
+                      onChange={setSearch}
+                      aria-label={t("Search the project")}
+                      autoFocus
+                      onBlur={() => !search.trim() && setSearching(false)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape") return;
+                        setSearch("");
+                        setSearching(false);
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-quaternary uppercase">
+                        {t("Project")}
+                      </span>
+                      <Dropdown.Root>
+                        <AriaButton
+                          aria-label={t("Add metas…")}
+                          className={MENU_BUTTON}
+                        >
+                          <Plus className="size-4" />
+                        </AriaButton>
+                        <Dropdown.Popover
+                          placement="bottom end"
+                          className="w-52"
+                        >
+                          <Dropdown.Menu
+                            onAction={(key) =>
+                              setDialog(
+                                key === "new"
+                                  ? "new-meta"
+                                  : key === "folder"
+                                    ? "folder"
+                                    : "add",
+                              )
+                            }
+                          >
+                            <Dropdown.Item
+                              id="new"
+                              label={t("New meta…")}
+                              icon={Edit05}
+                            />
+                            <Dropdown.Item
+                              id="add"
+                              label={t("Add existing metas…")}
+                              icon={Briefcase01}
+                            />
+                            <Dropdown.Item
+                              id="folder"
+                              label={t("New folder…")}
+                              icon={FolderPlus}
+                            />
+                          </Dropdown.Menu>
+                        </Dropdown.Popover>
+                      </Dropdown.Root>
+                      <ButtonUtility
+                        size="sm"
+                        color="tertiary"
+                        icon={SearchLg}
+                        tooltip={t("Search the project")}
+                        aria-label={t("Search the project")}
+                        onPress={() => setSearching(true)}
+                      />
+                      <ButtonUtility
+                        size="sm"
+                        color="tertiary"
+                        icon={ChevronDownDouble}
+                        tooltip={t("Expand all")}
+                        aria-label={t("Expand all")}
+                        isDisabled={!folderIds.length || view !== "folders"}
+                        onPress={() => setClosed(new Set())}
+                      />
+                      <ButtonUtility
+                        size="sm"
+                        color="tertiary"
+                        icon={ChevronUpDouble}
+                        tooltip={t("Collapse all")}
+                        aria-label={t("Collapse all")}
+                        isDisabled={!folderIds.length || view !== "folders"}
+                        onPress={() => setClosed(new Set(folderIds))}
+                      />
+                      <ViewMenu
+                        view={view}
+                        onChange={(v) => {
+                          setView(v);
+                          localStorage.setItem("projectView", v);
+                        }}
+                      />
+                    </>
+                  )}
                 </div>
-              )}
-            </div>
+                <div
+                  className={cx(
+                    "min-h-0 flex-1 overflow-y-auto p-2",
+                    dropAt?.id === null &&
+                      "shadow-[inset_0_-2px_0_var(--color-bg-brand-solid)]",
+                  )}
+                  onDragOver={(e) => {
+                    if (dragRow === null || view !== "folders") return;
+                    e.preventDefault();
+                    setDropAt({ id: null, zone: "after" });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragRow !== null)
+                      dropRow(dragRow, { id: null, zone: "after" });
+                    treeDrag.end();
+                  }}
+                >
+                  {rows.length && view !== "folders" ? (
+                    <MetaList
+                      view={view}
+                      rows={all.filter((r) => r.ref_meta_id && visible(r))}
+                      byId={byId}
+                      selected={selected}
+                      onSelect={pick}
+                    />
+                  ) : rows.length ? (
+                    <Tree
+                      nodes={rows.filter(visible)}
+                      byId={byId}
+                      selected={selected}
+                      closed={closed}
+                      visible={visible}
+                      onSelect={pick}
+                      drag={search.trim() ? undefined : treeDrag}
+                      onToggle={(rid) =>
+                        setClosed((c) => {
+                          const next = new Set(c);
+                          if (next.has(rid)) next.delete(rid);
+                          else next.add(rid);
+                          return next;
+                        })
+                      }
+                    />
+                  ) : (
+                    <div className="px-3 py-10 text-center">
+                      <EmptyArt kind="listPlus" size="sm" className="mb-3" />
+                      <p className="text-sm font-semibold text-primary">
+                        {t("No metas in this project yet")}
+                      </p>
+                      <p className="mt-1 text-sm text-tertiary">
+                        {t(
+                          "Add metas you have, make new ones, or make folders to sort them.",
+                        )}
+                      </p>
+                      <Button
+                        size="sm"
+                        color="secondary"
+                        iconLeading={Plus}
+                        className="mt-4"
+                        onPress={() => setDialog("add")}
+                      >
+                        {t("Add metas")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </aside>
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
             {openTabs.length > 0 && (
-              <div className="flex h-10 shrink-0 items-end overflow-x-auto border-b border-secondary bg-primary px-1" role="tablist" aria-label={t('Open metas')}>
+              <div
+                className="flex h-10 shrink-0 items-end overflow-x-auto border-b border-secondary bg-primary px-1"
+                role="tablist"
+                aria-label={t("Open metas")}
+              >
                 {openTabs.map((tid) => {
                   const r = all.find((x) => x.id === tid)!;
                   const m = byId.get(r.ref_meta_id!);
@@ -404,8 +714,8 @@ export default function ProjectPage() {
                       key={tid}
                       draggable
                       onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', String(tid));
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(tid));
                         setDragTab(tid);
                       }}
                       // Over another tab, the dragged one moves to its left or right half at once.
@@ -425,9 +735,11 @@ export default function ProjectPage() {
                       onDrop={(e) => e.preventDefault()}
                       onDragEnd={() => setDragTab(null)}
                       className={cx(
-                        'group flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-1.5 rounded-t-lg border-x border-t pr-1 pl-2.5 text-sm active:cursor-grabbing',
-                        dragTab === tid && 'opacity-50',
-                        on ? 'border-secondary bg-secondary_alt font-semibold text-primary' : 'border-transparent text-tertiary hover:bg-primary_hover hover:text-secondary',
+                        "group flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-1.5 rounded-t-lg border-x border-t pr-1 pl-2.5 text-sm active:cursor-grabbing",
+                        dragTab === tid && "opacity-50",
+                        on
+                          ? "border-secondary bg-secondary_alt font-semibold text-primary"
+                          : "border-transparent text-tertiary hover:bg-primary_hover hover:text-secondary",
                       )}
                     >
                       <button
@@ -445,9 +757,13 @@ export default function ProjectPage() {
                       </button>
                       <button
                         type="button"
-                        aria-label={t('Close {name}', { name })}
+                        aria-label={t("Close {name}", { name })}
                         onClick={() => closeTab(tid)}
-                        className={cx('rounded p-0.5 text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2', !on && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
+                        className={cx(
+                          "rounded p-0.5 text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2",
+                          !on &&
+                            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                        )}
                       >
                         <XClose className="size-3.5" />
                       </button>
@@ -456,16 +772,57 @@ export default function ProjectPage() {
                 })}
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div
+              className={cx(
+                "relative min-h-0 flex-1 overflow-auto",
+                canvasOver && "ring-2 ring-brand ring-inset",
+              )}
+              // Components drop only on the meta in front, and only ones it can take.
+              onDragOver={(e) => {
+                if (!compDrag || !frontMeta) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+                if (!canvasOver) setCanvasOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                  setCanvasOver(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (compDrag && frontMeta)
+                  placeComponent(frontMeta.id, compDrag);
+                setCompDrag(null);
+                setCanvasOver(false);
+              }}
+            >
+              {compDrag && frontMeta && (
+                <div className="pointer-events-none sticky top-0 z-10 flex justify-center pt-3">
+                  <span className="rounded-full bg-brand-solid px-3 py-1 text-xs font-semibold text-white shadow-md">
+                    {t("Drop to add {item} to {name}", {
+                      item: compDrag.label,
+                      name: frontMeta.name,
+                    })}
+                  </span>
+                </div>
+              )}
               {current && !current.ref_meta_id ? (
-                <Preview row={current} meta={null} folderSize={current.children?.length ?? 0} />
+                <Preview
+                  row={current}
+                  meta={null}
+                  folderSize={current.children?.length ?? 0}
+                />
               ) : openTabs.length && current ? (
                 // Open tabs stay mounted, so each keeps its place, filters and scroll.
                 openTabs.map((tid) => {
                   const r = all.find((x) => x.id === tid)!;
                   return (
                     <div key={`${tid}-${previewKey}`} hidden={tid !== selected}>
-                      <Preview row={r} meta={byId.get(r.ref_meta_id!) ?? null} folderSize={0} />
+                      <Preview
+                        row={r}
+                        meta={byId.get(r.ref_meta_id!) ?? null}
+                        folderSize={0}
+                      />
                     </div>
                   );
                 })
@@ -475,7 +832,10 @@ export default function ProjectPage() {
             </div>
           </main>
 
-          <aside className="w-96 shrink-0 overflow-y-auto border-l border-secondary p-4" aria-label={t('Properties')}>
+          <aside
+            className="w-96 shrink-0 overflow-y-auto border-l border-secondary p-4"
+            aria-label={t("Properties")}
+          >
             {current ? (
               <Inspector
                 key={current.id}
@@ -483,7 +843,9 @@ export default function ProjectPage() {
                 meta={currentMeta}
                 folders={folderChoices(rows, current)}
                 busy={busy}
-                onSave={(input) => void change(() => metaApi.updateParam(current.id, input))}
+                onSave={(input) =>
+                  void change(() => metaApi.updateParam(current.id, input))
+                }
                 settings={
                   currentMeta && (
                     <MetaSettings
@@ -492,7 +854,13 @@ export default function ProjectPage() {
                       types={types}
                       options={options}
                       onSaved={(m) => {
-                        setOptions((o) => o.map((x) => (x.id === m.id ? { ...x, name: m.name, code: m.code } : x)));
+                        setOptions((o) =>
+                          o.map((x) =>
+                            x.id === m.id
+                              ? { ...x, name: m.name, code: m.code }
+                              : x,
+                          ),
+                        );
                         setPreviewKey((k) => k + 1);
                       }}
                     />
@@ -502,34 +870,46 @@ export default function ProjectPage() {
             ) : (
               <div className="space-y-3 text-sm">
                 <p className="font-semibold text-primary">{project.name}</p>
-                {project.description && <p className="text-tertiary">{project.description}</p>}
-                <p className="text-tertiary">{t('{n} metas in {f} folders.', { n: all.filter((r) => r.ref_meta_id).length, f: all.filter((r) => !r.ref_meta_id).length })}</p>
-                <p className="text-xs text-quaternary">{t('Pick a meta or folder on the left to see it here.')}</p>
+                {project.description && (
+                  <p className="text-tertiary">{project.description}</p>
+                )}
+                <p className="text-tertiary">
+                  {t("{n} metas in {f} folders.", {
+                    n: all.filter((r) => r.ref_meta_id).length,
+                    f: all.filter((r) => !r.ref_meta_id).length,
+                  })}
+                </p>
+                <p className="text-xs text-quaternary">
+                  {t("Pick a meta or folder on the left to see it here.")}
+                </p>
               </div>
             )}
           </aside>
         </div>
       )}
 
-      {dialog === 'new-project' && (
+      {dialog === "new-project" && (
         <NewMetaDialog
-          title={t('New project')}
-          description={t('A set of metas worked on together, in folders.')}
+          title={t("New project")}
+          description={t("A set of metas worked on together, in folders.")}
           types={types}
           fixedType="project"
           onClose={() => setDialog(null)}
           onCreated={(m) => {
             setDialog(null);
-            setOptions((o) => [...o, { id: m.id, code: m.code, name: m.name, type: 'project' }]);
+            setOptions((o) => [
+              ...o,
+              { id: m.id, code: m.code, name: m.name, type: "project" },
+            ]);
             navigate(`/projects/${m.id}`);
           }}
         />
       )}
-      {dialog === 'open' && (
+      {dialog === "open" && (
         <MetaLookupDialog
-          title={t('project')}
-          heading={t('Open project')}
-          items={metaChoices(options.filter((o) => o.type === 'project'))}
+          title={t("project")}
+          heading={t("Open project")}
+          items={metaChoices(options.filter((o) => o.type === "project"))}
           onPick={(v) => {
             setDialog(null);
             navigate(`/projects/${v}`);
@@ -537,54 +917,93 @@ export default function ProjectPage() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'add' && (
+      {dialog === "add" && (
         <MetaLookupDialog
-          title={t('project')}
-          heading={t('Add metas to {name}', { name: project?.name ?? '' })}
-          items={metaChoices(options.filter((o) => o.id !== projectId && !mapped.has(o.id)))}
+          title={t("project")}
+          heading={t("Add metas to {name}", { name: project?.name ?? "" })}
+          items={metaChoices(
+            options.filter((o) => o.id !== projectId && !mapped.has(o.id)),
+          )}
           onPickMany={(values) => {
             setDialog(null);
             addMetas(values.map(Number));
           }}
-          pickManyLabel={(n) => t('Add {n} metas', { n })}
+          pickManyLabel={(n) => t("Add {n} metas", { n })}
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'new-meta' && (
+      {dialog === "new-meta" && (
         <NewMetaDialog
-          title={t('New meta')}
-          description={t('Made here and added to the project; build it in its own editor.')}
-          types={types.filter((x) => x.code !== 'project')}
+          title={t("New meta")}
+          description={t(
+            "Made here and added to the project; build it in its own editor.",
+          )}
+          types={types.filter((x) => x.code !== "project")}
           onClose={() => setDialog(null)}
           onCreated={(m) => {
             setDialog(null);
-            setOptions((o) => [...o, { id: m.id, code: m.code, name: m.name, type: m.type?.code ?? null }]);
-            const inFolder = target ? all.find((r) => r.id === target)?.children?.length ?? 0 : rows.length;
+            setOptions((o) => [
+              ...o,
+              {
+                id: m.id,
+                code: m.code,
+                name: m.name,
+                type: m.type?.code ?? null,
+              },
+            ]);
+            const inFolder = target
+              ? (all.find((r) => r.id === target)?.children?.length ?? 0)
+              : rows.length;
             void change(() =>
-              metaApi.createParam(projectId!, { label_name: m.name, param_name: m.code, field_path: m.code, data_type: 'string', ref_meta_id: m.id, parent_id: target, order_number: inFolder + 1, is_show: true }),
+              metaApi.createParam(projectId!, {
+                label_name: m.name,
+                param_name: m.code,
+                field_path: m.code,
+                data_type: "string",
+                ref_meta_id: m.id,
+                parent_id: target,
+                order_number: inFolder + 1,
+                is_show: true,
+              }),
             );
           }}
         />
       )}
-      {dialog === 'folder' && (
+      {dialog === "folder" && (
         <FolderDialog
           onClose={() => setDialog(null)}
           onMake={(name) => {
             setDialog(null);
-            const inFolder = target ? all.find((r) => r.id === target)?.children?.length ?? 0 : rows.length;
-            void change(() => metaApi.createParam(projectId!, { label_name: name, param_name: slug(name) || 'folder', field_path: slug(name) || 'folder', data_type: 'string', parent_id: target, order_number: inFolder + 1, is_show: true }));
+            const inFolder = target
+              ? (all.find((r) => r.id === target)?.children?.length ?? 0)
+              : rows.length;
+            void change(() =>
+              metaApi.createParam(projectId!, {
+                label_name: name,
+                param_name: slug(name) || "folder",
+                field_path: slug(name) || "folder",
+                data_type: "string",
+                parent_id: target,
+                order_number: inFolder + 1,
+                is_show: true,
+              }),
+            );
           }}
         />
       )}
-      {dialog === 'remove' && current && (
+      {dialog === "remove" && current && (
         <ConfirmDialog
-          title={t('Remove {name} from the project?', { name: current.label_name || currentMeta?.name || t('Folder') })}
+          title={t("Remove {name} from the project?", {
+            name: current.label_name || currentMeta?.name || t("Folder"),
+          })}
           message={
             current.ref_meta_id
-              ? t('The meta itself stays; only its place in this project goes.')
-              : t('The folder and everything in it leave the project. The metas themselves stay.')
+              ? t("The meta itself stays; only its place in this project goes.")
+              : t(
+                  "The folder and everything in it leave the project. The metas themselves stay.",
+                )
           }
-          confirmLabel={t('Remove')}
+          confirmLabel={t("Remove")}
           busy={busy}
           onConfirm={() => {
             const rid = current.id;
@@ -600,33 +1019,61 @@ export default function ProjectPage() {
   );
 }
 
-const MENU_BUTTON = 'flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover';
+const MENU_BUTTON =
+  "flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover";
 
-type DropZone = 'before' | 'after' | 'into';
+type DropZone = "before" | "after" | "into";
 /** Where a dragged tree row would land; id null is the end of the top level. */
 type DropAt = { id: number | null; zone: DropZone };
-type TreeDrag = { dragId: number | null; dropAt: DropAt | null; start: (id: number) => void; hover: (at: DropAt) => void; drop: () => void; end: () => void };
+type TreeDrag = {
+  dragId: number | null;
+  dropAt: DropAt | null;
+  start: (id: number) => void;
+  hover: (at: DropAt) => void;
+  drop: () => void;
+  end: () => void;
+};
 
-type ProjectView = 'folders' | 'type' | 'list';
+type ProjectView = "folders" | "type" | "list";
 
-const VIEWS: { id: ProjectView; label: string; icon: FC<{ className?: string }> }[] = [
-  { id: 'folders', label: 'Folders', icon: Dataflow04 },
-  { id: 'type', label: 'By type', icon: Rows01 },
-  { id: 'list', label: 'List', icon: List },
+const VIEWS: {
+  id: ProjectView;
+  label: string;
+  icon: FC<{ className?: string }>;
+}[] = [
+  { id: "folders", label: "Folders", icon: Dataflow04 },
+  { id: "type", label: "By type", icon: Rows01 },
+  { id: "list", label: "List", icon: List },
 ];
 
 /** How the left panel lists the project: its folders, grouped by meta type, or one list A–Z. */
-function ViewMenu({ view, onChange }: { view: ProjectView; onChange: (v: ProjectView) => void }) {
+function ViewMenu({
+  view,
+  onChange,
+}: {
+  view: ProjectView;
+  onChange: (v: ProjectView) => void;
+}) {
   const Icon = VIEWS.find((v) => v.id === view)?.icon ?? Dataflow04;
   return (
     <Dropdown.Root>
-      <AriaButton aria-label={t('View')} className={MENU_BUTTON}>
+      <AriaButton aria-label={t("View")} className={MENU_BUTTON}>
         <Icon className="size-4" />
       </AriaButton>
       <Dropdown.Popover placement="bottom end" className="w-44">
-        <Dropdown.Menu selectionMode="single" selectedKeys={[view]} disallowEmptySelection onAction={(key) => onChange(String(key) as ProjectView)}>
+        <Dropdown.Menu
+          selectionMode="single"
+          selectedKeys={[view]}
+          disallowEmptySelection
+          onAction={(key) => onChange(String(key) as ProjectView)}
+        >
           {VIEWS.map((v) => (
-            <Dropdown.Item key={v.id} id={v.id} label={t(v.label)} icon={v.icon} />
+            <Dropdown.Item
+              key={v.id}
+              id={v.id}
+              label={t(v.label)}
+              icon={v.icon}
+            />
           ))}
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -635,33 +1082,75 @@ function ViewMenu({ view, onChange }: { view: ProjectView; onChange: (v: Project
 }
 
 /** The project's metas without folders: grouped by type, or in one list, A–Z. */
-function MetaList({ view, rows, byId, selected, onSelect }: { view: ProjectView; rows: MetaParam[]; byId: Map<number, MetaOption>; selected: number | null; onSelect: (id: number) => void }) {
-  const name = (r: MetaParam) => r.label_name || byId.get(r.ref_meta_id!)?.name || '';
+function MetaList({
+  view,
+  rows,
+  byId,
+  selected,
+  onSelect,
+}: {
+  view: ProjectView;
+  rows: MetaParam[];
+  byId: Map<number, MetaOption>;
+  selected: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const name = (r: MetaParam) =>
+    r.label_name || byId.get(r.ref_meta_id!)?.name || "";
   const sorted = [...rows].sort((a, b) => name(a).localeCompare(name(b)));
-  const tree = (nodes: MetaParam[]) => <Tree nodes={nodes} byId={byId} selected={selected} closed={new Set()} visible={() => true} onSelect={onSelect} onToggle={() => undefined} />;
-  if (!sorted.length) return <p className="px-3 py-6 text-center text-sm text-tertiary">{t('Nothing matches.')}</p>;
-  if (view === 'list') return tree(sorted);
+  const tree = (nodes: MetaParam[]) => (
+    <Tree
+      nodes={nodes}
+      byId={byId}
+      selected={selected}
+      closed={new Set()}
+      visible={() => true}
+      onSelect={onSelect}
+      onToggle={() => undefined}
+    />
+  );
+  if (!sorted.length)
+    return (
+      <p className="px-3 py-6 text-center text-sm text-tertiary">
+        {t("Nothing matches.")}
+      </p>
+    );
+  if (view === "list") return tree(sorted);
   const groups = new Map<string, MetaParam[]>();
   for (const r of sorted) {
-    const type = byId.get(r.ref_meta_id!)?.type ?? t('no type');
+    const type = byId.get(r.ref_meta_id!)?.type ?? t("no type");
     groups.set(type, [...(groups.get(type) ?? []), r]);
   }
   return (
     <div className="space-y-3">
-      {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([type, items]) => (
-        <section key={type} aria-label={type}>
-          <p className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-quaternary">
-            {type}
-            <span className="font-normal">{items.length}</span>
-          </p>
-          {tree(items)}
-        </section>
-      ))}
+      {[...groups]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([type, items]) => (
+          <section key={type} aria-label={type}>
+            <p className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-quaternary">
+              {type}
+              <span className="font-normal">{items.length}</span>
+            </p>
+            {tree(items)}
+          </section>
+        ))}
     </div>
   );
 }
 
-function Tool({ icon: Icon, label, onPress, disabled, danger }: { icon: FC<{ className?: string }>; label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+function Tool({
+  icon: Icon,
+  label,
+  onPress,
+  disabled,
+  danger,
+}: {
+  icon: FC<{ className?: string }>;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
   return (
     <ButtonUtility
       size="sm"
@@ -672,12 +1161,20 @@ function Tool({ icon: Icon, label, onPress, disabled, danger }: { icon: FC<{ cla
       aria-label={label}
       isDisabled={disabled}
       onPress={onPress}
-      className={cx('shrink-0', danger && 'hover:bg-error-primary hover:text-fg-error-primary')}
+      className={cx(
+        "shrink-0",
+        danger && "hover:bg-error-primary hover:text-fg-error-primary",
+      )}
     />
   );
 }
 
-const Sep = () => <span className="mx-1 h-5 w-px shrink-0 bg-border-secondary" aria-hidden="true" />;
+const Sep = () => (
+  <span
+    className="mx-1 h-5 w-px shrink-0 bg-border-secondary"
+    aria-hidden="true"
+  />
+);
 
 function Tree({
   nodes,
@@ -701,19 +1198,28 @@ function Tree({
   depth?: number;
 }) {
   return (
-    <ul role={depth ? 'group' : 'tree'} aria-label={depth ? undefined : t('Project')} className="space-y-0.5">
+    <ul
+      role={depth ? "group" : "tree"}
+      aria-label={depth ? undefined : t("Project")}
+      className="space-y-0.5"
+    >
       {nodes.map((n) => {
         const m = n.ref_meta_id ? byId.get(n.ref_meta_id) : null;
         const folder = !n.ref_meta_id;
         const open = folder && !closed.has(n.id);
         return (
-          <li key={n.id} role="treeitem" aria-selected={selected === n.id} aria-expanded={folder ? open : undefined}>
+          <li
+            key={n.id}
+            role="treeitem"
+            aria-selected={selected === n.id}
+            aria-expanded={folder ? open : undefined}
+          >
             <div
               draggable={!!drag}
               onDragStart={(e) => {
                 e.stopPropagation();
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', String(n.id));
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", String(n.id));
                 drag?.start(n.id);
               }}
               // Top or bottom edge: before or after it; the middle of a folder: into it.
@@ -723,8 +1229,17 @@ function Tree({
                 e.stopPropagation();
                 const box = e.currentTarget.getBoundingClientRect();
                 const y = (e.clientY - box.top) / box.height;
-                const zone: DropZone = folder ? (y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into') : y < 0.5 ? 'before' : 'after';
-                if (drag.dropAt?.id !== n.id || drag.dropAt.zone !== zone) drag.hover({ id: n.id, zone });
+                const zone: DropZone = folder
+                  ? y < 0.25
+                    ? "before"
+                    : y > 0.75
+                      ? "after"
+                      : "into"
+                  : y < 0.5
+                    ? "before"
+                    : "after";
+                if (drag.dropAt?.id !== n.id || drag.dropAt.zone !== zone)
+                  drag.hover({ id: n.id, zone });
               }}
               onDrop={(e) => {
                 e.preventDefault();
@@ -733,39 +1248,97 @@ function Tree({
               }}
               onDragEnd={() => drag?.end()}
               className={cx(
-                'relative flex items-center gap-1 rounded-lg pr-2',
-                selected === n.id ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover',
-                drag?.dragId === n.id && 'opacity-50',
-                drag?.dropAt?.id === n.id && drag.dropAt.zone === 'into' && 'ring-2 ring-brand ring-inset',
+                "relative flex items-center gap-1 rounded-lg pr-2",
+                selected === n.id
+                  ? "bg-brand-primary_alt"
+                  : "hover:bg-primary_hover",
+                drag?.dragId === n.id && "opacity-50",
+                drag?.dropAt?.id === n.id &&
+                  drag.dropAt.zone === "into" &&
+                  "ring-2 ring-brand ring-inset",
               )}
               style={{ paddingLeft: depth * 16 + 4 }}
             >
-              {drag?.dropAt?.id === n.id && drag.dropAt.zone !== 'into' && (
-                <span className={cx('pointer-events-none absolute right-1 h-0.5 rounded-full bg-brand-solid', drag.dropAt.zone === 'before' ? '-top-px' : '-bottom-px')} style={{ left: depth * 16 + 4 }} />
+              {drag?.dropAt?.id === n.id && drag.dropAt.zone !== "into" && (
+                <span
+                  className={cx(
+                    "pointer-events-none absolute right-1 h-0.5 rounded-full bg-brand-solid",
+                    drag.dropAt.zone === "before" ? "-top-px" : "-bottom-px",
+                  )}
+                  style={{ left: depth * 16 + 4 }}
+                />
               )}
               {folder ? (
-                <button type="button" aria-label={open ? t('Close {name}', { name: n.label_name ?? '' }) : t('Open {name}', { name: n.label_name ?? '' })} onClick={() => onToggle(n.id)} className="rounded p-0.5 text-fg-quaternary outline-focus-ring focus-visible:outline-2">
-                  {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                <button
+                  type="button"
+                  aria-label={
+                    open
+                      ? t("Close {name}", { name: n.label_name ?? "" })
+                      : t("Open {name}", { name: n.label_name ?? "" })
+                  }
+                  onClick={() => onToggle(n.id)}
+                  className="rounded p-0.5 text-fg-quaternary outline-focus-ring focus-visible:outline-2"
+                >
+                  {open ? (
+                    <ChevronDown className="size-4" />
+                  ) : (
+                    <ChevronRight className="size-4" />
+                  )}
                 </button>
               ) : (
                 <span className="w-5 shrink-0" />
               )}
-              <button type="button" onClick={() => onSelect(n.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm outline-focus-ring focus-visible:outline-2">
+              <button
+                type="button"
+                onClick={() => onSelect(n.id)}
+                className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm outline-focus-ring focus-visible:outline-2"
+              >
                 {folder ? (
-                  <span className="flex size-7 shrink-0 items-center justify-center"><Folder className="size-5 text-fg-quaternary" /></span>
+                  <span className="flex size-7 shrink-0 items-center justify-center">
+                    <Folder className="size-5 text-fg-quaternary" />
+                  </span>
                 ) : (
                   <span className="size-7 shrink-0">
                     <TypeIcon code={m?.type} size="fill" />
                   </span>
                 )}
-                <span className={cx('min-w-0 flex-1 truncate', selected === n.id ? 'font-semibold text-brand-secondary' : 'font-medium text-secondary')}>
-                  {n.label_name || m?.name || (folder ? t('Folder') : `#${n.ref_meta_id}`)}
+                <span
+                  className={cx(
+                    "min-w-0 flex-1 truncate",
+                    selected === n.id
+                      ? "font-semibold text-brand-secondary"
+                      : "font-medium text-secondary",
+                  )}
+                >
+                  {n.label_name ||
+                    m?.name ||
+                    (folder ? t("Folder") : `#${n.ref_meta_id}`)}
                 </span>
-                {folder ? <span className="text-xs text-quaternary">{n.children?.length ?? 0}</span> : !m && <span className="text-xs text-error-primary">{t('gone')}</span>}
+                {folder ? (
+                  <span className="text-xs text-quaternary">
+                    {n.children?.length ?? 0}
+                  </span>
+                ) : (
+                  !m && (
+                    <span className="text-xs text-error-primary">
+                      {t("gone")}
+                    </span>
+                  )
+                )}
               </button>
             </div>
             {open && !!n.children?.length && (
-              <Tree nodes={n.children.filter(visible)} byId={byId} selected={selected} closed={closed} visible={visible} onSelect={onSelect} onToggle={onToggle} drag={drag} depth={depth + 1} />
+              <Tree
+                nodes={n.children.filter(visible)}
+                byId={byId}
+                selected={selected}
+                closed={closed}
+                visible={visible}
+                onSelect={onSelect}
+                onToggle={onToggle}
+                drag={drag}
+                depth={depth + 1}
+              />
             )}
           </li>
         );
@@ -775,12 +1348,24 @@ function Tree({
 }
 
 /** The picked meta running, as in the studio; a folder or a meta with no preview says so. */
-function Preview({ row, meta, folderSize }: { row: MetaParam | null; meta: MetaOption | null; folderSize: number }) {
+function Preview({
+  row,
+  meta,
+  folderSize,
+}: {
+  row: MetaParam | null;
+  meta: MetaOption | null;
+  folderSize: number;
+}) {
   if (!row) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="text-md font-semibold text-primary">{t('Pick a meta on the left')}</p>
-        <p className="text-sm text-tertiary">{t('It shows here as people see it.')}</p>
+        <p className="text-md font-semibold text-primary">
+          {t("Pick a meta on the left")}
+        </p>
+        <p className="text-sm text-tertiary">
+          {t("It shows here as people see it.")}
+        </p>
       </div>
     );
   }
@@ -788,16 +1373,33 @@ function Preview({ row, meta, folderSize }: { row: MetaParam | null; meta: MetaO
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
         <Folder className="size-8 text-fg-quaternary" />
-        <p className="text-md font-semibold text-primary">{row.label_name || t('Folder')}</p>
-        <p className="text-sm text-tertiary">{t('{n} items. New metas and folders go in here while it is picked.', { n: folderSize })}</p>
+        <p className="text-md font-semibold text-primary">
+          {row.label_name || t("Folder")}
+        </p>
+        <p className="text-sm text-tertiary">
+          {t(
+            "{n} items. New metas and folders go in here while it is picked.",
+            { n: folderSize },
+          )}
+        </p>
       </div>
     );
   }
-  if (!meta || NO_PREVIEW.includes(meta.type ?? '')) {
+  if (!meta || NO_PREVIEW.includes(meta.type ?? "")) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="text-md font-semibold text-primary">{meta ? meta.name : t('This meta is gone.')}</p>
-        <p className="text-sm text-tertiary">{meta ? t('A {type} has no preview here; open it in its editor.', { type: meta.type ?? t('meta') }) : t('Remove it from the project, or restore it under Deleted metas.')}</p>
+        <p className="text-md font-semibold text-primary">
+          {meta ? meta.name : t("This meta is gone.")}
+        </p>
+        <p className="text-sm text-tertiary">
+          {meta
+            ? t("A {type} has no preview here; open it in its editor.", {
+                type: meta.type ?? t("meta"),
+              })
+            : t(
+                "Remove it from the project, or restore it under Deleted metas.",
+              )}
+        </p>
       </div>
     );
   }
@@ -823,24 +1425,31 @@ function Inspector({
   meta: MetaOption | null;
   folders: { label: string; value: string }[];
   busy: boolean;
-  onSave: (input: { label_name?: string | null; parent_id?: number | null }) => void;
+  onSave: (input: {
+    label_name?: string | null;
+    parent_id?: number | null;
+  }) => void;
   settings?: ReactNode;
 }) {
-  const [label, setLabel] = useState(row.label_name ?? '');
-  const folder = row.parent_id ? String(row.parent_id) : '';
+  const [label, setLabel] = useState(row.label_name ?? "");
+  const folder = row.parent_id ? String(row.parent_id) : "";
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-semibold text-quaternary uppercase">{row.ref_meta_id ? t('Meta') : t('Folder')}</p>
+        <p className="text-xs font-semibold text-quaternary uppercase">
+          {row.ref_meta_id ? t("Meta") : t("Folder")}
+        </p>
         {meta && (
           <div className="mt-2 flex items-center gap-3">
             <span className="size-9 shrink-0">
               <TypeIcon code={meta.type} size="fill" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-primary">{meta.name}</p>
+              <p className="truncate text-sm font-semibold text-primary">
+                {meta.name}
+              </p>
               <p className="truncate text-xs text-tertiary">
-                {meta.code} · {meta.type ?? t('no type')}
+                {meta.code} · {meta.type ?? t("no type")}
               </p>
             </div>
           </div>
@@ -848,20 +1457,31 @@ function Inspector({
       </div>
       <Input
         size="sm"
-        label={row.ref_meta_id ? t('Name in this project') : t('Name')}
-        labelTooltip={row.ref_meta_id ? t('Only how the project lists it; the meta keeps its own name.') : undefined}
+        label={row.ref_meta_id ? t("Name in this project") : t("Name")}
+        labelTooltip={
+          row.ref_meta_id
+            ? t("Only how the project lists it; the meta keeps its own name.")
+            : undefined
+        }
         value={label}
         onChange={setLabel}
-        onBlur={() => label.trim() !== (row.label_name ?? '') && onSave({ label_name: label.trim() || null })}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onBlur={() =>
+          label.trim() !== (row.label_name ?? "") &&
+          onSave({ label_name: label.trim() || null })
+        }
+        onKeyDown={(e) =>
+          e.key === "Enter" && (e.target as HTMLInputElement).blur()
+        }
       />
       <NativeSelect
         size="sm"
-        label={t('Folder')}
+        label={t("Folder")}
         value={folder}
         disabled={busy}
-        onChange={(e) => onSave({ parent_id: e.target.value ? Number(e.target.value) : null })}
-        options={[{ label: t('Top level'), value: '' }, ...folders]}
+        onChange={(e) =>
+          onSave({ parent_id: e.target.value ? Number(e.target.value) : null })
+        }
+        options={[{ label: t("Top level"), value: "" }, ...folders]}
       />
       {settings}
     </div>
@@ -869,14 +1489,32 @@ function Inspector({
 }
 
 /** Types with no table, query or service of their own (as on the meta's page). */
-const NO_DATA_SOURCE = ['app', 'tabs', 'theme', 'menu_style', 'website', 'screen', 'project'];
+const NO_DATA_SOURCE = [
+  "app",
+  "tabs",
+  "theme",
+  "menu_style",
+  "website",
+  "screen",
+  "project",
+];
 
 /** The meta's own settings, as on its page: its name and tags, data source, and links and access. */
-function MetaSettings({ metaId, types, options, onSaved }: { metaId: number; types: MetaType[]; options: MetaOption[]; onSaved: (m: Meta) => void }) {
+function MetaSettings({
+  metaId,
+  types,
+  options,
+  onSaved,
+}: {
+  metaId: number;
+  types: MetaType[];
+  options: MetaOption[];
+  onSaved: (m: Meta) => void;
+}) {
   const { isAdmin } = useAuth();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<'general' | 'data' | 'access'>('general');
+  const [tab, setTab] = useState<"general" | "data" | "access">("general");
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -890,23 +1528,61 @@ function MetaSettings({ metaId, types, options, onSaved }: { metaId: number; typ
     };
   }, [metaId]);
 
-  if (failed) return <p className="text-sm text-tertiary">{t('Its settings could not be loaded.')}</p>;
-  if (!meta) return <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />;
+  if (failed)
+    return (
+      <p className="text-sm text-tertiary">
+        {t("Its settings could not be loaded.")}
+      </p>
+    );
+  if (!meta)
+    return (
+      <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+    );
 
-  const code = meta.type?.code ?? '';
-  const tabs: { id: typeof tab; label: string; parts: MetaFormPart[]; description: string }[] = [
-    { id: 'general', label: t('General'), parts: ['name'], description: t('Its name, code, description and tags.') },
+  const code = meta.type?.code ?? "";
+  const tabs: {
+    id: typeof tab;
+    label: string;
+    parts: MetaFormPart[];
+    description: string;
+  }[] = [
+    {
+      id: "general",
+      label: t("General"),
+      parts: ["name"],
+      description: t("Its name, code, description and tags."),
+    },
     ...(NO_DATA_SOURCE.includes(code)
       ? []
-      : [{ id: 'data' as const, label: t('Data source'), parts: ['table', 'query', 'service'] as MetaFormPart[], description: isAdmin ? t('Its table, query or outside service.') : t('The table its records are kept in.') }]),
-    { id: 'access', label: t('Access'), parts: ['links'], description: t('What it refers to, and who may open it.') },
+      : [
+          {
+            id: "data" as const,
+            label: t("Data source"),
+            parts: ["table", "query", "service"] as MetaFormPart[],
+            description: isAdmin
+              ? t("Its table, query or outside service.")
+              : t("The table its records are kept in."),
+          },
+        ]),
+    {
+      id: "access",
+      label: t("Access"),
+      parts: ["links"],
+      description: t("What it refers to, and who may open it."),
+    },
   ];
   const shown = tabs.find((x) => x.id === tab) ?? tabs[0];
 
   return (
     <div className="border-t border-secondary pt-4">
-      <p className="mb-2 text-xs font-semibold text-quaternary uppercase">{t('Settings')}</p>
-      <div className="mb-4 flex border-b border-secondary text-sm font-medium" role="tablist" aria-label={t('Settings')}>
+      <p className="mb-2 text-xs font-semibold text-quaternary uppercase">
+        {t("Settings")}
+      </p>
+      <div
+        className="mb-4 flex border-b border-secondary text-sm font-medium"
+        role="tablist"
+        aria-label={t("Settings")}
+      >
         {tabs.map((x) => (
           <button
             key={x.id}
@@ -914,7 +1590,12 @@ function MetaSettings({ metaId, types, options, onSaved }: { metaId: number; typ
             role="tab"
             aria-selected={shown.id === x.id}
             onClick={() => setTab(x.id)}
-            className={cx('flex-1 border-b-2 py-2 outline-focus-ring focus-visible:outline-2', shown.id === x.id ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
+            className={cx(
+              "flex-1 border-b-2 py-2 outline-focus-ring focus-visible:outline-2",
+              shown.id === x.id
+                ? "border-fg-brand-primary_alt text-brand-secondary"
+                : "border-transparent text-tertiary hover:text-secondary",
+            )}
           >
             {x.label}
           </button>
@@ -942,14 +1623,28 @@ function MetaSettings({ metaId, types, options, onSaved }: { metaId: number; typ
 }
 
 /** With no project open: make one or open one. */
-function StartScreen({ options, onNew, onOpen }: { options: MetaOption[]; onNew: () => void; onOpen: (id: number) => void }) {
+function StartScreen({
+  options,
+  onNew,
+  onOpen,
+}: {
+  options: MetaOption[];
+  onNew: () => void;
+  onOpen: (id: number) => void;
+}) {
   const { designs } = useAuth();
-  const projects = options.filter((o) => o.type === 'project' && designs(o));
+  const projects = options.filter((o) => o.type === "project" && designs(o));
   return (
     <div className="min-h-0 flex-1 overflow-auto bg-secondary_alt">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-display-xs font-semibold text-primary">{t('Project manager')}</h1>
-        <p className="mt-1 text-md text-tertiary">{t('Keep the metas of one piece of work together, in folders, and see each one running as you go.')}</p>
+        <h1 className="text-display-xs font-semibold text-primary">
+          {t("Project manager")}
+        </h1>
+        <p className="mt-1 text-md text-tertiary">
+          {t(
+            "Keep the metas of one piece of work together, in folders, and see each one running as you go.",
+          )}
+        </p>
         <button
           type="button"
           onClick={onNew}
@@ -959,24 +1654,40 @@ function StartScreen({ options, onNew, onOpen }: { options: MetaOption[]; onNew:
             <Plus className="size-5 text-fg-brand-primary" />
           </span>
           <span>
-            <span className="block text-md font-semibold text-primary">{t('New project')}</span>
-            <span className="block text-sm text-tertiary">{t('Start empty, then add metas.')}</span>
+            <span className="block text-md font-semibold text-primary">
+              {t("New project")}
+            </span>
+            <span className="block text-sm text-tertiary">
+              {t("Start empty, then add metas.")}
+            </span>
           </span>
         </button>
-        <h2 className="mt-10 mb-3 text-sm font-semibold text-secondary">{t('Open a project')}</h2>
+        <h2 className="mt-10 mb-3 text-sm font-semibold text-secondary">
+          {t("Open a project")}
+        </h2>
         <ul className="grid gap-3 sm:grid-cols-2">
           {projects.map((o) => (
             <li key={o.id}>
-              <button type="button" onClick={() => onOpen(o.id)} className="flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3.5 text-left text-sm shadow-xs ring-1 ring-secondary outline-focus-ring hover:ring-brand focus-visible:outline-2">
+              <button
+                type="button"
+                onClick={() => onOpen(o.id)}
+                className="flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3.5 text-left text-sm shadow-xs ring-1 ring-secondary outline-focus-ring hover:ring-brand focus-visible:outline-2"
+              >
                 <span className="size-6 shrink-0">
                   <TypeIcon code="project" size="fill" />
                 </span>
-                <span className="min-w-0 flex-1 truncate font-medium text-primary">{o.name}</span>
-                <span className="truncate text-xs text-quaternary">{o.code}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-primary">
+                  {o.name}
+                </span>
+                <span className="truncate text-xs text-quaternary">
+                  {o.code}
+                </span>
               </button>
             </li>
           ))}
-          {!projects.length && <li className="text-sm text-tertiary">{t('No projects yet.')}</li>}
+          {!projects.length && (
+            <li className="text-sm text-tertiary">{t("No projects yet.")}</li>
+          )}
         </ul>
       </div>
     </div>
@@ -999,15 +1710,21 @@ function NewMetaDialog({
   onClose: () => void;
   onCreated: (m: Meta) => void;
 }) {
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
   const [codeTouched, setCodeTouched] = useState(false);
-  const [typeCode, setTypeCode] = useState(fixedType ?? 'datagrid');
+  const [typeCode, setTypeCode] = useState(fixedType ?? "datagrid");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const suffix = typeCode === 'datagrid' ? 'grid' : typeCode;
+  const suffix = typeCode === "datagrid" ? "grid" : typeCode;
   const base = slug(name);
-  const shownCode = codeTouched ? code : base ? (base.endsWith(`_${suffix}`) || base === suffix ? base : `${base}_${suffix}`) : '';
+  const shownCode = codeTouched
+    ? code
+    : base
+      ? base.endsWith(`_${suffix}`) || base === suffix
+        ? base
+        : `${base}_${suffix}`
+      : "";
 
   async function create() {
     const type = types.find((x) => x.code === typeCode);
@@ -1015,10 +1732,17 @@ function NewMetaDialog({
     setBusy(true);
     setError(null);
     try {
-      const made = await metaApi.create({ code: shownCode, name: name.trim(), type_id: type.id, is_active: true });
+      const made = await metaApi.create({
+        code: shownCode,
+        name: name.trim(),
+        type_id: type.id,
+        is_active: true,
+      });
       onCreated({ ...made, type: made.type ?? type });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('It could not be made.'));
+      setError(
+        err instanceof ApiError ? err.message : t("It could not be made."),
+      );
       setBusy(false);
     }
   }
@@ -1029,10 +1753,16 @@ function NewMetaDialog({
         <div className="modal-scroll space-y-4">
           {error && <Alert>{error}</Alert>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label={t('Name')} value={name} onChange={setName} isRequired autoFocus />
             <Input
-              label={t('Code')}
-              labelTooltip={t('Unique; letters, digits and _.')}
+              label={t("Name")}
+              value={name}
+              onChange={setName}
+              isRequired
+              autoFocus
+            />
+            <Input
+              label={t("Code")}
+              labelTooltip={t("Unique; letters, digits and _.")}
               value={shownCode}
               onChange={(v) => {
                 setCodeTouched(true);
@@ -1042,7 +1772,7 @@ function NewMetaDialog({
           </div>
           {!fixedType && (
             <NativeSelect
-              label={t('Type')}
+              label={t("Type")}
               value={typeCode}
               onChange={(e) => setTypeCode(e.target.value)}
               options={types.map((x) => ({ label: x.name, value: x.code }))}
@@ -1051,10 +1781,16 @@ function NewMetaDialog({
         </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
           <Button size="sm" color="secondary" onPress={onClose}>
-            {t('Cancel')}
+            {t("Cancel")}
           </Button>
-          <Button size="sm" isDisabled={!name.trim() || !shownCode} isLoading={busy} showTextWhileLoading onPress={create}>
-            {t('Create')}
+          <Button
+            size="sm"
+            isDisabled={!name.trim() || !shownCode}
+            isLoading={busy}
+            showTextWhileLoading
+            onPress={create}
+          >
+            {t("Create")}
           </Button>
         </div>
       </div>
@@ -1062,10 +1798,16 @@ function NewMetaDialog({
   );
 }
 
-function FolderDialog({ onClose, onMake }: { onClose: () => void; onMake: (name: string) => void }) {
-  const [name, setName] = useState('');
+function FolderDialog({
+  onClose,
+  onMake,
+}: {
+  onClose: () => void;
+  onMake: (name: string) => void;
+}) {
+  const [name, setName] = useState("");
   return (
-    <Modal title={t('New folder')} onClose={onClose} size="sm">
+    <Modal title={t("New folder")} onClose={onClose} size="sm">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1074,14 +1816,20 @@ function FolderDialog({ onClose, onMake }: { onClose: () => void; onMake: (name:
         className="modal-split space-y-4"
       >
         <div className="modal-scroll">
-          <Input label={t('Name')} value={name} onChange={setName} isRequired autoFocus />
+          <Input
+            label={t("Name")}
+            value={name}
+            onChange={setName}
+            isRequired
+            autoFocus
+          />
         </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">
           <Button size="sm" color="secondary" onPress={onClose}>
-            {t('Cancel')}
+            {t("Cancel")}
           </Button>
           <Button size="sm" type="submit" isDisabled={!name.trim()}>
-            {t('Make folder')}
+            {t("Make folder")}
           </Button>
         </div>
       </form>
