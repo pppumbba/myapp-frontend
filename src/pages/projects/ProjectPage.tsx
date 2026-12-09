@@ -502,6 +502,7 @@ export default function ProjectPage() {
                 <ComponentsPanel
                   type={frontMeta?.type}
                   metaName={frontMeta?.name ?? null}
+                  options={options}
                   onDragStart={setCompDrag}
                   onDragEnd={() => {
                     setCompDrag(null);

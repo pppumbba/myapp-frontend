@@ -220,6 +220,50 @@ export function DesignCanvas({
     onChanged();
   }
 
+  /** Takes a part off the meta (a param's own params go with it) and lets go of it. */
+  async function remove(key: string) {
+    const node = nodes && findNode(nodes, key);
+    if (!node?.id) return;
+    if (pending.current?.node.key === key) {
+      window.clearTimeout(timer.current);
+      pending.current = null;
+    }
+    setError(null);
+    setNodes((list) => list && removeNode(list, key));
+    pickPart(null);
+    try {
+      if (node.kind === "param") await metaApi.removeParam(node.id);
+      else await metaApi.removeAction(node.id);
+      onChanged();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : t("Something went wrong. Try again."),
+      );
+    }
+    await load().catch(() => undefined);
+  }
+
+  // Delete removes the picked part, on the tab in front, unless a box has the keyboard.
+  useEffect(() => {
+    if (!selected || !propsHost) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Delete") return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))
+      )
+        return;
+      e.preventDefault();
+      void remove(selected);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   async function drop() {
     const h = hint;
     const moving = dragKey;
@@ -240,11 +284,13 @@ export function DesignCanvas({
       } else if (made) {
         // Made at the end first, then moved to where it was dropped.
         const saved = await addComponent(meta.id, made);
-        const item: StudioNode =
-          saved.kind === "param"
-            ? fromParams([saved.param])[0]
-            : fromActions([saved.action])[0];
-        await place(item, nodes, h);
+        if (saved.kind === "toolbar") {
+          // A form's toolbar: its buttons go in the grid's toolbar, wherever it was dropped.
+          await load();
+          onChanged();
+          return;
+        }
+        await place(fromParams([saved.param])[0], nodes, h);
       }
     } catch (err) {
       setError(
@@ -274,6 +320,7 @@ export function DesignCanvas({
         n.kind === "param" ? n.values.ref_meta_id : n.values.form_meta_id;
       return id ? (byId.get(id)?.name ?? `#${id}`) : null;
     },
+    remove: (key) => void remove(key),
     canOpen: () => false,
     open: () => undefined,
     menu: (key) => pickPart(key),

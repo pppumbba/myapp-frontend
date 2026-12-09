@@ -35,6 +35,8 @@ export interface CanvasCtx {
   open: (n: StudioNode) => void;
   /** Opens the right-click menu for a node, or for the canvas itself (null). */
   menu: (key: string | null, at: MenuPoint) => void;
+  /** When given, the picked node shows a remove button (the project manager). */
+  remove?: (key: string) => void;
 }
 
 type Axis = 'x' | 'y';
@@ -101,6 +103,20 @@ function Frame({ node, ctx, axis, className, children, label = true }: { node: S
       {hint === 'after' && <span className={cx('pointer-events-none absolute z-20 rounded-full bg-brand-solid', axis === 'x' ? 'inset-y-0 -right-1.5 w-1' : 'inset-x-0 -bottom-1.5 h-1')} />}
       {label && picked && (
         <span className="absolute -top-2.5 left-2 z-10 rounded-md bg-brand-solid px-1.5 text-[11px] leading-5 font-medium text-white">{nodeLabel(node)}</span>
+      )}
+      {picked && ctx.remove && (
+        <button
+          type="button"
+          aria-label={t('Remove {name}', { name: nodeLabel(node) })}
+          title={t('Remove (Del)')}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.remove?.(node.key);
+          }}
+          className="absolute -top-2.5 right-2 z-10 flex size-5 items-center justify-center rounded-md bg-error-solid text-white outline-focus-ring hover:bg-error-solid_hover focus-visible:outline-2"
+        >
+          <Trash01 className="size-3.5" />
+        </button>
       )}
       {children}
     </div>

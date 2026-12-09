@@ -1,61 +1,95 @@
 import { useMemo, useState } from "react";
-import { SearchLg } from "@untitledui/icons";
-import { ApiError } from "../../lib/api";
-import { metaApi, type MetaAction, type MetaParam } from "../../lib/metaApi";
+import { File06, SearchLg } from "@untitledui/icons";
+import {
+  metaApi,
+  type ActionKind,
+  type MetaAction,
+  type MetaOption,
+  type MetaParam,
+} from "../../lib/metaApi";
 import { Input } from "@/components/base/input/input";
-import { paletteFor, type PaletteItem, type StudioMode } from "../studio/tree";
+import {
+  buttonValues,
+  paletteFor,
+  type PaletteItem,
+  type StudioMode,
+} from "../studio/tree";
 import { t } from "@/i18n";
 
 /** Meta types the project manager adds components to (as the studio's palette offers them). */
 const WITH_COMPONENTS: StudioMode[] = ["app", "tabs", "datagrid", "form"];
 
+/** How many forms the list shows before a search narrows it. */
+const FORMS_SHOWN = 30;
+
+/** A component; formId: a form whose drop makes a grid's toolbar. */
+export type Component = PaletteItem & { formId?: number };
+
+/** The toolbar a form makes on a grid (as a structure's grid gets it). */
+const TOOLBAR: { action: ActionKind; label: string; icon: string }[] = [
+  { action: "add", label: "Add", icon: "plus" },
+  { action: "edit", label: "Edit", icon: "edit" },
+  { action: "delete", label: "Delete", icon: "trash" },
+];
+
 /**
- * The studio's components that fit a meta of this type. Ones that also make a new screen
- * (New datagrid…, New form from these columns) are left out: here every drop saves at once.
+ * The studio's components that fit a meta of this type. Left out: ones that also make a new
+ * screen (here every drop saves at once) and single buttons (a grid's toolbar comes from a form).
  */
 export function componentsFor(type: string | null | undefined): PaletteItem[] {
   if (!type || !WITH_COMPONENTS.includes(type as StudioMode)) return [];
-  return paletteFor(type as StudioMode).filter((p) => !p.id.startsWith("new-"));
+  return paletteFor(type as StudioMode).filter(
+    (p) => !p.id.startsWith("new-") && !p.action,
+  );
 }
 
-/** Saves a component on the meta: a param (column, field, tab, menu item) or a grid button. */
+/** A form as a component: dropped on a grid, it makes the Add, Edit and Delete buttons. */
+const formComponent = (o: MetaOption): Component => ({
+  id: `form-${o.id}`,
+  group: t("Forms"),
+  label: o.name,
+  hint: o.code,
+  icon: File06,
+  formId: o.id,
+  make: () => {
+    throw new Error("A form makes a toolbar, not a node.");
+  },
+});
+
+/**
+ * Saves a component on the meta: a param (column, field, tab, menu item), or for a form the
+ * grid's toolbar (the kinds of button it has already are left alone).
+ */
 export async function addComponent(
   metaId: number,
-  item: PaletteItem,
+  item: Component,
 ): Promise<
-  { kind: "param"; param: MetaParam } | { kind: "action"; action: MetaAction }
+  | { kind: "param"; param: MetaParam }
+  | { kind: "toolbar"; actions: MetaAction[] }
 > {
+  if (item.formId) {
+    const have = new Set((await metaApi.actions(metaId)).map((a) => a.action));
+    const actions: MetaAction[] = [];
+    for (const b of TOOLBAR.filter((x) => !have.has(x.action))) {
+      actions.push(
+        await metaApi.createAction(metaId, {
+          ...buttonValues(b.action, t(b.label), item.formId),
+          icon_cls: b.icon,
+        }),
+      );
+    }
+    return { kind: "toolbar", actions };
+  }
   const params = await metaApi.params(metaId);
-  const flat = (list: typeof params): typeof params =>
+  const flat = (list: MetaParam[]): MetaParam[] =>
     list.flatMap((p) => [p, ...flat(p.children ?? [])]);
-  const all = flat(params);
   const made = item.make({
-    taken: new Set(all.map((p) => String(p.field_path ?? ""))),
+    taken: new Set(flat(params).map((p) => String(p.field_path ?? ""))),
     screen: null,
   });
-  if (made.node.kind === "action") {
-    const values = { ...made.node.values };
-    // A new button opens the form the grid's other buttons open.
-    if (!values.form_meta_id && values.action !== "custom") {
-      values.form_meta_id =
-        (await metaApi.actions(metaId)).find((a) => a.form_meta_id)
-          ?.form_meta_id ?? null;
-      if (!values.form_meta_id)
-        throw new ApiError(
-          422,
-          t(
-            "This grid has no form for its buttons yet. Pick one on an Add button in its editor first.",
-          ),
-        );
-    }
-    return {
-      kind: "action",
-      action: await metaApi.createAction(metaId, values),
-    };
-  }
   // A lookup, detail or subgrid points at nothing yet; its meta is picked on the field later.
   const param = await metaApi.createParam(metaId, {
-    ...made.node.values,
+    ...(made.node.values as Partial<MetaParam>),
     order_number: params.length + 1,
   });
   return { kind: "param", param };
@@ -65,27 +99,41 @@ export async function addComponent(
 export function ComponentsPanel({
   type,
   metaName,
+  options,
   onDragStart,
   onDragEnd,
   onAdd,
 }: {
   type: string | null | undefined;
   metaName: string | null;
-  onDragStart: (item: PaletteItem) => void;
+  /** Every meta, for a grid's forms. */
+  options: MetaOption[];
+  onDragStart: (item: Component) => void;
   onDragEnd: () => void;
-  onAdd: (item: PaletteItem) => void;
+  onAdd: (item: Component) => void;
 }) {
   const [search, setSearch] = useState("");
   const items = useMemo(() => componentsFor(type), [type]);
+  const q = search.trim().toLowerCase();
   const groups = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const map = new Map<string, PaletteItem[]>();
+    const map = new Map<string, Component[]>();
     for (const p of items) {
       if (q && !p.label.toLowerCase().includes(q)) continue;
       map.set(p.group, [...(map.get(p.group) ?? []), p]);
     }
     return [...map];
-  }, [items, search]);
+  }, [items, q]);
+  const forms = useMemo(
+    () =>
+      type === "datagrid"
+        ? options.filter(
+            (o) =>
+              o.type === "form" &&
+              (!q || `${o.name} ${o.code}`.toLowerCase().includes(q)),
+          )
+        : [],
+    [type, options, q],
+  );
 
   if (!metaName) {
     return (
@@ -103,6 +151,33 @@ export function ComponentsPanel({
       </p>
     );
   }
+
+  const item = (p: Component) => (
+    <li key={p.id}>
+      <button
+        type="button"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = "copy";
+          e.dataTransfer.setData("text/plain", p.id);
+          onDragStart(p);
+        }}
+        onDragEnd={onDragEnd}
+        onClick={() => onAdd(p)}
+        title={p.hint}
+        className="flex w-full cursor-grab items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-secondary ring-1 ring-secondary outline-focus-ring ring-inset hover:bg-primary_hover focus-visible:outline-2 active:cursor-grabbing"
+      >
+        <p.icon className="size-4 shrink-0 text-fg-quaternary" />
+        <span className="min-w-0 flex-1 truncate">{p.label}</span>
+        {p.hint && (
+          <span className="max-w-[40%] truncate text-xs font-normal text-quaternary">
+            {p.hint}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+
   return (
     <div className="p-1">
       <Input
@@ -123,36 +198,37 @@ export function ComponentsPanel({
           <p className="mb-1.5 text-xs font-semibold text-quaternary">
             {group}
           </p>
-          <ul className="space-y-1">
-            {list.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = "copy";
-                    e.dataTransfer.setData("text/plain", p.id);
-                    onDragStart(p);
-                  }}
-                  onDragEnd={onDragEnd}
-                  onClick={() => onAdd(p)}
-                  title={p.hint}
-                  className="flex w-full cursor-grab items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-secondary ring-1 ring-secondary outline-focus-ring ring-inset hover:bg-primary_hover focus-visible:outline-2 active:cursor-grabbing"
-                >
-                  <p.icon className="size-4 shrink-0 text-fg-quaternary" />
-                  <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                  {p.hint && (
-                    <span className="max-w-[40%] truncate text-xs font-normal text-quaternary">
-                      {p.hint}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ul className="space-y-1">{list.map(item)}</ul>
         </div>
       ))}
-      {!groups.length && (
+      {type === "datagrid" && (
+        <div className="mb-4">
+          <p className="mb-0.5 text-xs font-semibold text-quaternary">
+            {t("Forms")}
+          </p>
+          <p className="mb-1.5 text-xs text-tertiary">
+            {t(
+              "Drop one to make the grid's toolbar: Add, Edit and Delete open it.",
+            )}
+          </p>
+          <ul className="space-y-1">
+            {forms.slice(0, FORMS_SHOWN).map((o) => item(formComponent(o)))}
+          </ul>
+          {forms.length > FORMS_SHOWN && (
+            <p className="mt-1.5 text-xs text-quaternary">
+              {t("{n} more; search to find one.", {
+                n: forms.length - FORMS_SHOWN,
+              })}
+            </p>
+          )}
+          {!forms.length && (
+            <p className="text-sm text-tertiary">
+              {q ? t("No form matches.") : t("No forms yet.")}
+            </p>
+          )}
+        </div>
+      )}
+      {!groups.length && !forms.length && (
         <p className="text-sm text-tertiary">{t("Nothing matches.")}</p>
       )}
     </div>
