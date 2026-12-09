@@ -3463,5 +3463,10 @@
   "No form matches.": "Тохирох маягт алга.",
   "No forms yet.": "Одоогоор маягт алга.",
   "Show panel": "Самбарыг харуулах",
-  "Minimize panel": "Самбарыг багасгах"
+  "Minimize panel": "Самбарыг багасгах",
+  "Explorer": "Хайгч",
+  "Resize left panel": "Зүүн самбарын өргөнийг өөрчлөх",
+  "Resize right panel": "Баруун самбарын өргөнийг өөрчлөх",
+  "Drag to resize, double-click to reset": "Чирж өргөнийг өөрчилнө, давхар товшиж анхных руу буцаана",
+  "It could not be loaded.": "Ачаалж чадсангүй."
 }

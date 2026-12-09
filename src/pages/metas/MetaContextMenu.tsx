@@ -34,8 +34,11 @@ interface Props {
   onStar?: (meta: Meta) => void;
   /** Opens the share dialog; only for someone who may change the meta. */
   onShare?: (meta: Meta) => void;
-  onDelete: (meta: Meta) => void;
-  onReplace: (meta: Meta) => void;
+  /** No Delete or Replace item without these. */
+  onDelete?: (meta: Meta) => void;
+  onReplace?: (meta: Meta) => void;
+  /** More items, after the others (before Delete): the project manager's own. */
+  extra?: MenuEntry[];
   /** After a copy, a new meta, or tags changed: the list is loaded again. */
   onChanged: (notice?: string) => void;
   onError: (message: string) => void;
@@ -43,12 +46,15 @@ interface Props {
 
 type Sub = 'derive' | 'tags' | null;
 
+/** An item a page adds to the menu. */
+export type MenuEntry = { id: string; icon: FC<{ className?: string }>; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean };
+
 /**
  * A meta's right-click menu on the Metas page: open it in the builder, view it as users do,
  * edit its settings, copy it whole, replace it with another, make a meta of another type
  * from it, tag it, export it to a file, delete it. Arrow keys move, → opens a submenu, Esc closes.
  */
-export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, onChanged, onError }: Props) {
+export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false, onStar, onShare, onDelete, onReplace, extra, onChanged, onError }: Props) {
   const navigate = useNavigate();
   const menu = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<Sub>(null);
@@ -130,15 +136,17 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
           <>
             <Separator />
             <Item icon={Copy01} label={t('Copy')} disabled={busy} onSelect={copy} onHover={() => setSub(null)} />
-            <Item
-              icon={SwitchHorizontal01}
-              label={t('Replace with…')}
-              onSelect={() => {
-                onClose();
-                onReplace(meta);
-              }}
-              onHover={() => setSub(null)}
-            />
+            {onReplace && (
+              <Item
+                icon={SwitchHorizontal01}
+                label={t('Replace with…')}
+                onSelect={() => {
+                  onClose();
+                  onReplace(meta);
+                }}
+                onHover={() => setSub(null)}
+              />
+            )}
             <Item icon={LayersTwo01} label={t('Make based on')} submenu open={sub === 'derive'} onSelect={() => setSub('derive')} onHover={() => setSub('derive')} />
             <Item icon={Tag01} label={t('Tags')} submenu open={sub === 'tags'} onSelect={() => setSub('tags')} onHover={() => setSub('tags')} />
             <Item icon={Download01} label={t('Export…')} onSelect={() => go(`/metas/${meta.id}?section=export`)} onHover={() => setSub(null)} />
@@ -168,25 +176,44 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
             onHover={() => setSub(null)}
           />
         )}
-        <Separator />
-        <Item
-          icon={Trash01}
-          label={t('Delete')}
-          danger
-          onSelect={() => {
-            onClose();
-            onDelete(meta);
-          }}
-          onHover={() => setSub(null)}
-        />
+        {!!extra?.length && <Separator />}
+        {extra?.map((x) => (
+          <Item
+            key={x.id}
+            icon={x.icon}
+            label={x.label}
+            danger={x.danger}
+            disabled={x.disabled}
+            onSelect={() => {
+              onClose();
+              x.onSelect();
+            }}
+            onHover={() => setSub(null)}
+          />
+        ))}
+        {onDelete && (
+          <>
+            <Separator />
+            <Item
+              icon={Trash01}
+              label={t('Delete')}
+              danger
+              onSelect={() => {
+                onClose();
+                onDelete(meta);
+              }}
+              onHover={() => setSub(null)}
+            />
+          </>
+        )}
       </div>
       {sub && (
         <SubPanel
           anchor={menu}
-          index={sub === 'derive' ? 6 : 7}
+          index={(sub === 'derive' ? 6 : 7) - (onReplace ? 0 : 1)}
           onBack={() => {
             setSub(null);
-            menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]')[sub === 'derive' ? 5 : 6]?.focus();
+            menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]')[(sub === 'derive' ? 5 : 6) - (onReplace ? 0 : 1)]?.focus();
           }}
           onClose={onClose}
         >

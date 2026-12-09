@@ -4,6 +4,7 @@ import {
   useMemo,
   useState,
   type FC,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -39,13 +40,14 @@ import {
   type MetaOption,
   type MetaParam,
   type MetaType,
+  type Tag,
 } from "../../lib/metaApi";
 import { useAuth } from "../../auth/AuthContext";
 import { Alert } from "../../components/ui";
 import { ConfirmDialog, Modal } from "../../components/Modal";
 import { LogoMark } from "../../components/AppShell";
 import { TypeIcon } from "../../components/TypeIcon";
-import { Button as AriaButton } from "react-aria-components";
+import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { ButtonUtility } from "@/components/base/buttons/button-utility";
@@ -55,6 +57,12 @@ import { DrilldownHost } from "../../render/DrilldownHost";
 import { MetaView } from "../../render/MetaView";
 import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
 import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
+import { MetaContextMenu, menuAt, type MenuAt } from "../metas/MetaContextMenu";
+import { PanelResizer, usePanelWidth } from "./PanelResizer";
+
+/** Side panel widths in px (the right one with its icon strip). */
+const LEFT_LIMITS = { initial: 288, min: 200, max: 520 };
+const RIGHT_LIMITS = { initial: 384, min: 300, max: 720 };
 import {
   ComponentsPanel,
   addComponent,
@@ -123,6 +131,8 @@ export default function ProjectPage() {
   const [leftMin, setLeftMin] = useState(
     () => localStorage.getItem("projectLeftMin") === "1",
   );
+  const [leftW, setLeftW] = usePanelWidth("projectLeftWidth", LEFT_LIMITS);
+  const [rightW, setRightW] = usePanelWidth("projectRightWidth", RIGHT_LIMITS);
   const [rightMin, setRightMin] = useState(
     () => localStorage.getItem("projectRightMin") === "1",
   );
@@ -167,6 +177,35 @@ export default function ProjectPage() {
     "new-project" | "open" | "add" | "new-meta" | "folder" | "remove" | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  // The type picked on the toolbar's New meta menu (none: picked in the dialog).
+  const [newType, setNewType] = useState<string | null>(null);
+  // A meta's right-click menu in the explorer (the Metas page's, plus the project's own items).
+  const [menu, setMenu] = useState<{ meta: Meta; at: MenuAt } | null>(null);
+  const [menuTags, setMenuTags] = useState<Tag[]>([]);
+  const { isAdmin } = useAuth();
+  async function openMenu(e: ReactMouseEvent<HTMLElement>) {
+    const li = (e.target as HTMLElement).closest<HTMLElement>("[data-meta]");
+    if (!li) return;
+    e.preventDefault();
+    const at = menuAt({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      currentTarget: li,
+    });
+    setSelected(Number(li.dataset.row));
+    try {
+      const [meta, tags] = await Promise.all([
+        metaApi.get(Number(li.dataset.meta)),
+        menuTags.length ? menuTags : metaApi.tags(),
+      ]);
+      setMenuTags(tags);
+      setMenu({ meta, at });
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : t("It could not be loaded."),
+      );
+    }
+  }
   const [busy, setBusy] = useState(false);
 
   const loadRows = useCallback(async () => {
@@ -302,6 +341,7 @@ export default function ProjectPage() {
   const frontMeta =
     current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
   const showProps = rightView === "properties" && partPicked && !!frontMeta;
+  const allOpen = folderIds.every((id) => !closed.has(id));
   // What the canvas takes while dragging: a component, or a meta of the project from the tree.
   const dragMetaId =
     dragRow !== null
@@ -448,7 +488,10 @@ export default function ProjectPage() {
         <Tool
           icon={Edit05}
           label={t("New meta…")}
-          onPress={() => setDialog("new-meta")}
+          onPress={() => {
+            setNewType(null);
+            setDialog("new-meta");
+          }}
           disabled={!project}
         />
         <Tool
@@ -515,7 +558,7 @@ export default function ProjectPage() {
               />
               {(
                 [
-                  { id: "project", label: t("Project"), icon: Folder },
+                  { id: "project", label: t("Explorer"), icon: Folder },
                   {
                     id: "components",
                     label: t("Components"),
@@ -541,9 +584,17 @@ export default function ProjectPage() {
           )}
           <aside
             hidden={leftMin}
-            className="flex w-72 shrink-0 flex-col border-r border-secondary"
-            aria-label={t("Project")}
+            className="relative flex shrink-0 flex-col border-r border-secondary"
+            style={{ width: leftW }}
+            aria-label={t("Explorer")}
           >
+            <PanelResizer
+              side="right"
+              width={leftW}
+              limits={LEFT_LIMITS}
+              onResize={setLeftW}
+              label={t("Resize left panel")}
+            />
             <div
               className="flex h-11 shrink-0 border-b border-secondary text-sm font-medium"
               role="tablist"
@@ -563,7 +614,7 @@ export default function ProjectPage() {
                       : "border-transparent text-tertiary hover:text-secondary",
                   )}
                 >
-                  {tab === "project" ? t("Project") : t("Components")}
+                  {tab === "project" ? t("Explorer") : t("Components")}
                 </button>
               ))}
               <div className="flex items-center px-1.5">
@@ -614,9 +665,35 @@ export default function ProjectPage() {
                     />
                   ) : (
                     <>
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-quaternary uppercase">
-                        {t("Project")}
-                      </span>
+                      <ButtonUtility
+                        size="sm"
+                        color="tertiary"
+                        icon={SearchLg}
+                        tooltip={t("Search the project")}
+                        aria-label={t("Search the project")}
+                        onPress={() => setSearching(true)}
+                      />
+                      <ButtonUtility
+                        size="sm"
+                        color="tertiary"
+                        icon={allOpen ? ChevronUpDouble : ChevronDownDouble}
+                        tooltip={allOpen ? t("Collapse all") : t("Expand all")}
+                        aria-label={
+                          allOpen ? t("Collapse all") : t("Expand all")
+                        }
+                        isDisabled={!folderIds.length || view !== "folders"}
+                        onPress={() =>
+                          setClosed(allOpen ? new Set(folderIds) : new Set())
+                        }
+                      />
+                      <ViewMenu
+                        view={view}
+                        onChange={(v) => {
+                          setView(v);
+                          localStorage.setItem("projectView", v);
+                        }}
+                      />
+                      <span className="flex-1" />
                       <Dropdown.Root>
                         <AriaButton
                           aria-label={t("Add metas…")}
@@ -629,21 +706,47 @@ export default function ProjectPage() {
                           className="w-52"
                         >
                           <Dropdown.Menu
-                            onAction={(key) =>
+                            onAction={(key) => {
+                              setNewType(null);
                               setDialog(
                                 key === "new"
                                   ? "new-meta"
                                   : key === "folder"
                                     ? "folder"
                                     : "add",
-                              )
-                            }
+                              );
+                            }}
                           >
-                            <Dropdown.Item
-                              id="new"
-                              label={t("New meta…")}
-                              icon={Edit05}
-                            />
+                            <SubmenuTrigger>
+                              <Dropdown.Item
+                                id="new"
+                                label={t("New meta")}
+                                icon={Edit05}
+                              />
+                              <Dropdown.Popover
+                                placement="end top"
+                                className="max-h-96 w-56"
+                              >
+                                <Dropdown.Menu
+                                  aria-label={t("New meta")}
+                                  onAction={(key) => {
+                                    setNewType(String(key));
+                                    setDialog("new-meta");
+                                  }}
+                                >
+                                  {types
+                                    .filter((x) => x.code !== "project")
+                                    .map((x) => (
+                                      <Dropdown.Item
+                                        key={x.code}
+                                        id={x.code}
+                                        label={x.name}
+                                        icon={typeGlyph(x.code)}
+                                      />
+                                    ))}
+                                </Dropdown.Menu>
+                              </Dropdown.Popover>
+                            </SubmenuTrigger>
                             <Dropdown.Item
                               id="add"
                               label={t("Add existing metas…")}
@@ -657,43 +760,11 @@ export default function ProjectPage() {
                           </Dropdown.Menu>
                         </Dropdown.Popover>
                       </Dropdown.Root>
-                      <ButtonUtility
-                        size="sm"
-                        color="tertiary"
-                        icon={SearchLg}
-                        tooltip={t("Search the project")}
-                        aria-label={t("Search the project")}
-                        onPress={() => setSearching(true)}
-                      />
-                      <ButtonUtility
-                        size="sm"
-                        color="tertiary"
-                        icon={ChevronDownDouble}
-                        tooltip={t("Expand all")}
-                        aria-label={t("Expand all")}
-                        isDisabled={!folderIds.length || view !== "folders"}
-                        onPress={() => setClosed(new Set())}
-                      />
-                      <ButtonUtility
-                        size="sm"
-                        color="tertiary"
-                        icon={ChevronUpDouble}
-                        tooltip={t("Collapse all")}
-                        aria-label={t("Collapse all")}
-                        isDisabled={!folderIds.length || view !== "folders"}
-                        onPress={() => setClosed(new Set(folderIds))}
-                      />
-                      <ViewMenu
-                        view={view}
-                        onChange={(v) => {
-                          setView(v);
-                          localStorage.setItem("projectView", v);
-                        }}
-                      />
                     </>
                   )}
                 </div>
                 <div
+                  onContextMenu={(e) => void openMenu(e)}
                   className={cx(
                     "min-h-0 flex-1 overflow-y-auto p-2",
                     dropAt?.id === null &&
@@ -857,23 +928,20 @@ export default function ProjectPage() {
                         value: false,
                       },
                     ].map((b) => (
-                      <button
+                      <ButtonUtility
                         key={b.label}
-                        type="button"
+                        size="xs"
+                        color="tertiary"
+                        icon={b.icon}
+                        tooltip={b.label}
+                        tooltipPlacement="bottom"
+                        aria-label={b.label}
                         aria-pressed={b.on}
-                        onClick={() =>
+                        onPress={() =>
                           setDesign((d) => ({ ...d, [selected!]: b.value }))
                         }
-                        className={cx(
-                          "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium outline-focus-ring focus-visible:outline-2",
-                          b.on
-                            ? "bg-secondary text-primary"
-                            : "text-tertiary hover:text-secondary",
-                        )}
-                      >
-                        <b.icon className="size-4" />
-                        {b.label}
-                      </button>
+                        className={cx(b.on && "bg-secondary text-fg-secondary")}
+                      />
                     ))}
                   </div>
                 )}
@@ -961,11 +1029,21 @@ export default function ProjectPage() {
 
           <aside
             className={cx(
-              "flex shrink-0 flex-row-reverse border-l border-secondary",
-              rightMin ? "w-12" : "w-96",
+              "relative flex shrink-0 flex-row-reverse border-l border-secondary",
+              rightMin && "w-12",
             )}
+            style={rightMin ? undefined : { width: rightW }}
             aria-label={t("Properties")}
           >
+            {!rightMin && (
+              <PanelResizer
+                side="left"
+                width={rightW}
+                limits={RIGHT_LIMITS}
+                onResize={setRightW}
+                label={t("Resize right panel")}
+              />
+            )}
             {
               <div
                 className={cx(
@@ -1127,9 +1205,54 @@ export default function ProjectPage() {
           onClose={() => setDialog(null)}
         />
       )}
+      {menu && (
+        <MetaContextMenu
+          key={`${menu.meta.id}-${menu.at.x}-${menu.at.y}`}
+          meta={menu.meta}
+          at={menu.at}
+          tags={menuTags}
+          full={isAdmin}
+          onClose={() => setMenu(null)}
+          extra={[
+            {
+              id: "earlier",
+              icon: ArrowUp,
+              label: t("Move earlier"),
+              onSelect: () => move(-1),
+              disabled: position <= 0,
+            },
+            {
+              id: "later",
+              icon: ArrowDown,
+              label: t("Move later"),
+              onSelect: () => move(1),
+              disabled: position < 0 || position >= siblings.length - 1,
+            },
+            {
+              id: "remove",
+              icon: Trash01,
+              label: t("Remove from project"),
+              onSelect: () => setDialog("remove"),
+              danger: true,
+            },
+          ]}
+          onChanged={() => {
+            setMenuTags([]);
+            void metaApi.options().then(setOptions);
+          }}
+          onError={setError}
+        />
+      )}
       {dialog === "new-meta" && (
         <NewMetaDialog
-          title={t("New meta")}
+          title={
+            newType
+              ? t("New {type}", {
+                  type: types.find((x) => x.code === newType)?.name ?? newType,
+                })
+              : t("New meta")
+          }
+          fixedType={newType ?? undefined}
           description={t(
             "Made here and added to the project; build it in its own editor.",
           )}
@@ -1213,6 +1336,16 @@ export default function ProjectPage() {
     </div>
   );
 }
+
+/** A meta type's coloured icon, sized for a menu item. */
+const typeGlyph = (code: string): FC<{ className?: string }> =>
+  function TypeGlyph() {
+    return (
+      <span className="flex size-5 shrink-0 [&>span]:size-5 [&>span]:rounded-md [&_svg]:size-3">
+        <TypeIcon code={code} size="sm" />
+      </span>
+    );
+  };
 
 const MENU_BUTTON =
   "flex size-8 shrink-0 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 pressed:bg-primary_hover";
@@ -1405,6 +1538,8 @@ function Tree({
         return (
           <li
             key={n.id}
+            data-row={n.id}
+            data-meta={n.ref_meta_id ?? undefined}
             role="treeitem"
             aria-selected={selected === n.id}
             aria-expanded={folder ? open : undefined}
