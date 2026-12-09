@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ActionInspector,
+  InspectorTabs,
+  ParamInspector,
+  type Target,
+} from "../studio/StudioInspector";
 import { ApiError } from "../../lib/api";
 import { metaApi, type MetaOption } from "../../lib/metaApi";
 import { Alert } from "../../components/ui";
@@ -17,6 +24,7 @@ import {
   insertNode,
   locateNode,
   removeNode,
+  updateNode,
   type PaletteItem,
   type StudioMode,
   type StudioNode,
@@ -80,7 +88,16 @@ export function DesignCanvas({
   paletteItem,
   onPaletteDone,
   onChanged,
+  propsHost,
+  unpick,
+  onPick,
 }: {
+  /** Changes when the page lets go of the picked part. */
+  unpick: number;
+  /** Where the picked part's properties are drawn (the left panel), when it is shown. */
+  propsHost: HTMLElement | null;
+  /** A part was picked (true) or let go (false). */
+  onPick: (picked: boolean) => void;
   meta: MetaOption;
   byId: Map<number, MetaOption>;
   /** A component being dragged from the left. */
@@ -94,6 +111,68 @@ export function DesignCanvas({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [hint, setHint] = useState<DropHint | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Edits wait a moment before saving, so typing a label sends one change.
+  const pending = useRef<{
+    node: StudioNode;
+    patch: Record<string, unknown>;
+  } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  const flush = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    const p = pending.current;
+    pending.current = null;
+    if (!p?.node.id) return;
+    try {
+      if (p.node.kind === "param")
+        await metaApi.updateParam(p.node.id, p.patch);
+      else await metaApi.updateAction(p.node.id, p.patch);
+      onChanged();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : t("Something went wrong. Try again."),
+      );
+    }
+  }, [onChanged]);
+
+  useEffect(() => () => void flush(), [flush]);
+
+  /** Changes a part on the canvas at once and saves it shortly after. */
+  function edit(key: string, patch: Record<string, unknown>) {
+    const node = nodes && findNode(nodes, key);
+    if (!node) return;
+    if (pending.current && pending.current.node.key !== key) void flush();
+    pending.current = {
+      node,
+      patch: { ...(pending.current?.patch ?? {}), ...patch },
+    };
+    setNodes(
+      (list) =>
+        list &&
+        updateNode(
+          list,
+          key,
+          (n) => ({ ...n, values: { ...n.values, ...patch } }) as StudioNode,
+        ),
+    );
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void flush(), 600);
+  }
+
+  const pickPart = (key: string | null) => {
+    if (key !== selected) void flush();
+    setSelected(key);
+    onPick(key !== null);
+  };
+
+  useEffect(() => {
+    if (!unpick) return;
+    void flush();
+    setSelected(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page asks
+  }, [unpick]);
 
   const load = useCallback(async () => {
     const [params, actions] = await Promise.all([
@@ -180,7 +259,7 @@ export function DesignCanvas({
   const ctx: CanvasCtx = {
     mode,
     selected,
-    select: setSelected,
+    select: pickPart,
     active: !!dragKey || !!paletteItem,
     draggingKey: dragKey,
     hint,
@@ -197,8 +276,15 @@ export function DesignCanvas({
     },
     canOpen: () => false,
     open: () => undefined,
-    menu: (key) => setSelected(key),
+    menu: (key) => pickPart(key),
   };
+
+  const picked = selected ? findNode(nodes ?? [], selected) : null;
+  const targets: Target[] = [...byId.values()].map((o) => ({
+    value: String(o.id),
+    label: o.name,
+    type: o.type ?? "",
+  }));
 
   if (!nodes) {
     return error ? (
@@ -217,6 +303,40 @@ export function DesignCanvas({
         </div>
       )}
       <StudioCanvas ctx={ctx} nodes={nodes} title={meta.name} />
+      {picked &&
+        propsHost &&
+        createPortal(
+          <InspectorTabs key={picked.key}>
+            {picked.kind === "param" ? (
+              <ParamInspector
+                key={picked.key}
+                mode={mode}
+                node={picked}
+                targets={targets}
+                self={String(meta.id)}
+                onChange={(patch) => edit(picked.key, patch)}
+                onRef={(value) =>
+                  edit(picked.key, {
+                    ref_meta_id: value ? Number(value) : null,
+                  })
+                }
+              />
+            ) : (
+              <ActionInspector
+                key={picked.key}
+                node={picked}
+                targets={targets}
+                onChange={(patch) => edit(picked.key, patch)}
+                onForm={(value) =>
+                  edit(picked.key, {
+                    form_meta_id: value ? Number(value) : null,
+                  })
+                }
+              />
+            )}
+          </InspectorTabs>,
+          propsHost,
+        )}
     </div>
   );
 }

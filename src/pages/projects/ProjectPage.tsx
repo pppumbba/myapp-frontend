@@ -20,9 +20,10 @@ import {
   ChevronUpDouble,
   Edit05,
   Eye,
+  Settings01,
+  Sliders01,
   Folder,
   FolderPlus,
-  PlayCircle,
   Plus,
   SearchLg,
   Trash01,
@@ -114,6 +115,20 @@ export default function ProjectPage() {
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [leftTab, setLeftTab] = useState<"project" | "components">("project");
+  // A part picked on the design canvas: its properties show in the left panel.
+  const [partPicked, setPartPicked] = useState(false);
+  const [propsHost, setPropsHost] = useState<HTMLDivElement | null>(null);
+  // Bumped to let go of the picked part (back to the meta's settings).
+  const [unpick, setUnpick] = useState(0);
+  // The right panel: the meta's settings, or the picked part's properties.
+  const [rightView, setRightView] = useState<"settings" | "properties">(
+    "settings",
+  );
+  // Another tab or row in front: let go of the picked part.
+  useEffect(() => {
+    setPartPicked(false);
+    setUnpick((n) => n + 1);
+  }, [selected]);
   const [compDrag, setCompDrag] = useState<PaletteItem | null>(null);
   const [canvasOver, setCanvasOver] = useState(false);
   // Per open tab: its parts on the design canvas, or the meta running. Design where it can be.
@@ -267,6 +282,7 @@ export default function ProjectPage() {
   // The meta in the front tab: components go to it.
   const frontMeta =
     current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
+  const showProps = rightView === "properties" && partPicked && !!frontMeta;
 
   /** Saves a component on a meta, then reloads the open previews to show it. */
   function placeComponent(metaId: number, item: PaletteItem) {
@@ -434,28 +450,6 @@ export default function ProjectPage() {
           disabled={!current}
           danger
         />
-        <div className="ml-auto flex items-center gap-2 pl-2">
-          {currentMeta && (
-            <>
-              <Button
-                size="sm"
-                color="secondary"
-                iconLeading={Edit05}
-                onPress={() => navigate(`/metas/${currentMeta.id}`)}
-              >
-                {t("Edit meta")}
-              </Button>
-              <Button
-                size="sm"
-                color="secondary"
-                iconLeading={PlayCircle}
-                onPress={() => window.open(`/run/${currentMeta.id}`, "_blank")}
-              >
-                {t("Run")}
-              </Button>
-            </>
-          )}
-        </div>
       </div>
 
       {error && (
@@ -863,6 +857,12 @@ export default function ProjectPage() {
                             setCanvasOver(false);
                           }}
                           onChanged={() => undefined}
+                          propsHost={tid === selected ? propsHost : null}
+                          unpick={unpick}
+                          onPick={(on) => {
+                            setPartPicked(on);
+                            setRightView(on ? "properties" : "settings");
+                          }}
                         />
                       ) : (
                         <Preview row={r} meta={m} folderSize={0} />
@@ -877,54 +877,102 @@ export default function ProjectPage() {
           </main>
 
           <aside
-            className="w-96 shrink-0 overflow-y-auto border-l border-secondary p-4"
+            className="flex w-96 shrink-0 border-l border-secondary"
             aria-label={t("Properties")}
           >
-            {current ? (
-              <Inspector
-                key={current.id}
-                row={current}
-                onSave={(input) =>
-                  void change(() => metaApi.updateParam(current.id, input))
-                }
-                settings={
-                  currentMeta && (
-                    <MetaSettings
-                      key={currentMeta.id}
-                      metaId={currentMeta.id}
-                      types={types}
-                      options={options}
-                      onSaved={(m) => {
-                        setOptions((o) =>
-                          o.map((x) =>
-                            x.id === m.id
-                              ? { ...x, name: m.name, code: m.code }
-                              : x,
-                          ),
-                        );
-                        setPreviewKey((k) => k + 1);
-                      }}
-                    />
-                  )
-                }
-              />
-            ) : (
-              <div className="space-y-3 text-sm">
-                <p className="font-semibold text-primary">{project.name}</p>
-                {project.description && (
-                  <p className="text-tertiary">{project.description}</p>
-                )}
-                <p className="text-tertiary">
-                  {t("{n} metas in {f} folders.", {
-                    n: all.filter((r) => r.ref_meta_id).length,
-                    f: all.filter((r) => !r.ref_meta_id).length,
-                  })}
-                </p>
-                <p className="text-xs text-quaternary">
-                  {t("Pick a meta or folder on the left to see it here.")}
-                </p>
+            {frontMeta && (
+              <div
+                className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-secondary py-3"
+                role="tablist"
+                aria-label={t("Right panel")}
+              >
+                {[
+                  {
+                    id: "settings" as const,
+                    label: t("Settings"),
+                    icon: Settings01,
+                    disabled: false,
+                  },
+                  {
+                    id: "properties" as const,
+                    label: t("Properties"),
+                    icon: Sliders01,
+                    disabled: !partPicked,
+                  },
+                ].map((b) => (
+                  <ButtonUtility
+                    key={b.id}
+                    size="sm"
+                    color="tertiary"
+                    icon={b.icon}
+                    tooltip={
+                      b.disabled ? t("Pick a part on the canvas") : b.label
+                    }
+                    tooltipPlacement="left"
+                    aria-label={b.label}
+                    aria-pressed={showProps === (b.id === "properties")}
+                    isDisabled={b.disabled}
+                    onPress={() => setRightView(b.id)}
+                    className={cx(
+                      showProps === (b.id === "properties") &&
+                        "bg-brand-primary_alt text-fg-brand-primary",
+                    )}
+                  />
+                ))}
               </div>
             )}
+            <div className="min-w-0 flex-1 overflow-y-auto p-4">
+              <div
+                ref={setPropsHost}
+                hidden={!showProps}
+                className="space-y-6"
+              />
+              {showProps ? null : current ? (
+                <Inspector
+                  key={current.id}
+                  row={current}
+                  onSave={(input) =>
+                    void change(() => metaApi.updateParam(current.id, input))
+                  }
+                  settings={
+                    currentMeta && (
+                      <MetaSettings
+                        key={currentMeta.id}
+                        metaId={currentMeta.id}
+                        types={types}
+                        options={options}
+                        onSaved={(m) => {
+                          setOptions((o) =>
+                            o.map((x) =>
+                              x.id === m.id
+                                ? { ...x, name: m.name, code: m.code }
+                                : x,
+                            ),
+                          );
+                          setPreviewKey((k) => k + 1);
+                        }}
+                      />
+                    )
+                  }
+                />
+              ) : (
+                <div className="space-y-3 text-sm">
+                  <p className="font-semibold text-primary">{project.name}</p>
+                  {project.description && (
+                    <p className="text-tertiary">{project.description}</p>
+                  )}
+                  <p className="text-tertiary">
+                    {t("{n} metas in {f} folders.", {
+                      n: all.filter((r) => r.ref_meta_id).length,
+                      f: all.filter((r) => !r.ref_meta_id).length,
+                    })}
+                  </p>
+                  <p className="text-xs text-quaternary">
+                    {t("Pick a meta or folder on the left to see it here.")}
+                  </p>
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       )}
@@ -1569,9 +1617,6 @@ function MetaSettings({
 
   return (
     <div>
-      <p className="mb-2 text-xs font-semibold text-quaternary uppercase">
-        {t("Settings")}
-      </p>
       <div
         className="mb-4 flex border-b border-secondary text-sm font-medium"
         role="tablist"

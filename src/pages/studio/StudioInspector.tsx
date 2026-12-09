@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight, LinkExternal01, Plus } from '@untitledui/icons';
 import type { ActionKind } from '../../lib/metaApi';
+import { cx } from '@/utils/cx';
 import { MetaLookupField } from '../metas/MetaLookupField';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
@@ -29,12 +30,54 @@ export interface Target {
   type: string;
 }
 
+/** Shows the inspector's sections as tabs, for a narrow side panel (the project manager). */
+export function InspectorTabs({ children }: { children: ReactNode }) {
+  const [titles, setTitles] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const add = useCallback((title: string) => setTitles((list) => (list.includes(title) ? list : [...list, title])), []);
+  const remove = useCallback((title: string) => setTitles((list) => list.filter((x) => x !== title)), []);
+  const active = picked && titles.includes(picked) ? picked : (titles[0] ?? null);
+  const value = useMemo(() => ({ active, add, remove }), [active, add, remove]);
+  return (
+    <>
+      {titles.length > 1 && (
+        <div className="flex overflow-x-auto border-b border-secondary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
+          {titles.map((title) => (
+            <button
+              key={title}
+              type="button"
+              role="tab"
+              aria-selected={active === title}
+              onClick={() => setPicked(title)}
+              className={cx('shrink-0 grow border-b-2 px-3 py-2 outline-focus-ring focus-visible:outline-2', active === title ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
+      <SectionTabs.Provider value={value}>{children}</SectionTabs.Provider>
+    </>
+  );
+}
+
 export const targetValue = (id: number | null | undefined, key?: string) => (key ? `k:${key}` : id ? String(id) : '');
 
+/** Inside InspectorTabs, each section is a tab and only the picked one shows. */
+const SectionTabs = createContext<{ active: string | null; add: (title: string) => void; remove: (title: string) => void } | null>(null);
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const tabs = useContext(SectionTabs);
+  const add = tabs?.add;
+  const remove = tabs?.remove;
+  useEffect(() => {
+    add?.(title);
+    return () => remove?.(title);
+  }, [add, remove, title]);
+  if (tabs && tabs.active !== title) return null;
   return (
     <div className="space-y-4 border-b border-secondary px-4 py-4 last:border-b-0">
-      <p className="text-xs font-semibold text-quaternary">{title}</p>
+      {!tabs && <p className="text-xs font-semibold text-quaternary">{title}</p>}
       {children}
     </div>
   );

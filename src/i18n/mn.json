@@ -3454,5 +3454,7 @@
   "Folder name": "Хавтасны нэр",
   "Mode": "Горим",
   "Its parts could not be loaded.": "Хэсгүүдийг нь ачаалж чадсангүй.",
-  "That would nest it too deeply.": "Ингэвэл хэт гүн давхарлана."
+  "That would nest it too deeply.": "Ингэвэл хэт гүн давхарлана.",
+  "Right panel": "Баруун самбар",
+  "Pick a part on the canvas": "Зураг дээрээс хэсэг сонгоно уу"
 }
