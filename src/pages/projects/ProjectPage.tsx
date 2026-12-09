@@ -87,24 +87,6 @@ function flat(nodes: MetaParam[], out: MetaParam[] = []): MetaParam[] {
   return out;
 }
 
-/** The folders a row may move into: any folder that isn't the row itself or inside it. */
-function folderChoices(
-  nodes: MetaParam[],
-  moving: MetaParam | null,
-  depth = 0,
-  out: { label: string; value: string }[] = [],
-) {
-  for (const n of nodes) {
-    if (n.ref_meta_id || n.id === moving?.id) continue;
-    out.push({
-      label: `${"   ".repeat(depth)}${n.label_name || t("Folder")}`,
-      value: String(n.id),
-    });
-    if (n.children?.length) folderChoices(n.children, moving, depth + 1, out);
-  }
-  return out;
-}
-
 /**
  * The project manager: a project meta's metas in folders, laid out like the studio. Its params
  * map metas to it (ref_meta_id); a param without one is a folder, and parent_id nests them. The
@@ -840,9 +822,6 @@ export default function ProjectPage() {
               <Inspector
                 key={current.id}
                 row={current}
-                meta={currentMeta}
-                folders={folderChoices(rows, current)}
-                busy={busy}
                 onSave={(input) =>
                   void change(() => metaApi.updateParam(current.id, input))
                 }
@@ -1415,76 +1394,29 @@ function Preview({
 /** The picked row: its label in the project and its folder; for a meta, what it is. */
 function Inspector({
   row,
-  meta,
-  folders,
-  busy,
   onSave,
   settings,
 }: {
   row: MetaParam;
-  meta: MetaOption | null;
-  folders: { label: string; value: string }[];
-  busy: boolean;
-  onSave: (input: {
-    label_name?: string | null;
-    parent_id?: number | null;
-  }) => void;
+  onSave: (input: { label_name?: string | null }) => void;
   settings?: ReactNode;
 }) {
   const [label, setLabel] = useState(row.label_name ?? "");
-  const folder = row.parent_id ? String(row.parent_id) : "";
+  if (row.ref_meta_id) return <>{settings}</>;
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-xs font-semibold text-quaternary uppercase">
-          {row.ref_meta_id ? t("Meta") : t("Folder")}
-        </p>
-        {meta && (
-          <div className="mt-2 flex items-center gap-3">
-            <span className="size-9 shrink-0">
-              <TypeIcon code={meta.type} size="fill" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-primary">
-                {meta.name}
-              </p>
-              <p className="truncate text-xs text-tertiary">
-                {meta.code} · {meta.type ?? t("no type")}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-      <Input
-        size="sm"
-        label={row.ref_meta_id ? t("Name in this project") : t("Name")}
-        labelTooltip={
-          row.ref_meta_id
-            ? t("Only how the project lists it; the meta keeps its own name.")
-            : undefined
-        }
-        value={label}
-        onChange={setLabel}
-        onBlur={() =>
-          label.trim() !== (row.label_name ?? "") &&
-          onSave({ label_name: label.trim() || null })
-        }
-        onKeyDown={(e) =>
-          e.key === "Enter" && (e.target as HTMLInputElement).blur()
-        }
-      />
-      <NativeSelect
-        size="sm"
-        label={t("Folder")}
-        value={folder}
-        disabled={busy}
-        onChange={(e) =>
-          onSave({ parent_id: e.target.value ? Number(e.target.value) : null })
-        }
-        options={[{ label: t("Top level"), value: "" }, ...folders]}
-      />
-      {settings}
-    </div>
+    <Input
+      size="sm"
+      label={t("Folder name")}
+      value={label}
+      onChange={setLabel}
+      onBlur={() =>
+        label.trim() !== (row.label_name ?? "") &&
+        onSave({ label_name: label.trim() || null })
+      }
+      onKeyDown={(e) =>
+        e.key === "Enter" && (e.target as HTMLInputElement).blur()
+      }
+    />
   );
 }
 
@@ -1574,7 +1506,7 @@ function MetaSettings({
   const shown = tabs.find((x) => x.id === tab) ?? tabs[0];
 
   return (
-    <div className="border-t border-secondary pt-4">
+    <div>
       <p className="mb-2 text-xs font-semibold text-quaternary uppercase">
         {t("Settings")}
       </p>

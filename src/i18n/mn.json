@@ -3450,5 +3450,6 @@
   "A {type} takes no components here; build it in its own editor.": "{type}-д энд бүрэлдэхүүн нэмэхгүй; өөрийн засварлагч дээр нь бүтээнэ үү.",
   "Drag onto {name}, or click to add it at the end.": "{name} дээр чирэх, эсвэл дарж төгсгөлд нь нэмнэ үү.",
   "Drop to add {item} to {name}": "{item}-г {name}-д нэмэхийн тулд тавина уу",
-  "This grid has no form for its buttons yet. Pick one on an Add button in its editor first.": "Энэ хүснэгтийн товчинд маягт алга байна. Эхлээд засварлагч дээр нь Нэмэх товчинд маягт сонгоно уу."
+  "This grid has no form for its buttons yet. Pick one on an Add button in its editor first.": "Энэ хүснэгтийн товчинд маягт алга байна. Эхлээд засварлагч дээр нь Нэмэх товчинд маягт сонгоно уу.",
+  "Folder name": "Хавтасны нэр"
 }
