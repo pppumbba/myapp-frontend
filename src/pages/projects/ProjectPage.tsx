@@ -18,6 +18,9 @@ import {
   ChevronDownDouble,
   ChevronRight,
   ChevronUpDouble,
+  ChevronLeftDouble,
+  ChevronRightDouble,
+  PuzzlePiece01,
   Edit05,
   Eye,
   Settings01,
@@ -116,6 +119,21 @@ export default function ProjectPage() {
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [leftTab, setLeftTab] = useState<"project" | "components">("project");
+  // Minimized side panels shrink to a rail of icons (kept per browser).
+  const [leftMin, setLeftMin] = useState(
+    () => localStorage.getItem("projectLeftMin") === "1",
+  );
+  const [rightMin, setRightMin] = useState(
+    () => localStorage.getItem("projectRightMin") === "1",
+  );
+  useEffect(
+    () => localStorage.setItem("projectLeftMin", leftMin ? "1" : "0"),
+    [leftMin],
+  );
+  useEffect(
+    () => localStorage.setItem("projectRightMin", rightMin ? "1" : "0"),
+    [rightMin],
+  );
   // A part picked on the design canvas: its properties show in the left panel.
   const [partPicked, setPartPicked] = useState(false);
   const [propsHost, setPropsHost] = useState<HTMLDivElement | null>(null);
@@ -481,12 +499,53 @@ export default function ProjectPage() {
         )
       ) : (
         <div className="flex min-h-0 flex-1">
+          {leftMin && (
+            <nav
+              className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-secondary py-3"
+              aria-label={t("Left panel")}
+            >
+              <ButtonUtility
+                size="sm"
+                color="tertiary"
+                icon={ChevronRightDouble}
+                tooltip={t("Show panel")}
+                tooltipPlacement="right"
+                aria-label={t("Show panel")}
+                onPress={() => setLeftMin(false)}
+              />
+              {(
+                [
+                  { id: "project", label: t("Project"), icon: Folder },
+                  {
+                    id: "components",
+                    label: t("Components"),
+                    icon: PuzzlePiece01,
+                  },
+                ] as const
+              ).map((b) => (
+                <ButtonUtility
+                  key={b.id}
+                  size="sm"
+                  color="tertiary"
+                  icon={b.icon}
+                  tooltip={b.label}
+                  tooltipPlacement="right"
+                  aria-label={b.label}
+                  onPress={() => {
+                    setLeftTab(b.id);
+                    setLeftMin(false);
+                  }}
+                />
+              ))}
+            </nav>
+          )}
           <aside
+            hidden={leftMin}
             className="flex w-72 shrink-0 flex-col border-r border-secondary"
             aria-label={t("Project")}
           >
             <div
-              className="flex shrink-0 border-b border-secondary text-sm font-medium"
+              className="flex h-11 shrink-0 border-b border-secondary text-sm font-medium"
               role="tablist"
               aria-label={t("Left panel")}
             >
@@ -507,6 +566,16 @@ export default function ProjectPage() {
                   {tab === "project" ? t("Project") : t("Components")}
                 </button>
               ))}
+              <div className="flex items-center px-1.5">
+                <ButtonUtility
+                  size="xs"
+                  color="tertiary"
+                  icon={ChevronLeftDouble}
+                  tooltip={t("Minimize panel")}
+                  aria-label={t("Minimize panel")}
+                  onPress={() => setLeftMin(true)}
+                />
+              </div>
             </div>
             {leftTab === "components" ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -698,7 +767,7 @@ export default function ProjectPage() {
           <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary_alt">
             {openTabs.length > 0 && (
               <div
-                className="flex h-10 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
+                className="flex h-11 shrink-0 items-end overflow-x-auto scrollbar-hide border-b border-secondary bg-primary px-1"
                 role="tablist"
                 aria-label={t("Open metas")}
               >
@@ -891,51 +960,74 @@ export default function ProjectPage() {
           </main>
 
           <aside
-            className="flex w-96 shrink-0 flex-row-reverse border-l border-secondary"
+            className={cx(
+              "flex shrink-0 flex-row-reverse border-l border-secondary",
+              rightMin ? "w-12" : "w-96",
+            )}
             aria-label={t("Properties")}
           >
-            {frontMeta && (
+            {
               <div
-                className="flex w-12 shrink-0 flex-col items-center gap-1 border-l border-secondary py-3"
+                className={cx(
+                  "flex w-12 shrink-0 flex-col items-center gap-1 py-3",
+                  !rightMin && "border-l border-secondary",
+                )}
                 role="tablist"
                 aria-label={t("Right panel")}
               >
-                {[
-                  {
-                    id: "settings" as const,
-                    label: t("Settings"),
-                    icon: Settings01,
-                    disabled: false,
-                  },
-                  {
-                    id: "properties" as const,
-                    label: t("Properties"),
-                    icon: Sliders01,
-                    disabled: !partPicked,
-                  },
-                ].map((b) => (
-                  <ButtonUtility
-                    key={b.id}
-                    size="sm"
-                    color="tertiary"
-                    icon={b.icon}
-                    tooltip={
-                      b.disabled ? t("Pick a part on the canvas") : b.label
-                    }
-                    tooltipPlacement="left"
-                    aria-label={b.label}
-                    aria-pressed={showProps === (b.id === "properties")}
-                    isDisabled={b.disabled}
-                    onPress={() => setRightView(b.id)}
-                    className={cx(
-                      showProps === (b.id === "properties") &&
-                        "bg-brand-primary_alt text-fg-brand-primary",
-                    )}
-                  />
-                ))}
+                <ButtonUtility
+                  size="sm"
+                  color="tertiary"
+                  icon={rightMin ? ChevronLeftDouble : ChevronRightDouble}
+                  tooltip={rightMin ? t("Show panel") : t("Minimize panel")}
+                  tooltipPlacement="left"
+                  aria-label={rightMin ? t("Show panel") : t("Minimize panel")}
+                  onPress={() => setRightMin((v) => !v)}
+                />
+                {frontMeta &&
+                  [
+                    {
+                      id: "settings" as const,
+                      label: t("Settings"),
+                      icon: Settings01,
+                      disabled: false,
+                    },
+                    {
+                      id: "properties" as const,
+                      label: t("Properties"),
+                      icon: Sliders01,
+                      disabled: !partPicked,
+                    },
+                  ].map((b) => (
+                    <ButtonUtility
+                      key={b.id}
+                      size="sm"
+                      color="tertiary"
+                      icon={b.icon}
+                      tooltip={
+                        b.disabled ? t("Pick a part on the canvas") : b.label
+                      }
+                      tooltipPlacement="left"
+                      aria-label={b.label}
+                      aria-pressed={showProps === (b.id === "properties")}
+                      isDisabled={b.disabled}
+                      onPress={() => {
+                        setRightView(b.id);
+                        setRightMin(false);
+                      }}
+                      className={cx(
+                        !rightMin &&
+                          showProps === (b.id === "properties") &&
+                          "bg-brand-primary_alt text-fg-brand-primary",
+                      )}
+                    />
+                  ))}
               </div>
-            )}
-            <div className="min-w-0 flex-1 overflow-y-auto p-4">
+            }
+            <div
+              hidden={rightMin}
+              className="min-w-0 flex-1 overflow-y-auto p-4"
+            >
               <div
                 ref={setPropsHost}
                 hidden={!showProps}
@@ -1632,7 +1724,7 @@ function MetaSettings({
   return (
     <div>
       <div
-        className="mb-4 flex border-b border-secondary text-sm font-medium"
+        className="sticky -top-4 z-10 -mx-4 -mt-4 mb-4 flex h-11 border-b border-secondary bg-primary text-sm font-medium"
         role="tablist"
         aria-label={t("Settings")}
       >
@@ -1644,7 +1736,7 @@ function MetaSettings({
             aria-selected={shown.id === x.id}
             onClick={() => setTab(x.id)}
             className={cx(
-              "flex-1 border-b-2 py-2 outline-focus-ring focus-visible:outline-2",
+              "flex-1 border-b-2 py-2.5 outline-focus-ring focus-visible:outline-2",
               shown.id === x.id
                 ? "border-fg-brand-primary_alt text-brand-secondary"
                 : "border-transparent text-tertiary hover:text-secondary",

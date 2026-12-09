@@ -41,7 +41,7 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
   return (
     <>
       {titles.length > 1 && (
-        <div className="flex overflow-x-auto border-b border-secondary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
+        <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex h-11 shrink-0 overflow-x-auto scrollbar-hide border-b border-secondary bg-primary text-sm font-medium" role="tablist" aria-label={t('Properties')}>
           {titles.map((title) => (
             <button
               key={title}
@@ -49,7 +49,7 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
               role="tab"
               aria-selected={active === title}
               onClick={() => setPicked(title)}
-              className={cx('shrink-0 grow border-b-2 px-3 py-2 outline-focus-ring focus-visible:outline-2', active === title ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
+              className={cx('shrink-0 grow border-b-2 px-3 py-2.5 outline-focus-ring focus-visible:outline-2', active === title ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary')}
             >
               {title}
             </button>

@@ -3461,5 +3461,7 @@
   "Drop one to make the grid's toolbar: Add, Edit and Delete open it.": "Нэгийг нь тавьж хүснэгтийн товчны мөрийг үүсгэнэ: Нэмэх, Засах, Устгах үүнийг нээнэ.",
   "{n} more; search to find one.": "Өөр {n}; хайж олно уу.",
   "No form matches.": "Тохирох маягт алга.",
-  "No forms yet.": "Одоогоор маягт алга."
+  "No forms yet.": "Одоогоор маягт алга.",
+  "Show panel": "Самбарыг харуулах",
+  "Minimize panel": "Самбарыг багасгах"
 }
