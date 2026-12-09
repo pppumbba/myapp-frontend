@@ -96,9 +96,50 @@ const NO_PREVIEW = [
   "widget_template",
 ];
 
+/** Mongolian (and Russian) Cyrillic letters in Latin, for codes made from names. */
+const LATIN: Record<string, string> = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ё: "yo",
+  ж: "j",
+  з: "z",
+  и: "i",
+  й: "i",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  ө: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ү: "u",
+  ф: "f",
+  х: "kh",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "sh",
+  ъ: "",
+  ы: "y",
+  ь: "i",
+  э: "e",
+  ю: "yu",
+  я: "ya",
+};
+
+/** A name as snake case letters and digits (Cyrillic written in Latin). */
 const slug = (s: string) =>
   s
     .toLowerCase()
+    .replace(/[а-яёөү]/g, (c) => LATIN[c] ?? "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 
@@ -221,6 +262,7 @@ export default function ProjectPage() {
       if (r.order_number !== index + i + 2)
         await metaApi.updateParam(r.id, { order_number: index + i + 2 });
     setSelected(row.id);
+    setLeftMin(false);
   }
   // A new row named in the tree, in the picked folder (opened, in the folders view).
   function startAdding(type: string) {
@@ -1518,8 +1560,9 @@ const typeGlyph = (code: string): FC<{ className?: string }> =>
 /** A new meta's code, made from its name: its slug ending in the type (grid for a datagrid), unique among taken. */
 function metaCode(name: string, typeCode: string, taken: Set<string>) {
   const suffix = typeCode === "datagrid" ? "grid" : typeCode;
-  const base = slug(name);
-  if (!base) return "";
+  if (!name.trim()) return "";
+  // A name with no letters that make a code (Chinese, emoji…): the type alone, numbered.
+  const base = slug(name) || suffix;
   const code =
     base.endsWith(`_${suffix}`) || base === suffix ? base : `${base}_${suffix}`;
   let unique = code;
