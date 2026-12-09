@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useState, type FormEvent } from 'react';
+import { NarrowSettings } from './SettingRow';
 import { ClockRewind, GitCommit, SwitchHorizontal01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import type { Meta } from '../../lib/metaApi';
@@ -97,6 +98,7 @@ export function VersionsPanel({ meta, onRestored }: { meta: Meta; onRestored: ()
     }
   }
 
+  const narrow = useContext(NarrowSettings);
   const list = versions ?? [];
   const visible = showAll ? list : list.slice(0, 5);
 
@@ -104,8 +106,8 @@ export function VersionsPanel({ meta, onRestored }: { meta: Meta; onRestored: ()
     <section className="mb-8 rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="versions-title">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="flex items-center gap-2">
-          <GitCommit className="size-5 text-fg-quaternary" aria-hidden="true" />
-          <h2 id="versions-title" className="text-md font-semibold text-primary">
+          <GitCommit className={narrow ? 'hidden' : 'size-5 text-fg-quaternary'} aria-hidden="true" />
+          <h2 id="versions-title" className={narrow ? 'sr-only' : 'text-md font-semibold text-primary'}>
             {t("Versions")}
           </h2>
           {versions &&

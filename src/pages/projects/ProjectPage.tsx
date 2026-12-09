@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { InspectorTabsSlot } from "../studio/StudioInspector";
+import { WorkflowDesigner } from "../metas/WorkflowDesigner";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDown,
@@ -19,6 +20,9 @@ import {
   Rows01,
   ChevronDown,
   ChevronDownDouble,
+  ClockRewind,
+  Lock01,
+  Translate01,
   ChevronRight,
   ChevronUpDouble,
   ChevronLeftDouble,
@@ -214,6 +218,8 @@ export default function ProjectPage() {
   const [propsHost, setPropsHost] = useState<HTMLDivElement | null>(null);
   // Slots above the right panel's scroller for its tab bars.
   const [propsTabs, setPropsTabs] = useState<HTMLDivElement | null>(null);
+  // The settings tab shown (kept from meta to meta; falls back to General where it has none).
+  const [settingsTab, setSettingsTab] = useState("general");
   const [settingsTabs, setSettingsTabs] = useState<HTMLDivElement | null>(null);
   // Bumped to let go of the picked part (back to the meta's settings).
   const [unpick, setUnpick] = useState(0);
@@ -233,6 +239,9 @@ export default function ProjectPage() {
   const [canvasOver, setCanvasOver] = useState(false);
   // Per open tab: its parts on the design canvas, or the meta running. Design where it can be.
   const [design, setDesign] = useState<Record<number, boolean>>({});
+  const [flowOn, setFlowOn] = useState<Record<number, boolean>>({});
+  const flowOf = (tid: number, type: string | null | undefined) =>
+    isAdmin && type === "form" && !!flowOn[tid];
   const designOf = (tid: number, type: string | null | undefined) =>
     design[tid] ?? componentsFor(type).length > 0;
   const [closed, setClosed] = useState<Set<number>>(new Set());
@@ -522,6 +531,13 @@ export default function ProjectPage() {
   const frontMeta =
     current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
   const showProps = rightView === "properties" && partPicked && !!frontMeta;
+  // Which rail icon is lit: Properties, a rail settings tab, or Settings for the rest.
+  const on = (id: string) =>
+    id === "properties"
+      ? showProps
+      : id === "settings"
+        ? !showProps && !RAIL_TABS.includes(settingsTab)
+        : !showProps && settingsTab === id;
   const allOpen = folderIds.every((id) => !closed.has(id));
   // What the canvas takes while dragging: a component, or a meta of the project from the tree.
   const dragMetaId =
@@ -1147,17 +1163,31 @@ export default function ProjectPage() {
                     >
                       {[
                         {
-                          on: designOf(selected!, frontMeta.type),
+                          on:
+                            !flowOf(selected!, frontMeta.type) &&
+                            designOf(selected!, frontMeta.type),
                           label: t("Design"),
                           icon: Edit05,
-                          value: true,
+                          value: true as boolean | "flow",
                         },
                         {
-                          on: !designOf(selected!, frontMeta.type),
+                          on:
+                            !flowOf(selected!, frontMeta.type) &&
+                            !designOf(selected!, frontMeta.type),
                           label: t("Preview"),
                           icon: Eye,
-                          value: false,
+                          value: false as boolean | "flow",
                         },
+                        ...(isAdmin && frontMeta.type === "form"
+                          ? [
+                              {
+                                on: flowOf(selected!, frontMeta.type),
+                                label: t("Process flow"),
+                                icon: Dataflow04,
+                                value: "flow" as boolean | "flow",
+                              },
+                            ]
+                          : []),
                       ].map((b) => (
                         <ButtonUtility
                           key={b.label}
@@ -1168,9 +1198,17 @@ export default function ProjectPage() {
                           tooltipPlacement="bottom"
                           aria-label={b.label}
                           aria-pressed={b.on}
-                          onPress={() =>
-                            setDesign((d) => ({ ...d, [selected!]: b.value }))
-                          }
+                          onPress={() => {
+                            setFlowOn((d) => ({
+                              ...d,
+                              [selected!]: b.value === "flow",
+                            }));
+                            if (b.value !== "flow")
+                              setDesign((d) => ({
+                                ...d,
+                                [selected!]: b.value === true,
+                              }));
+                          }}
                           className={cx(
                             b.on && "bg-secondary text-fg-secondary",
                           )}
@@ -1233,7 +1271,17 @@ export default function ProjectPage() {
                         key={`${tid}-${previewKey}`}
                         hidden={tid !== selected}
                       >
-                        {m && designOf(tid, m.type) ? (
+                        {m && m.type === "workflow" ? (
+                          <WorkflowCanvas metaId={m.id} options={options} />
+                        ) : m && flowOf(tid, m.type) ? (
+                          <div className="p-6">
+                            <ProcessFlowPanel
+                              meta={{ ...m } as unknown as Meta}
+                              options={options}
+                              embedded
+                            />
+                          </div>
+                        ) : m && designOf(tid, m.type) ? (
                           <DesignCanvas
                             meta={m}
                             byId={byId}
@@ -1326,15 +1374,64 @@ export default function ProjectPage() {
                         }
                         tooltipPlacement="left"
                         aria-label={b.label}
-                        aria-pressed={showProps === (b.id === "properties")}
+                        aria-pressed={on(b.id)}
                         isDisabled={b.disabled}
                         onPress={() => {
                           setRightView(b.id);
                           setRightMin(false);
+                          if (
+                            b.id === "settings" &&
+                            RAIL_TABS.includes(settingsTab)
+                          )
+                            setSettingsTab("general");
                         }}
                         className={cx(
                           !rightMin &&
-                            showProps === (b.id === "properties") &&
+                            on(b.id) &&
+                            "bg-brand-primary_alt text-fg-brand-primary",
+                        )}
+                      />
+                    ))}
+                  {currentMeta &&
+                    [
+                      { id: "access", label: t("Access"), icon: Lock01 },
+                      ...(!isAdmin ||
+                      ["theme", "menu_style"].includes(currentMeta.type ?? "")
+                        ? []
+                        : [
+                            {
+                              id: "translations",
+                              label: t("Translations"),
+                              icon: Translate01,
+                            },
+                          ]),
+                      ...(isAdmin
+                        ? [
+                            {
+                              id: "versions",
+                              label: t("Versions"),
+                              icon: ClockRewind,
+                            },
+                          ]
+                        : []),
+                    ].map((b) => (
+                      <ButtonUtility
+                        key={b.id}
+                        size="sm"
+                        color="tertiary"
+                        icon={b.icon}
+                        tooltip={b.label}
+                        tooltipPlacement="left"
+                        aria-label={b.label}
+                        aria-pressed={on(b.id)}
+                        onPress={() => {
+                          setRightView("settings");
+                          setRightMin(false);
+                          setSettingsTab(b.id);
+                        }}
+                        className={cx(
+                          !rightMin &&
+                            on(b.id) &&
                             "bg-brand-primary_alt text-fg-brand-primary",
                         )}
                       />
@@ -1375,6 +1472,8 @@ export default function ProjectPage() {
                           <MetaSettings
                             key={currentMeta.id}
                             tabsSlot={settingsTabs}
+                            tab={settingsTab}
+                            setTab={setSettingsTab}
                             metaId={currentMeta.id}
                             types={types}
                             options={options}
@@ -2190,6 +2289,36 @@ const NO_DATA_SOURCE = [
   "project",
 ];
 
+/** A workflow meta on the canvas: its statuses and moves, designed in place. */
+function WorkflowCanvas({
+  metaId,
+  options,
+}: {
+  metaId: number;
+  options: MetaOption[];
+}) {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  useEffect(() => {
+    let live = true;
+    void metaApi.get(metaId).then((m) => live && setMeta(m));
+    return () => {
+      live = false;
+    };
+  }, [metaId]);
+  return (
+    <div className="p-6">
+      {meta ? (
+        <WorkflowDesigner meta={meta} options={options} fill tipped />
+      ) : (
+        <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      )}
+    </div>
+  );
+}
+
+/** Settings shown from the right rail's icons instead of the tab bar. */
+const RAIL_TABS = ["access", "translations", "versions"];
+
 /** The meta's own settings, as on its page: its name and tags, data source, and links and access. */
 function MetaSettings({
   metaId,
@@ -2197,7 +2326,12 @@ function MetaSettings({
   options,
   onSaved,
   tabsSlot,
+  tab,
+  setTab,
 }: {
+  /** The tab shown; the page's rail can pick Translations or Versions. */
+  tab: string;
+  setTab: (tab: string) => void;
   /** Where its tab bar is drawn (above the scroller); inline when null. */
   tabsSlot: HTMLElement | null;
   metaId: number;
@@ -2208,7 +2342,6 @@ function MetaSettings({
   const { isAdmin } = useAuth();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState("general");
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -2287,21 +2420,16 @@ function MetaSettings({
           panel("phone", t("Phone app"), <MobileSettingsPanel meta={meta} />),
         ]
       : []),
-    ...(isAdmin && code === "form"
-      ? [
-          panel(
-            "process-flow",
-            t("Process flow"),
-            <ProcessFlowPanel meta={meta} options={options} />,
-          ),
-        ]
-      : []),
     ...(isAdmin && code === "structure"
       ? [
           panel(
             "table",
             t("Table"),
-            <StructurePanel key={meta.table_name ?? ""} meta={meta} />,
+            <StructurePanel
+              key={meta.table_name ?? ""}
+              meta={meta}
+              onTableChanged={reload}
+            />,
           ),
         ]
       : []),
@@ -2365,71 +2493,60 @@ function MetaSettings({
         ]
       : []),
   ];
-  // Three tabs; the rest under More (its tab named after the one picked there).
-  const [main, extra] = [tabs.slice(0, 3), tabs.slice(3)];
-  const moreItems = [
-    ...extra.map((x) => ({ id: x.id, label: x.label })),
-    ...more,
+  // Every section is a tab; the bar scrolls sideways (no scrollbar, no band).
+  const barItems = [
+    ...tabs
+      .filter((x) => !RAIL_TABS.includes(x.id))
+      .map((x) => ({ id: x.id, label: x.label })),
+    ...more.filter((x) => !RAIL_TABS.includes(x.id)),
   ];
-  const picked = moreItems.find((x) => x.id === tab);
-  const shown = tabs.find((x) => x.id === tab) ?? (picked ? null : tabs[0]);
+  const shown =
+    tabs.find((x) => x.id === tab) ??
+    (more.some((x) => x.id === tab) || RAIL_TABS.includes(tab)
+      ? null
+      : tabs[0]);
   const shownPanel = more.find((x) => x.id === tab);
-  const tabClass = (on: boolean) =>
-    cx(
-      "flex-1 truncate border-b-2 px-1 py-2.5 outline-focus-ring focus-visible:outline-2",
-      on
-        ? "border-fg-brand-primary_alt text-brand-secondary"
-        : "border-transparent text-tertiary hover:text-secondary",
-    );
+  const activeId = shownPanel?.id ?? shown?.id;
 
   const bar = (
     <div
       className={cx(
-        "flex h-11 border-b border-secondary bg-primary text-sm font-medium",
+        "flex h-11 overflow-x-auto scrollbar-hide border-b border-secondary bg-primary text-sm font-medium",
         !tabsSlot && "sticky -top-4 z-10 -mx-4 -mt-4 mb-4",
       )}
       role="tablist"
       aria-label={t("Settings")}
       data-no-rubber-band
+      // A mouse wheel scrolls the bar sideways.
+      onWheel={(e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX))
+          e.currentTarget.scrollLeft += e.deltaY;
+      }}
     >
-      {main.map((x) => (
+      {barItems.map((x) => (
         <button
           key={x.id}
           type="button"
           role="tab"
-          aria-selected={shown?.id === x.id}
-          onClick={() => setTab(x.id)}
-          className={tabClass(shown?.id === x.id)}
+          aria-selected={activeId === x.id}
+          onClick={(e) => {
+            setTab(x.id);
+            e.currentTarget.scrollIntoView({
+              block: "nearest",
+              inline: "nearest",
+              behavior: "smooth",
+            });
+          }}
+          className={cx(
+            "shrink-0 grow border-b-2 px-3 py-2.5 whitespace-nowrap outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2",
+            activeId === x.id
+              ? "border-fg-brand-primary_alt text-brand-secondary"
+              : "border-transparent text-tertiary hover:text-secondary",
+          )}
         >
           {x.label}
         </button>
       ))}
-      {moreItems.length > 0 && (
-        <Dropdown.Root>
-          <AriaButton
-            aria-label={t("More settings")}
-            className={cx(
-              tabClass(!!picked),
-              "flex items-center justify-center gap-1",
-            )}
-          >
-            <span className="truncate">{picked?.label ?? t("More")}</span>
-            <ChevronDown className="size-4 shrink-0" />
-          </AriaButton>
-          <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
-            <Dropdown.Menu
-              aria-label={t("More settings")}
-              selectionMode="single"
-              selectedKeys={picked ? [picked.id] : []}
-              onAction={(key) => setTab(String(key))}
-            >
-              {moreItems.map((x) => (
-                <Dropdown.Item key={x.id} id={x.id} label={x.label} />
-              ))}
-            </Dropdown.Menu>
-          </Dropdown.Popover>
-        </Dropdown.Root>
-      )}
     </div>
   );
   return (

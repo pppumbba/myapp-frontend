@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_ROW_HEIGHT, ROW_HEIGHT_LABELS, rowHeightOf, type RowHeight } from '../../render/rowHeight';
 import { Link } from 'react-router-dom';
 import { Bold01, CheckCircle, Download01, Italic01, MagicWand01, Plus, Trash01, Underline01, Upload01 } from '@untitledui/icons';
@@ -29,7 +29,7 @@ import { appImageApi, type AppImageKind, type AppImagePaths } from '../../lib/ap
 import { AppImage } from '../../components/AppArt';
 import { cx } from '@/utils/cx';
 import { t, tLabels } from '@/i18n';
-import { SettingRow } from './SettingRow';
+import { NarrowSettings, SettingRow } from './SettingRow';
 import { TAB_STYLES, tabStyleOf, type TabStyle } from '../../render/tabStyle';
 import { SaveButton } from '@/components/SaveButton';
 
@@ -59,7 +59,8 @@ function useParams(metaId: number) {
 const fieldSources = (params: MetaParam[]) =>
   params.filter((p) => p.data_type !== 'detail' && p.data_type !== 'subgrid').map((p) => ({ id: p.field_path, label: t('{field} (this row)', { field: p.label_name || p.field_path }) }));
 
-function Panel({ title, description, actions, children }: { title: string; description: string; actions?: ReactNode; children: ReactNode }) {
+function Panel({ title, description, actions, children, bare = false }: { title: string; description: string; actions?: ReactNode; children: ReactNode; /** Only the settings (a narrow side panel). */ bare?: boolean }) {
+  if (bare) return <div aria-label={title}>{children}</div>;
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-label={title}>
       <div className="flex flex-col gap-3 border-b border-secondary px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
@@ -82,6 +83,31 @@ function SavedPreview({ metaId, render }: { metaId: number; render: (def: MetaDe
       <p className="mb-2 text-sm font-medium text-secondary">{t('Preview (saved settings)')}</p>
       {def ? render(def) : <div className="h-48 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />}
     </div>
+  );
+}
+
+/** In a narrow side panel: `save` runs shortly after `state` stops changing while dirty, and at once on leaving. */
+function useAutoSave(on: boolean, state: string, dirty: boolean, save: () => void) {
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!on || !dirty) return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      saveRef.current();
+    }, 800);
+  }, [on, state]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      if (timer.current === undefined) return;
+      window.clearTimeout(timer.current);
+      if (dirtyRef.current) saveRef.current();
+    },
+    [],
   );
 }
 
@@ -112,6 +138,46 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
   const [saved, setSaved] = useState(() => JSON.stringify(drill));
   const { busy, error, run } = useSaving();
   const dirty = JSON.stringify(drill) !== saved;
+  // A narrow side panel: no heading or Save button; a change saves by itself shortly after (and on leaving).
+  const narrow = useContext(NarrowSettings);
+  const latest = useRef(drill);
+  latest.current = drill;
+  const timer = useRef<number | undefined>(undefined);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const saveNow = (value: Drilldown | null) => {
+    if (JSON.stringify(value) === savedRef.current) return;
+    void run(async () => {
+      await saveConfig(meta.id, { drilldown: value });
+      setSaved(JSON.stringify(value));
+    });
+  };
+  useEffect(() => {
+    if (!narrow || !dirty) return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      saveNow(latest.current);
+    }, 800);
+  }, [narrow, drill]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      if (timer.current === undefined) return;
+      window.clearTimeout(timer.current);
+      saveNow(latest.current);
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  if (narrow)
+    return (
+      <div className="space-y-3">
+        {error && <Alert>{error}</Alert>}
+        <div className="divide-y divide-secondary">
+          <DrilldownEditor value={drill} onChange={setDrill} options={options} sources={fieldSources(params ?? [])} selfId={meta.id} withLabel rows />
+        </div>
+      </div>
+    );
 
   return (
     <Panel
@@ -637,9 +703,17 @@ export function TabsSettingsPanel({ meta }: { meta: Meta }) {
   const [style, setStyle] = useState<TabStyle>(tabStyleOf(meta.json_config?.tab_style));
   const [saved, setSaved] = useState(style);
   const { busy, error, run } = useSaving();
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, style, style !== saved, () =>
+    void run(async () => {
+      await saveConfig(meta.id, { tab_style: style === 'underline' ? null : style });
+      setSaved(style);
+    }),
+  );
 
   return (
     <Panel
+      bare={narrow}
       title={t('Tab style')}
       description={t('How the tabs are drawn.')}
       actions={
@@ -776,9 +850,12 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
     });
 
   const hours = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: hourLabel((from + i) % 24) }));
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, state, dirty, () => void save());
 
   return (
     <Panel
+      bare={narrow}
       title={t('Calendar')}
       description={t('Which fields place each record on the calendar, what its bar says and its colour.')}
       actions={
@@ -828,7 +905,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
                     return (
                       <div key={r.value} className="flex items-center gap-3">
                         <span style={swatchFor(colors, r.value).style} className={cx('size-3 shrink-0 rounded-full', swatchFor(colors, r.value).dot)} aria-hidden="true" />
-                        <span className="w-36 shrink-0 truncate text-sm font-medium text-secondary">{r.label}</span>
+                        <span className={cx('shrink-0 truncate text-sm font-medium text-secondary', narrow ? 'w-20' : 'w-36')}>{r.label}</span>
                         <NativeSelect
                           className="min-w-0 flex-1"
                           aria-label={t('Colour for {value}', { value: r.label })}
@@ -891,6 +968,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
           <SettingRow title={t('Hours shown')} hint={t('In the week and day views. Records outside them widen the range.')}>
             <div className="flex items-center gap-2">
               <NativeSelect
+                className="min-w-0 flex-1"
                 aria-label={t('From')}
                 value={dayStart}
                 onChange={(e) => setDayStart(e.target.value)}
@@ -898,6 +976,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
               />
               <span className="text-sm text-tertiary">{t('to')}</span>
               <NativeSelect
+                className="min-w-0 flex-1"
                 aria-label={t('To')}
                 value={dayEnd}
                 onChange={(e) => setDayEnd(e.target.value)}
@@ -917,6 +996,49 @@ export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
   const [saved, setSaved] = useState(layout);
   const { busy, error, run } = useSaving();
   const filters = (params ?? []).filter((p) => p.is_criteria);
+  // A narrow side panel: only where the filters sit, a row each, saved as it's picked.
+  const narrow = useContext(NarrowSettings);
+  if (narrow) {
+    const pick = (value: string) => {
+      setLayout(value);
+      if (value !== saved)
+        void run(async () => {
+          await saveConfig(meta.id, { filter_layout: value });
+          setSaved(value);
+        });
+    };
+    return (
+      <div className="space-y-3">
+        {error && <Alert>{error}</Alert>}
+        <div role="radiogroup" aria-label={t('Where the filters sit')} className="divide-y divide-secondary overflow-hidden rounded-lg ring-1 ring-secondary">
+          {FILTER_LAYOUTS.map((l) => {
+            const on = layout === l.value;
+            return (
+              <button
+                key={l.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={busy}
+                onClick={() => pick(l.value)}
+                title={t(l.hint)}
+                className={cx(
+                  'flex w-full items-center gap-3 px-3 py-2.5 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+                  on ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover',
+                )}
+              >
+                <span className="w-16 shrink-0">
+                  <FilterLayoutSketch layout={l.value} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{t(l.label)}</span>
+                {on && <CheckCircle className="size-5 shrink-0 text-fg-brand-primary" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Panel
@@ -1090,9 +1212,12 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
       });
       setSaved(state);
     });
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, state, dirty, () => void save());
 
   return (
     <Panel
+      bare={narrow}
       title={t('Layout')}
       description={`${t('How the grid shows its records, and its size.')} ${nested ? t('Rows open their nested subgrid.') : t('To open a subgrid inside each row, give it {code}.', { code: '{ "display": "nested" }' })}`}
       actions={
@@ -1107,6 +1232,9 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
       <div className="divide-y divide-secondary">
+        {/* Not in a narrow side panel. */}
+        {!narrow && (
+          <>
         <SettingRow title={t('Show records as')} hint={t('Cards and tiles show each record as a widget.')}>
           <NativeSelect
             aria-label={t('Show records as')}
@@ -1128,6 +1256,8 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
             ))}
           </div>
         </SettingRow>
+          </>
+        )}
         {(view !== 'table' || otherViews.length > 0) && (
           <div className="py-5">
             <RecordSlotsEditor meta={meta} params={params} />
@@ -1209,9 +1339,18 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
   const { busy, error, run } = useSaving();
   const dirty = JSON.stringify([printId, saveAndAdd, layout]) !== saved;
   const reports = options.filter((o) => o.type === 'report');
+  const formState = JSON.stringify([printId, saveAndAdd, layout]);
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, formState, dirty, () =>
+    void run(async () => {
+      await saveConfig(meta.id, { print_meta_id: printId ? Number(printId) : null, save_and_add: saveAndAdd, layout: layout || null });
+      setSaved(formState);
+    }),
+  );
 
   return (
     <Panel
+      bare={narrow}
       title={t('Layout and buttons')}
       description={t('Field layout and extra buttons.')}
       actions={
@@ -1354,6 +1493,7 @@ function MenuSettingsSketch({ settings, side }: { settings: MenuSettings; side: 
  * (menu_style_meta_id), and its side (menu_side), saved as soon as they are picked.
  */
 export function AppSettingsPanel({ meta }: { meta: Meta }) {
+  const narrow = useContext(NarrowSettings);
   const [style, setStyle] = useState<MenuStyle>(menuStyleOf(meta.json_config?.menu_style));
   const [customId, setCustomId] = useState<number | null>(Number(meta.json_config?.menu_style_meta_id) || null);
   const [side, setSide] = useState<MenuSide>(menuSideOf(meta.json_config?.menu_side));
@@ -1411,7 +1551,7 @@ export function AppSettingsPanel({ meta }: { meta: Meta }) {
     );
 
   return (
-    <Panel title={t('App menu')} description={t('Where the menu sits. Phones use the top bar.')}>
+    <Panel bare={narrow} title={t('App menu')} description={t('Where the menu sits. Phones use the top bar.')}>
       {error && (
         <div className="mb-4">
           <Alert>{error}</Alert>
@@ -1481,6 +1621,7 @@ const packageIdFor = (code: string) =>
  * inside the app and on its tile, metas.image_path), and its card cover (metas.cover_path).
  */
 export function AppPicturePanel({ meta }: { meta: Meta }) {
+  const narrow = useContext(NarrowSettings);
   const [config, setConfig] = useState<Record<string, unknown>>(meta.json_config ?? {});
   const [paths, setPaths] = useState<AppImagePaths>({ image_path: meta.image_path ?? null, cover_path: meta.cover_path ?? null, background_path: null });
   const [busy, setBusy] = useState<AppImageKind | null>(null);
@@ -1510,7 +1651,7 @@ export function AppPicturePanel({ meta }: { meta: Meta }) {
     });
 
   return (
-    <Panel title={t('Pictures')} description={t('The app’s logo and its card cover. The background behind its screens comes with its menu style.')}>
+    <Panel bare={narrow} title={t('Pictures')} description={t('The app’s logo and its card cover. The background behind its screens comes with its menu style.')}>
       <div className="divide-y divide-secondary">
         <AppPictureRow
           kind="icon"
@@ -1703,14 +1844,20 @@ export function MobileSettingsPanel({ meta }: { meta: Meta }) {
   const { busy, error, run } = useSaving();
   const validId = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(packageId);
 
+  const mobileState = JSON.stringify([enabled, name, packageId, color, icon]);
+  const [mobileSaved, setMobileSaved] = useState(mobileState);
   const save = () =>
     void run(async () => {
       await saveConfig(meta.id, { mobile: { enabled, name: name.trim() || null, package_id: packageId.trim(), color, icon } satisfies MobileSettings });
       setLive(enabled);
+      setMobileSaved(mobileState);
     });
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, mobileState, mobileState !== mobileSaved && !(enabled && !validId), save);
 
   return (
     <Panel
+      bare={narrow}
       title={t('Phone app')}
       description={t('Build this app as its own Android app.')}
       actions={
@@ -1726,6 +1873,11 @@ export function MobileSettingsPanel({ meta }: { meta: Meta }) {
         </div>
       }
     >
+      {narrow && live && (
+        <a href={mobilePreviewUrl(meta.id)} target="_blank" rel="noreferrer" className="mb-3 inline-block text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover">
+          {t('Open phone preview')}
+        </a>
+      )}
       {error && (
         <div className="mb-4">
           <Alert>{error}</Alert>
@@ -1969,8 +2121,12 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
       setSaved(state);
     });
 
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, state, dirty && !problems.some(Boolean), () => void save());
+
   return (
     <Panel
+      bare={narrow}
       title={t('Styles')}
       description={t('Make a column or the whole row bold, italic or coloured when a row meets a condition. Later rules win where they clash.')}
       actions={
@@ -1989,8 +2145,9 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
         {rules.map((r, i) => {
           const formats = [r.bold && 'bold', r.italic && 'italic', r.underline && 'underline'].filter(Boolean) as string[];
           return (
-            <div key={i} className="rounded-lg bg-secondary_subtle p-3 ring-1 ring-secondary">
-              <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
+            <div key={i} className="relative rounded-lg bg-secondary_subtle p-3 ring-1 ring-secondary">
+              {/* A narrow side panel stacks it all; the remove button sits in the corner. */}
+              <div className={narrow ? 'grid gap-3' : 'grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)_auto]'}>
                 <NativeSelect
                   label={t('Applies to')}
                   value={r.field ?? ''}
@@ -2008,10 +2165,16 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
                   isInvalid={!!problems[i]}
                   hint={problems[i] ?? undefined}
                 />
-                <IconAction icon={Trash01} danger label={t('Remove this rule')} onPress={() => setRules((list) => list.filter((_, j) => j !== i))} className="self-end sm:mb-1.5" />
+                <IconAction
+                  icon={Trash01}
+                  danger
+                  label={t('Remove this rule')}
+                  onPress={() => setRules((list) => list.filter((_, j) => j !== i))}
+                  className={narrow ? 'absolute top-2 right-2' : 'self-end sm:mb-1.5'}
+                />
               </div>
-              <div className="mt-3 flex flex-wrap items-end gap-3">
-                <div>
+              <div className={narrow ? 'mt-3 grid grid-cols-2 gap-3' : 'mt-3 flex flex-wrap items-end gap-3'}>
+                <div className={narrow ? 'col-span-2' : undefined}>
                   <p className="mb-1.5 text-sm font-medium text-secondary">{t('Text')}</p>
                   <ButtonGroup
                     size="sm"
@@ -2028,14 +2191,14 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
                     <ButtonGroupItem id="underline" iconLeading={Underline01} aria-label={t('Underline')} />
                   </ButtonGroup>
                 </div>
-                <div className="w-36">
+                <div className={narrow ? 'min-w-0' : 'w-36'}>
                   <StyleColorSelect label={t('Text colour')} value={r.color} onChange={(color) => change(i, { color })} />
                 </div>
-                <div className="w-36">
+                <div className={narrow ? 'min-w-0' : 'w-36'}>
                   <StyleColorSelect label={t('Background')} value={r.background} onChange={(background) => change(i, { background })} />
                 </div>
                 {/* How a styled cell looks. */}
-                <span className={cx('flex h-10 items-center rounded-md bg-primary px-3 text-sm text-secondary tabular-nums ring-1 ring-secondary', ruleClasses(r))}>
+                <span className={cx('flex h-10 items-center rounded-md bg-primary px-3 text-sm text-secondary tabular-nums ring-1 ring-secondary', narrow && 'col-span-2', ruleClasses(r))}>
                   {t('Sample 1,250,000')}
                 </span>
               </div>

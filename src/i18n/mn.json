@@ -3479,5 +3479,14 @@
   "Draws it differently from its data type.": "Өгөгдлийн төрлөөс өөрөөр зурна.",
   "How this field takes its value when a consolidate button merges records into this form.": "Нэгтгэх товч бичлэгүүдийг энэ маягт руу нэгтгэхэд энэ талбар утгаа хэрхэн авах.",
   "Changes save by themselves.": "Өөрчлөлт өөрөө хадгалагдана.",
-  "Not saved": "Хадгалагдаагүй"
+  "Not saved": "Хадгалагдаагүй",
+  "Not translated": "Орчуулаагүй",
+  "Translated": "Орчуулсан",
+  "Find a column": "Багана хайх",
+  "To apply": "Хэрэгжүүлэх",
+  "Up to date": "Шинэчлэгдсэн",
+  "Required {name}": "{name} заавал",
+  "The table name could not be saved.": "Хүснэгтийн нэрийг хадгалж чадсангүй.",
+  "Double-click the canvas to add a step.": "Алхам нэмэхийн тулд талбар дээр давхар дарна уу.",
+  "Double-click an empty spot to add a step.": "Хоосон хэсэгт давхар дарж алхам нэмнэ."
 }

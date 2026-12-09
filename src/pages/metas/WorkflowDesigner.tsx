@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Plus } from '@untitledui/icons';
+import { HelpCircle, Plus } from '@untitledui/icons';
+import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { ApiError } from '../../lib/api';
 import type { Meta, MetaOption } from '../../lib/metaApi';
 import { workflowApi, type Point, type WfmStatus, type WfmTransition, type WorkflowLayout } from '../../lib/workflowApi';
@@ -45,7 +46,7 @@ const defaultSpot = (i: number): Point => ({ x: 130 + (i % 4) * 220, y: 50 + Mat
  * edit it. Positions are saved in the workflow meta's json_config.layout.
  */
 /** fill: the canvas takes the window's height (a full-size modal) instead of a fixed one. */
-export function WorkflowDesigner({ meta, options, fill = false }: { meta: Meta; options: MetaOption[]; fill?: boolean }) {
+export function WorkflowDesigner({ meta, options, fill = false, tipped = false }: { meta: Meta; options: MetaOption[]; fill?: boolean; /** The how-to as a tip beside the title instead of a line under it. */ tipped?: boolean }) {
   const [statuses, setStatuses] = useState<WfmStatus[]>([]);
   const [transitions, setTransitions] = useState<WfmTransition[]>([]);
   const [layout, setLayout] = useState<WorkflowLayout>({});
@@ -197,12 +198,24 @@ export function WorkflowDesigner({ meta, options, fill = false }: { meta: Meta; 
     <section aria-labelledby="workflow-heading">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="workflow-heading" className="text-lg font-semibold text-primary">
+          <h2 id="workflow-heading" className="flex items-center gap-2 text-lg font-semibold text-primary">
             {t("Workflow")}
+            {tipped && (
+              <Tooltip title={t("Drag boxes to arrange them. Drag from a box’s dot onto another box to add a transition. Double-click a box or an arrow to edit it.")} placement="bottom">
+                <TooltipTrigger
+                  aria-label={t('How to use the canvas')}
+                  className="cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover"
+                >
+                  <HelpCircle className="size-4" />
+                </TooltipTrigger>
+              </Tooltip>
+            )}
           </h2>
-          <p className="text-sm text-tertiary">
-            {t("Drag boxes to arrange them. Drag from a box’s dot onto another box to add a transition. Double-click a box or an arrow to edit it.")}
-          </p>
+          {!tipped && (
+            <p className="text-sm text-tertiary">
+              {t("Drag boxes to arrange them. Drag from a box’s dot onto another box to add a transition. Double-click a box or an arrow to edit it.")}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {saved && <span className="text-xs text-tertiary">{saved === 'saving' ? t("Saving layout…") : t("Layout saved")}</span>}

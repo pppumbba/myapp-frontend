@@ -1,8 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ChevronDown, LinkExternal01, Plus } from '@untitledui/icons';
-import { Button as AriaButton } from 'react-aria-components';
-import { Dropdown } from '@/components/base/dropdown/dropdown';
+import { ArrowRight, LinkExternal01, Plus } from '@untitledui/icons';
 import { ComboField } from '../../components/ComboField';
 import { AutonumberEditor } from '../metas/AutonumberEditor';
 import { FormulaInput, GroupInput, GROUP_TYPES, NOT_CALCULATED, renderTypeChoices } from '../metas/MetaParamsPanel';
@@ -50,35 +48,37 @@ export function InspectorTabs({ children }: { children: ReactNode }) {
   const remove = useCallback((title: string) => setTitles((list) => list.filter((x) => x !== title)), []);
   const active = picked && titles.includes(picked) ? picked : (titles[0] ?? null);
   const value = useMemo(() => ({ active, add, remove }), [active, add, remove]);
-  const main = titles.length > 4 ? titles.slice(0, 3) : titles;
-  const more = titles.length > 4 ? titles.slice(3) : [];
-  const inMore = !!active && more.includes(active);
-  const tabClass = (on: boolean) =>
-    cx('min-w-0 flex-1 truncate border-b-2 px-1 py-2.5 outline-focus-ring focus-visible:outline-2', on ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary');
   return (
     <>
       {titles.length > 1 && withSlot(slot,
-        <div className={cx('flex h-11 shrink-0 border-b border-secondary bg-primary text-sm font-medium', !slot && 'sticky -top-4 z-10 -mx-4 -mt-4')} role="tablist" aria-label={t('Properties')} data-no-rubber-band>
-          {main.map((title) => (
-            <button key={title} type="button" role="tab" aria-selected={active === title} onClick={() => setPicked(title)} className={tabClass(active === title)}>
+        // Every section is a tab; the bar scrolls sideways (no scrollbar, no band; a mouse wheel scrolls it).
+        <div
+          className={cx('flex h-11 shrink-0 overflow-x-auto scrollbar-hide border-b border-secondary bg-primary text-sm font-medium', !slot && 'sticky -top-4 z-10 -mx-4 -mt-4')}
+          role="tablist"
+          aria-label={t('Properties')}
+          data-no-rubber-band
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+        >
+          {titles.map((title) => (
+            <button
+              key={title}
+              type="button"
+              role="tab"
+              aria-selected={active === title}
+              onClick={(e) => {
+                setPicked(title);
+                e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+              }}
+              className={cx(
+                'shrink-0 grow border-b-2 px-3 py-2.5 whitespace-nowrap outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+                active === title ? 'border-fg-brand-primary_alt text-brand-secondary' : 'border-transparent text-tertiary hover:text-secondary',
+              )}
+            >
               {title}
             </button>
           ))}
-          {more.length > 0 && (
-            <Dropdown.Root>
-              <AriaButton aria-label={t('More properties')} className={cx(tabClass(inMore), 'flex items-center justify-center gap-1')}>
-                <span className="truncate">{inMore ? active : t('More')}</span>
-                <ChevronDown className="size-4 shrink-0" />
-              </AriaButton>
-              <Dropdown.Popover placement="bottom end" className="max-h-96 w-56">
-                <Dropdown.Menu aria-label={t('More properties')} selectionMode="single" selectedKeys={inMore && active ? [active] : []} onAction={(key) => setPicked(String(key))}>
-                  {more.map((title) => (
-                    <Dropdown.Item key={title} id={title} label={title} />
-                  ))}
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown.Root>
-          )}
         </div>,
       )}
       <SectionTabs.Provider value={value}>{children}</SectionTabs.Provider>
@@ -108,11 +108,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function TargetPicker({ label, targets, types, value, onChange, hint, exclude }: { label: string; targets: Target[]; types?: string[]; value: string; onChange: (v: string) => void; hint?: string; exclude?: string }) {
+function TargetPicker({ label, targets, types, value, onChange, hint, warning, exclude }: { label: string; targets: Target[]; types?: string[]; value: string; onChange: (v: string) => void; hint?: string; warning?: string; exclude?: string }) {
   const items = targets
     .filter((o) => o.value !== exclude && (!types || types.includes(o.type)))
     .map((o) => ({ value: o.value, name: o.label, type: o.type }));
-  return <MetaLookupField label={label} size="sm" items={items} value={value} onChange={onChange} hint={hint} />;
+  return <MetaLookupField label={label} size="sm" items={items} value={value} onChange={onChange} hint={warning} labelTooltip={hint} />;
 }
 
 /** The app or the screen being designed, when nothing on the canvas is picked. */
@@ -122,7 +122,7 @@ export function MetaInspector({ mode, typeName, meta, isNew, onChange }: { mode:
       <Section title={t('This {type}', { type: typeName })}>
         {isNew && <Badge type="color" size="sm" color="brand">{t('New: made with the next Save')}</Badge>}
         <Input label={t('Name')} size="sm" value={meta.name} onChange={(name) => onChange({ name })} />
-        <Input label={t('Title shown')} size="sm" value={meta.label_name ?? ''} onChange={(v) => onChange({ label_name: v || null })} hint={t('Left empty, the name is shown.')} />
+        <Input label={t('Title shown')} size="sm" value={meta.label_name ?? ''} onChange={(v) => onChange({ label_name: v || null })} tooltip={t('Left empty, the name is shown.')} />
         <Input
           label={t('Code')}
           size="sm"
@@ -130,10 +130,10 @@ export function MetaInspector({ mode, typeName, meta, isNew, onChange }: { mode:
           isDisabled={!isNew}
           onChange={(code) => onChange({ code })}
           placeholder={isNew ? t('Made from the name') : undefined}
-          hint={isNew ? t('Unique; letters, digits and _.') : t('Set when it was made.')}
+          tooltip={isNew ? t('Unique; letters, digits and _.') : t('Set when it was made.')}
         />
         {(mode === 'datagrid' || mode === 'form') && (
-          <Input label={t('Table')} size="sm" value={meta.table_name ?? ''} onChange={(v) => onChange({ table_name: v || null })} hint={t('Where its records are read and saved.')} />
+          <Input label={t('Table')} size="sm" value={meta.table_name ?? ''} onChange={(v) => onChange({ table_name: v || null })} tooltip={t('Where its records are read and saved.')} />
         )}
         <TextArea label={t('Description')} rows={3} value={meta.description ?? ''} onChange={(v) => onChange({ description: v || null })} />
         <Toggle label={t('Active')} isSelected={meta.is_active} onChange={(is_active) => onChange({ is_active })} />
@@ -164,7 +164,8 @@ function JsonField({ label, hint, value, onChange }: { label: string; hint: stri
       value={text}
       isInvalid={bad}
       textAreaClassName="font-mono text-sm"
-      hint={bad ? t('This is not valid JSON yet.') : hint}
+      hint={bad ? t('This is not valid JSON yet.') : undefined}
+      tooltip={hint}
       onChange={(v) => {
         setText(v);
         if (!v.trim()) {
@@ -255,7 +256,7 @@ export function ParamInspector({
           size="sm"
           value={v.field_path ?? ''}
           onChange={(f) => onChange({ field_path: f, param_name: f })}
-          hint={field ? t('The column in the table.') : undefined}
+          tooltip={field ? t('The column in the table.') : undefined}
         />
         {node.id ? <p className="text-xs text-quaternary">{t('Saved as param #{id}', { id: node.id })}</p> : <Badge type="color" size="sm" color="brand">{t('New: saved with the next Save')}</Badge>}
       </Section>
@@ -313,7 +314,7 @@ export function ParamInspector({
                 const { options: _old, ...rest } = config;
                 onChange({ json_config: rows.length ? { ...rest, options: rows } : Object.keys(rest).length ? rest : null });
               }}
-              hint={t('One choice per line; empty for free input.')}
+              tooltip={t('One choice per line; empty for free input.')}
             />
           )}
         </Section>
@@ -348,18 +349,18 @@ export function ParamInspector({
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle label={t('Filter by it')} isSelected={!!v.is_criteria} onChange={(is_criteria) => onChange({ is_criteria })} />
           {v.is_criteria && (
-            <Toggle label={t('Required filter')} hint={t('No records show until it has a value.')} isSelected={!!v.is_mandatory_criteria} onChange={(is_mandatory_criteria) => onChange({ is_mandatory_criteria })} />
+            <Toggle label={t('Required filter')} tooltip={t('No records show until it has a value.')} isSelected={!!v.is_mandatory_criteria} onChange={(is_mandatory_criteria) => onChange({ is_mandatory_criteria })} />
           )}
-          <Toggle label={t('Names the record')} hint={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
-          <Toggle label={t('Primary key')} hint={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
+          <Toggle label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
           <Toggle
             label={t('Parent of the record')}
-            hint={t('Holds the id of the record it sits under: the grid shows a tree.')}
+            tooltip={t('Holds the id of the record it sits under: the grid shows a tree.')}
             isSelected={!!v.is_parent}
             onChange={(is_parent) => onChange({ is_parent })}
           />
           <Input label={t('Width (px)')} size="sm" type="number" value={v.column_width ?? ''} onChange={(w) => onChange({ column_width: w || null })} />
-          <Input label={t('Format')} size="sm" value={v.data_mask ?? ''} onChange={(m) => onChange({ data_mask: m || null })} hint={t('e.g. #,##0.00')} />
+          <Input label={t('Format')} size="sm" value={v.data_mask ?? ''} onChange={(m) => onChange({ data_mask: m || null })} tooltip={t('e.g. #,##0.00')} />
         </Section>
       )}
 
@@ -368,9 +369,9 @@ export function ParamInspector({
           <Toggle label={t('Required')} isSelected={!!v.is_required} onChange={(is_required) => onChange({ is_required })} />
           <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
-          <Toggle label={t('Primary key')} hint={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
-          <Toggle label={t('Names the record')} hint={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
-          <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} hint={t('{today}, {user_id} and session values work here.')} />
+          <Toggle label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
+          <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} tooltip={t('{today}, {user_id} and session values work here.')} />
           {['integer', 'decimal', 'date', 'datetime', 'time'].includes(v.data_type ?? '') && (
             <div className="grid grid-cols-2 gap-3">
               <Input label={t('Min')} size="sm" value={v.min_value ?? ''} onChange={(m) => onChange({ min_value: m || null })} />
@@ -390,19 +391,19 @@ export function ParamInspector({
             items={renderTypeChoices(v.render_type ?? '')}
             value={v.render_type ?? ''}
             onChange={(render_type) => onChange({ render_type: render_type || null })}
-            hint={t('Draws it differently from its data type.')}
+            labelTooltip={t('Draws it differently from its data type.')}
           />
           {mode === 'datagrid' && <IconPicker label={t('Icon')} size="sm" icons={MENU_ICONS} value={v.icon_cls} onChange={(icon_cls) => onChange({ icon_cls })} />}
           {mode === 'datagrid' && (
-            <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} hint={t('{today}, {user_id} and session values work here.')} />
+            <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} tooltip={t('{today}, {user_id} and session values work here.')} />
           )}
         </Section>
       )}
 
       {field && v.is_select && (
         <Section title={t('Lookup')}>
-          <Input label={t('Shows field')} size="sm" value={v.display_field ?? ''} onChange={(display_field) => onChange({ display_field: display_field || null })} hint={t("The looked-up record's field shown in the box. Empty: the field that names it, else name.")} />
-          <Input label={t('Stores field')} size="sm" value={v.value_field ?? ''} onChange={(value_field) => onChange({ value_field: value_field || null })} hint={t("The looked-up record's field saved into this one. Empty: id.")} />
+          <Input label={t('Shows field')} size="sm" value={v.display_field ?? ''} onChange={(display_field) => onChange({ display_field: display_field || null })} tooltip={t("The looked-up record's field shown in the box. Empty: the field that names it, else name.")} />
+          <Input label={t('Stores field')} size="sm" value={v.value_field ?? ''} onChange={(value_field) => onChange({ value_field: value_field || null })} tooltip={t("The looked-up record's field saved into this one. Empty: id.")} />
         </Section>
       )}
 
@@ -424,7 +425,7 @@ export function ParamInspector({
             label={t('Group')}
             value={v.group_type ?? ''}
             onChange={(e) => onChange({ group_type: (e.target.value || null) as ParamValues['group_type'] })}
-            hint={t('How this field takes its value when a consolidate button merges records into this form.')}
+            labelTooltip={t('How this field takes its value when a consolidate button merges records into this form.')}
             options={GROUP_TYPES.map(([value, label]) => ({ value, label: t(label) }))}
           />
         </Section>
@@ -506,7 +507,8 @@ export function ActionInspector({
           types={[type]}
           value={form}
           onChange={onForm}
-          hint={!form ? t('Needed before Save.') : v.action === 'delete' ? t('The row is removed from this form’s table.') : t('The form this button opens.')}
+          warning={!form ? t('Needed before Save.') : undefined}
+          hint={v.action === 'delete' ? t('The row is removed from this form’s table.') : t('The form this button opens.')}
         />
         {type === 'form' && <OpenScreen onOpen={onOpen} name={formName} />}
         {v.action !== 'delete' && v.action !== 'import' && (

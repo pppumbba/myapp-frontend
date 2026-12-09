@@ -1,6 +1,7 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Database02, HelpCircle, RefreshCw01 } from '@untitledui/icons';
+import { Database02, HelpCircle, RefreshCw01, SearchLg } from '@untitledui/icons';
+import { ComboField } from '../../components/ComboField';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { NarrowSettings } from './SettingRow';
 import { ApiError } from '../../lib/api';
@@ -30,8 +31,11 @@ const KIND: Record<StructureChange['kind'], { label: string; color: 'success' | 
  * create or change, each column's length and uniqueness, and applies it (backend: Structure).
  * A column is never dropped: removing its param leaves it and its data.
  */
-export function StructurePanel({ meta }: { meta: Meta }) {
+export function StructurePanel({ meta, onTableChanged }: { meta: Meta; /** The table name was changed here: the page reloads the meta. */ onTableChanged?: () => void }) {
   const narrowPanel = useContext(NarrowSettings);
+  // Narrow panel: find a column, and show all, those to apply or those up to date.
+  const [find, setFind] = useState('');
+  const [which, setWhich] = useState<'all' | 'pending' | 'done'>('all');
   const [plan, setPlan] = useState<StructurePlan | null>(null);
   const [params, setParams] = useState<MetaParam[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +61,17 @@ export function StructurePanel({ meta }: { meta: Meta }) {
     check();
   }, [check]);
 
+  // Its table name: set here until the table is made (after that its records live there).
+  async function saveTable(table_name: string) {
+    try {
+      await metaApi.update(meta.id, { table_name } as Parameters<typeof metaApi.update>[1]);
+      await check();
+      onTableChanged?.();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('The table name could not be saved.'));
+    }
+  }
+
   async function saveParam(p: MetaParam, input: Partial<MetaParam>) {
     try {
       await metaApi.updateParam(p.id, input);
@@ -76,27 +91,20 @@ export function StructurePanel({ meta }: { meta: Meta }) {
 
   // In a narrow side panel the explanation is a tip beside the title.
   const narrow = narrowPanel;
+  const note = t('Required is set in the param itself. Renaming a param adds a new column and keeps the old one.');
   const about = t('Each param above is a column. Nothing changes in the database until you apply. Later applies add new columns and change edited ones; a column is never dropped.');
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="structure-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
+        {!narrow && (
         <div className="min-w-0">
           <h2 id="structure-title" className="flex items-center gap-2 text-lg font-semibold text-primary">
             <Database02 className="size-5 text-fg-brand-primary" aria-hidden="true" />
             {t('Database table')}
-            {narrow && (
-              <Tooltip title={about} placement="top">
-                <TooltipTrigger
-                  aria-label={t('About {name}', { name: t('Database table') })}
-                  className="cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover"
-                >
-                  <HelpCircle className="size-4" />
-                </TooltipTrigger>
-              </Tooltip>
-            )}
           </h2>
-          {!narrow && <p className="mt-0.5 max-w-3xl text-sm text-tertiary">{about}</p>}
+          <p className="mt-0.5 max-w-3xl text-sm text-tertiary">{about}</p>
         </div>
+        )}
         <div className="flex items-center gap-2">
           <Button size="sm" color="secondary" iconLeading={RefreshCw01} isLoading={checking} onPress={check}>
             {t('Check again')}
@@ -109,10 +117,24 @@ export function StructurePanel({ meta }: { meta: Meta }) {
 
       <div className="space-y-4 px-4 py-5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-tertiary">{t('Table')}</span>
-          <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary">{plan.table || t('not set')}</code>
+          <span className={narrow ? 'font-medium text-secondary' : 'text-tertiary'}>{narrow ? t('Database table') : t('Table')}</span>
+          {narrow && (
+            <Tooltip title={`${about} ${note}`} placement="top">
+              <TooltipTrigger
+                aria-label={t('About {name}', { name: t('Database table') })}
+                className="cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover"
+              >
+                <HelpCircle className="size-4" />
+              </TooltipTrigger>
+            </Tooltip>
+          )}
           {plan.creating ? (
-            <Badge type="pill-color" color="gray" size="sm">{t('Not made yet')}</Badge>
+            <TableNameInput key={plan.table} value={plan.table ?? ''} onSave={saveTable} />
+          ) : (
+            <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-secondary">{plan.table || t('not set')}</code>
+          )}
+          {plan.creating ? (
+            !narrow && <Badge type="pill-color" color="gray" size="sm">{t('Not made yet')}</Badge>
           ) : (
             <Badge type="pill-color" color="success" size="sm">
               {plan.applied_at ? t('Made · last applied {date}', { date: new Date(plan.applied_at).toLocaleString() }) : t('Made')}
@@ -139,6 +161,82 @@ export function StructurePanel({ meta }: { meta: Meta }) {
           </div>
         )}
 
+        {narrow ? (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2">
+              <Input aria-label={t('Find a column')} type="search" size="sm" icon={SearchLg} value={find} onChange={setFind} placeholder={t('Find a column')} className="min-w-0 flex-1" />
+              <div className="w-36 shrink-0">
+                <ComboField
+                  aria-label={t('Show')}
+                  size="sm"
+                  items={[
+                    { id: 'all', label: t('All') },
+                    { id: 'pending', label: t('To apply') },
+                    { id: 'done', label: t('Up to date') },
+                  ]}
+                  value={which}
+                  onChange={(v) => setWhich((v || 'all') as typeof which)}
+                />
+              </div>
+            </div>
+            {params.length === 0 && <p className="text-sm text-tertiary">{t('No params yet: add one above for each column.')}</p>}
+            {params
+              .filter((p) => {
+                const q = find.trim().toLowerCase();
+                if (q && !`${p.field_path} ${p.label_name ?? ''}`.toLowerCase().includes(q)) return false;
+                const change = byColumn.get(p.field_path.toLowerCase());
+                const toApply = !!change && change.kind !== 'keep';
+                return which === 'all' || (which === 'pending' ? toApply : !toApply);
+              })
+              .map((p) => {
+                const change = byColumn.get(p.field_path.toLowerCase());
+                const usable = TYPES.includes(p.data_type);
+                const row = (label: string, value: ReactNode) => (
+                  <tr>
+                    <th scope="row" className="w-28 px-3 py-2 text-left text-xs font-medium text-tertiary">
+                      {label}
+                    </th>
+                    <td className="px-2 py-2">{value}</td>
+                  </tr>
+                );
+                return (
+                  <div key={p.id} className="overflow-hidden rounded-lg ring-1 ring-secondary">
+                    <p className="flex items-baseline gap-2 truncate bg-secondary px-3 py-2 text-xs">
+                      <span className="font-mono font-medium text-primary">{p.field_path}</span>
+                      {p.label_name && <span className="truncate text-tertiary">{p.label_name}</span>}
+                    </p>
+                    <table className="w-full table-fixed text-sm">
+                      <tbody className="divide-y divide-secondary">
+                        {row(
+                          t('Type'),
+                          <ComboField
+                            aria-label={t('Type of {name}', { name: p.field_path })}
+                            size="sm"
+                            isInvalid={!usable}
+                            items={(usable ? TYPES : [p.data_type, ...TYPES]).map((x) => ({ id: x, label: x }))}
+                            value={p.data_type}
+                            onChange={(data_type) => data_type && data_type !== p.data_type && saveParam(p, { data_type })}
+                          />,
+                        )}
+                        {p.data_type === 'string' &&
+                          row(t('Length'), <LengthInput param={p} onSave={(length) => saveParam(p, { json_config: { ...(p.json_config ?? {}), length } })} />)}
+                        {row(t('Required'), <Toggle size="sm" aria-label={t('Required {name}', { name: p.field_path })} isSelected={p.is_required} onChange={(v) => saveParam(p, { is_required: v })} />)}
+                        {row(t('Unique'), <Toggle size="sm" aria-label={t('Unique {name}', { name: p.field_path })} isSelected={p.is_unique} onChange={(v) => saveParam(p, { is_unique: v })} />)}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+            {which !== 'pending' &&
+              kept.map((c) => (
+                <div key={`kept-${c.column}`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-quaternary ring-1 ring-secondary">
+                  <span className="font-mono">{c.column}</span>
+                  <Badge type="pill-color" color="gray" size="sm">{t(KIND.keep.label)}</Badge>
+                  <span className="truncate">{c.detail}</span>
+                </div>
+              ))}
+          </div>
+        ) : (
         <div className="overflow-x-auto rounded-lg ring-1 ring-secondary">
           <table className="w-full text-left text-sm">
             <thead className="bg-secondary_alt text-xs text-tertiary">
@@ -209,7 +307,8 @@ export function StructurePanel({ meta }: { meta: Meta }) {
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-quaternary">{t('Required is set in the param itself. Renaming a param adds a new column and keeps the old one.')}</p>
+        )}
+        {!narrow && <p className="text-xs text-quaternary">{note}</p>}
       </div>
 
       {applying && (
@@ -229,6 +328,25 @@ export function StructurePanel({ meta }: { meta: Meta }) {
 }
 
 /** A string column's length, saved when the field is left. */
+function TableNameInput({ value, onSave }: { value: string; onSave: (table: string) => void }) {
+  const [text, setText] = useState(value);
+  const commit = () => {
+    const next = text.trim().toLowerCase();
+    if (next && next !== value) onSave(next);
+  };
+  return (
+    <div
+      className="w-44"
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+      }}
+    >
+      <Input size="sm" aria-label={t('Database table')} value={text} onChange={setText} placeholder="my_table" inputClassName="font-mono" />
+    </div>
+  );
+}
+
 function LengthInput({ param, onSave }: { param: MetaParam; onSave: (length: number) => void }) {
   const saved = Number(param.json_config?.length ?? 255);
   const [value, setValue] = useState(String(saved));

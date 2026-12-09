@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { HelpCircle, Plus, Trash01, Zap } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import type { Meta, MetaOption } from '../../lib/metaApi';
@@ -13,6 +13,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { MetaLookupDialog, MetaLookupField, metaChoices } from './MetaLookupField';
 import { t, tLabels } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
+import { NarrowSettings } from './SettingRow';
 
 const OPS: { value: ConditionOp; label: string }[] = [
   { value: '=', label: 'is' },
@@ -108,7 +109,7 @@ function toDrafts(flow: ProcessFlow): { main: Spot; steps: StepDraft[]; transiti
  * nodes are transitions: a step runs after the node it comes from, only when its conditions
  * hold. A step with no arrow into it runs right after the form saves.
  */
-export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaOption[] }) {
+export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Meta; options: MetaOption[]; /** On the project manager's canvas: no description or buttons, saves by itself, double-click adds a step. */ embedded?: boolean }) {
   const choices = useMemo(() => options.filter((o) => o.type && o.type in STEP_TYPES && o.id !== meta.id), [options, meta.id]);
   const optionOf = useMemo(() => new Map(options.map((o) => [String(o.id), o])), [options]);
 
@@ -120,6 +121,28 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
+  // A narrow side panel: no heading or Save button; changes save by themselves once they stop (and on leaving).
+  const narrow = useContext(NarrowSettings);
+  const auto = narrow || embedded;
+  const saveRef = useRef<() => void>(() => undefined);
+  const canSaveRef = useRef(false);
+  const flowTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!auto || !canSaveRef.current) return;
+    window.clearTimeout(flowTimer.current);
+    flowTimer.current = window.setTimeout(() => {
+      flowTimer.current = undefined;
+      saveRef.current();
+    }, 1200);
+  }, [auto, steps, transitions, main, dirty]);
+  useEffect(
+    () => () => {
+      if (flowTimer.current === undefined) return;
+      window.clearTimeout(flowTimer.current);
+      if (canSaveRef.current) saveRef.current();
+    },
+    [],
+  );
 
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{ node: string; dx: number; dy: number; moved: boolean } | null>(null);
@@ -446,11 +469,13 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
   }
 
   const editingValueStep = editingValue ? stepByKey.get(editingValue.step) : undefined;
+  saveRef.current = () => void save();
+  canSaveRef.current = dirty && !saving && !!steps && steps.every((s) => s.process_id);
 
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="process-flow-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
-        <div>
+        <div className={narrow ? 'sr-only' : undefined}>
           <h2 id="process-flow-title" className="flex items-center gap-2 text-md font-semibold text-primary">
             <Zap className="size-5 text-fg-brand-primary" aria-hidden="true" />
             {t('Process flow')}
@@ -458,7 +483,7 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
             <Tooltip
               title={t(
                 'Drag a node by its title. Drag from the blue dot on its title onto another node to run that one after it. Drag from a value on the right of a node onto a value on the left of another to pass it on. Double-click a node, an arrow, an input or a value line to change it.',
-              )}
+              ) + (embedded ? ` ${t('Double-click an empty spot to add a step.')}` : '')}
               placement="bottom"
             >
               <TooltipTrigger
@@ -469,20 +494,24 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
               </TooltipTrigger>
             </Tooltip>
           </h2>
-          <p className="mt-1 max-w-3xl text-sm text-tertiary">
+          <p className={embedded ? 'sr-only' : 'mt-1 max-w-3xl text-sm text-tertiary'}>
             {t('When {name} saves a new record, these forms save one too, these stage queries run and these gets read a record, in the same go. If any of them refuses, nothing is saved.', {
               name: meta.name,
             })}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {savedNote && <span className="text-sm text-success-primary">{t('Saved.')}</span>}
-          <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
-            {t('Add a step')}
-          </Button>
-          <SaveButton size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
-            {t('Save flow')}
-          </SaveButton>
+          {savedNote && !auto && <span className="text-sm text-success-primary">{t('Saved.')}</span>}
+          {!embedded && (
+            <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
+              {t('Add a step')}
+            </Button>
+          )}
+          {!auto && (
+            <SaveButton size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
+              {t('Save flow')}
+            </SaveButton>
+          )}
         </div>
       </div>
 
@@ -493,7 +522,13 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
           className="relative h-[24rem] overflow-auto rounded-xl bg-secondary_alt ring-1 ring-secondary select-none"
           style={{ backgroundImage: 'radial-gradient(var(--color-border-secondary) 1px, transparent 1px)', backgroundSize: '20px 20px' }}
         >
-          <div className="relative" style={{ width: size.w, height: size.h }}>
+          <div
+            className="relative"
+            style={{ width: size.w, height: size.h }}
+            onDoubleClick={(e) => {
+              if (e.target === e.currentTarget) setAdding(true);
+            }}
+          >
             <svg className="pointer-events-none absolute inset-0" width={size.w} height={size.h} aria-hidden="true">
               <defs>
                 <marker id="pf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -592,7 +627,7 @@ export function ProcessFlowPanel({ meta, options }: { meta: Meta; options: MetaO
 
             {nodes.map(renderNode)}
 
-            {!steps.length && <p className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-sm text-tertiary">{t('Add a step to start building the flow.')}</p>}
+            {!steps.length && <p className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-sm text-tertiary">{embedded ? t('Double-click the canvas to add a step.') : t('Add a step to start building the flow.')}</p>}
           </div>
         </div>
       </div>
