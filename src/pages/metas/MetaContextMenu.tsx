@@ -85,7 +85,7 @@ function useMenuShell(at: MenuAt, onClose: () => void) {
 }
 
 /** A right-click menu of plain items (one without a meta behind it, such as a project folder). */
-export function ItemsContextMenu({ title, at, items, onClose }: { title: string; at: MenuAt; items: (MenuEntry | 'separator')[]; onClose: () => void }) {
+export function ItemsContextMenu({ title, at, items, onClose, children }: { title: string; at: MenuAt; items: (MenuEntry | 'separator')[]; onClose: () => void; children?: ReactNode }) {
   const { menu, pos } = useMenuShell(at, onClose);
   return (
     <div
@@ -122,6 +122,7 @@ export function ItemsContextMenu({ title, at, items, onClose }: { title: string;
             />
           ),
         )}
+        {children}
       </div>
     </div>
   );

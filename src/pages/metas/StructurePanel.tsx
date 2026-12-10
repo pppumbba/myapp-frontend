@@ -220,8 +220,8 @@ export function StructurePanel({ meta, onTableChanged }: { meta: Meta; /** The t
                         )}
                         {p.data_type === 'string' &&
                           row(t('Length'), <LengthInput param={p} onSave={(length) => saveParam(p, { json_config: { ...(p.json_config ?? {}), length } })} />)}
-                        {row(t('Required'), <Toggle size="sm" aria-label={t('Required {name}', { name: p.field_path })} isSelected={p.is_required} onChange={(v) => saveParam(p, { is_required: v })} />)}
-                        {row(t('Unique'), <Toggle size="sm" aria-label={t('Unique {name}', { name: p.field_path })} isSelected={p.is_unique} onChange={(v) => saveParam(p, { is_unique: v })} />)}
+                        {row(t('Required'), <Toggle size="sm" className="ml-auto" aria-label={t('Required {name}', { name: p.field_path })} isSelected={p.is_required} onChange={(v) => saveParam(p, { is_required: v })} />)}
+                        {row(t('Unique'), <Toggle size="sm" className="ml-auto" aria-label={t('Unique {name}', { name: p.field_path })} isSelected={p.is_unique} onChange={(v) => saveParam(p, { is_unique: v })} />)}
                       </tbody>
                     </table>
                   </div>

@@ -1,6 +1,8 @@
 import {
   useCallback,
   useEffect,
+  useRef,
+  type CSSProperties,
   useMemo,
   useState,
   type FC,
@@ -9,7 +11,16 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { InspectorTabsSlot } from "../studio/StudioInspector";
-import { WorkflowDesigner } from "../metas/WorkflowDesigner";
+import { WFM_STATUS_DRAG, WorkflowDesigner } from "../metas/WorkflowDesigner";
+import { ChartDesigner } from "../metas/ChartDesigner";
+import { clearRenderCache } from "../../render/definitions";
+import { DashboardDesigner } from "../metas/DashboardDesigner";
+import { DashboardCanvas } from "./DashboardCanvas";
+import { MetaParamsPanel } from "../metas/MetaParamsPanel";
+import { QueryDesigner } from "../metas/QueryDesigner";
+import { workflowApi, type WfmStatus } from "../../lib/workflowApi";
+import { StatusBadge } from "../../render/StatusDialog";
+import { palette } from "../../render/palette";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDown,
@@ -67,6 +78,7 @@ import {
   AppPicturePanel,
   AppSettingsPanel,
   CalendarSettingsPanel,
+  MatrixDesigner,
   FormSettingsPanel,
   GridColumnsPanel,
   GridDrilldownPanel,
@@ -91,6 +103,7 @@ import { PanelResizer, usePanelWidth } from "./PanelResizer";
 /** Side panel widths in px (the right one with its icon strip). */
 const LEFT_LIMITS = { initial: 288, min: 200, max: 520 };
 const RIGHT_LIMITS = { initial: 384, min: 300, max: 720 };
+const FOOTER_LIMITS = { initial: 240, min: 140, max: 640 };
 import {
   ComponentsPanel,
   addComponent,
@@ -113,6 +126,7 @@ const NO_PREVIEW = [
   "stage_query",
   "notification",
   "excel_import",
+  "get",
   "workflow",
   "website",
   "widget",
@@ -195,12 +209,67 @@ export default function ProjectPage() {
   const [dragTab, setDragTab] = useState<number | null>(null);
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
-  const [leftTab, setLeftTab] = useState<"project" | "components">("project");
+  const [leftTabPicked, setLeftTab] = useState<
+    "project" | "components" | "statuses"
+  >("project");
+  // The workflow in front: its statuses without a transition, listed on the left.
+  const [globalStatuses, setGlobalStatuses] = useState<WfmStatus[]>([]);
+  const [addStatusSignal, setAddStatusSignal] = useState<{
+    n: number;
+    id: number;
+    name?: string;
+    global?: boolean;
+    copy?: WfmStatus;
+  }>({ n: 0, id: 0 });
+  // A global status's right-click menu, and the one being renamed in the list.
+  const [statusMenu, setStatusMenu] = useState<{
+    status: WfmStatus;
+    at: MenuAt;
+  } | null>(null);
+  // A global status asked about before it is deleted.
+  const [deletingStatus, setDeletingStatus] = useState<WfmStatus | null>(null);
+  const [statusDeleteBusy, setStatusDeleteBusy] = useState(false);
+  const [renamingStatus, setRenamingStatus] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  const changeGlobal = (st: WfmStatus, input: Partial<WfmStatus>) =>
+    workflowApi
+      .updateStatus(st.id, {
+        code: st.code,
+        name: st.name,
+        label_name: st.label_name,
+        color: st.color,
+        meta_id: st.meta_id,
+        ...input,
+      })
+      .then((x) =>
+        setGlobalStatuses((list) =>
+          list
+            .map((y) => (y.id === x.id ? x : y))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ),
+      );
+  // A new status's name, typed at the top of the Statuses list; null: not naming one.
+  const [newStatus, setNewStatus] = useState<{
+    name: string;
+    global: boolean;
+  } | null>(null);
+  // Searching the global statuses listed on the left; null: not searching.
+  const [statusSearch, setStatusSearch] = useState<string | null>(null);
   // Minimized side panels shrink to a rail of icons (kept per browser).
   const [leftMin, setLeftMin] = useState(
     () => localStorage.getItem("projectLeftMin") === "1",
   );
   const [leftW, setLeftW] = usePanelWidth("projectLeftWidth", LEFT_LIMITS);
+  // The footer panel under the canvas: a query's columns, filters, SQL and results.
+  const [footerH, setFooterH] = usePanelWidth(
+    "projectFooterHeight",
+    FOOTER_LIMITS,
+  );
+  const [footerHost, setFooterHost] = useState<HTMLElement | null>(null);
+  // The Components tab with a query in front: its tables and queries to drag in.
+  const [sourcesHost, setSourcesHost] = useState<HTMLElement | null>(null);
   const [rightW, setRightW] = usePanelWidth("projectRightWidth", RIGHT_LIMITS);
   const [rightMin, setRightMin] = useState(
     () => localStorage.getItem("projectRightMin") === "1",
@@ -235,7 +304,18 @@ export default function ProjectPage() {
     setPartName(null);
     setUnpick((n) => n + 1);
   }, [selected]);
-  const [compDrag, setCompDrag] = useState<PaletteItem | null>(null);
+  const [compDrag, setCompDragState] = useState<PaletteItem | null>(null);
+  // The drag as it starts, read by the canvas before React has drawn it (a quick drop comes first).
+  const dragNow = useRef<{ comp: PaletteItem | null; row: number | null }>({
+    comp: null,
+    row: null,
+  });
+  const setCompDrag = (item: PaletteItem | null) => {
+    dragNow.current.comp = item;
+    setCompDragState(item);
+  };
+  // Counts components dropped on the canvas, so the right panel loads the meta's parts again.
+  const [placedKey, setPlacedKey] = useState(0);
   const [canvasOver, setCanvasOver] = useState(false);
   // Per open tab: its parts on the design canvas, or the meta running. Design where it can be.
   const [design, setDesign] = useState<Record<number, boolean>>({});
@@ -514,14 +594,19 @@ export default function ProjectPage() {
   const treeDrag: TreeDrag = {
     dragId: dragRow,
     dropAt,
-    start: setDragRow,
+    start: (id) => {
+      dragNow.current.row = id;
+      setDragRow(id);
+    },
     hover: setDropAt,
     drop: () => {
       if (dragRow !== null && dropAt) dropRow(dragRow, dropAt);
+      dragNow.current.row = null;
       setDragRow(null);
       setDropAt(null);
     },
     end: () => {
+      dragNow.current.row = null;
       setDragRow(null);
       setDropAt(null);
     },
@@ -530,6 +615,22 @@ export default function ProjectPage() {
   // The meta in the front tab: components go to it.
   const frontMeta =
     current?.ref_meta_id && openTabs.includes(current.id) ? currentMeta : null;
+  const workflowInFront = frontMeta?.type === "workflow";
+  useEffect(() => {
+    if (!workflowInFront) return;
+    let live = true;
+    workflowApi.globalStatuses().then(
+      (list) => live && setGlobalStatuses(list),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [workflowInFront]);
+  const leftTab =
+    leftTabPicked === "statuses" && !workflowInFront
+      ? "project"
+      : leftTabPicked;
   const showProps = rightView === "properties" && partPicked && !!frontMeta;
   // Which rail icon is lit: Properties, a rail settings tab, or Settings for the rest.
   const on = (id: string) =>
@@ -544,17 +645,29 @@ export default function ProjectPage() {
     dragRow !== null
       ? (all.find((r) => r.id === dragRow)?.ref_meta_id ?? null)
       : null;
-  const canvasItem =
-    compDrag ??
-    (frontMeta && dragMetaId && dragMetaId !== frontMeta.id
-      ? metaComponent(frontMeta.type, byId.get(dragMetaId))
+  const itemFor = (comp: PaletteItem | null, metaId: number | null) =>
+    comp ??
+    (frontMeta && metaId && metaId !== frontMeta.id
+      ? metaComponent(frontMeta.type, byId.get(metaId))
       : null);
+  const canvasItem = itemFor(compDrag, dragMetaId);
+  /** What is being dragged now, even before the drag has been drawn. */
+  const draggedNow = () =>
+    canvasItem ??
+    itemFor(
+      dragNow.current.comp,
+      dragNow.current.row !== null
+        ? (all.find((r) => r.id === dragNow.current.row)?.ref_meta_id ?? null)
+        : null,
+    );
 
   /** Saves a component on a meta, then reloads the open previews to show it. */
   function placeComponent(metaId: number, item: PaletteItem) {
     void change(async () => {
       await addComponent(metaId, item);
+      clearRenderCache();
       setPreviewKey((k) => k + 1);
+      setPlacedKey((k) => k + 1);
     });
   }
 
@@ -802,6 +915,15 @@ export default function ProjectPage() {
                       label: t("Components"),
                       icon: PuzzlePiece01,
                     },
+                    ...(workflowInFront
+                      ? [
+                          {
+                            id: "statuses" as const,
+                            label: t("Statuses"),
+                            icon: Dataflow04,
+                          },
+                        ]
+                      : []),
                   ] as const
                 ).map((b) => (
                   <ButtonUtility
@@ -839,7 +961,13 @@ export default function ProjectPage() {
                 aria-label={t("Left panel")}
                 data-no-rubber-band
               >
-                {(["project", "components"] as const).map((tab) => (
+                {(
+                  [
+                    "project",
+                    "components",
+                    ...(workflowInFront ? (["statuses"] as const) : []),
+                  ] as const
+                ).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -853,7 +981,11 @@ export default function ProjectPage() {
                         : "border-transparent text-tertiary hover:text-secondary",
                     )}
                   >
-                    {tab === "project" ? t("Explorer") : t("Components")}
+                    {tab === "project"
+                      ? t("Explorer")
+                      : tab === "components"
+                        ? t("Components")
+                        : t("Statuses")}
                   </button>
                 ))}
                 <div className="flex items-center px-1.5">
@@ -867,7 +999,194 @@ export default function ProjectPage() {
                   />
                 </div>
               </div>
-              {leftTab === "components" ? (
+              {leftTab === "statuses" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  {(() => {
+                    const q = (statusSearch ?? "").trim().toLowerCase();
+                    const list = globalStatuses.filter(
+                      (st) =>
+                        !q ||
+                        st.name.toLowerCase().includes(q) ||
+                        st.code.toLowerCase().includes(q),
+                    );
+                    return (
+                      <>
+                        <div className="flex items-center gap-1 px-1 pb-2">
+                          {statusSearch !== null ? (
+                            <Input
+                              size="sm"
+                              icon={SearchLg}
+                              autoFocus
+                              aria-label={t("Search statuses")}
+                              placeholder={t("Search statuses")}
+                              value={statusSearch}
+                              onChange={setStatusSearch}
+                              onBlur={() =>
+                                !statusSearch.trim() && setStatusSearch(null)
+                              }
+                              onKeyDown={(e) =>
+                                e.key === "Escape" && setStatusSearch(null)
+                              }
+                            />
+                          ) : (
+                            <>
+                              <span className="flex-1" />
+                              <ButtonUtility
+                                size="xs"
+                                color="tertiary"
+                                icon={SearchLg}
+                                tooltip={t("Search statuses")}
+                                aria-label={t("Search statuses")}
+                                onPress={() => setStatusSearch("")}
+                              />
+                            </>
+                          )}
+                          <ButtonUtility
+                            size="xs"
+                            color="tertiary"
+                            icon={Plus}
+                            tooltip={t("Add a global status")}
+                            aria-label={t("Add a global status")}
+                            onPress={() =>
+                              setNewStatus({ name: "", global: true })
+                            }
+                          />
+                        </div>
+                        {newStatus && (
+                          <div className="px-1 pb-2">
+                            <Input
+                              size="sm"
+                              autoFocus
+                              aria-label={t("New global status name")}
+                              placeholder={t("New global status name")}
+                              value={newStatus.name}
+                              onChange={(name) =>
+                                setNewStatus({ name, global: true })
+                              }
+                              onBlur={() =>
+                                !newStatus.name.trim() && setNewStatus(null)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape")
+                                  return setNewStatus(null);
+                                if (e.key !== "Enter" || !newStatus.name.trim())
+                                  return;
+                                const name = newStatus.name.trim();
+                                // Its code from its name, apart from the other global ones.
+                                const base =
+                                  name
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9]+/g, "_")
+                                    .replace(/^_+|_+$/g, "") || "status";
+                                const taken = new Set(
+                                  globalStatuses.map((x) => x.code),
+                                );
+                                let code = base;
+                                for (let i = 2; taken.has(code); i++)
+                                  code = `${base}_${i}`;
+                                // Stays open for the next one.
+                                setNewStatus({ name: "", global: true });
+                                void workflowApi
+                                  .createGlobalStatus({
+                                    code,
+                                    name,
+                                    label_name: null,
+                                    color: null,
+                                    meta_id: null,
+                                  })
+                                  .then((st) =>
+                                    setGlobalStatuses((list) =>
+                                      [...list, st].sort((a, b) =>
+                                        a.name.localeCompare(b.name),
+                                      ),
+                                    ),
+                                  );
+                              }}
+                            />
+                          </div>
+                        )}
+                        {list.length ? (
+                          <ul className="flex flex-wrap gap-1.5 px-1">
+                            {list.map((st) =>
+                              renamingStatus?.id === st.id ? (
+                                <li key={st.id} className="w-full">
+                                  <Input
+                                    size="sm"
+                                    autoFocus
+                                    aria-label={t("Rename")}
+                                    value={renamingStatus.name}
+                                    onChange={(name) =>
+                                      setRenamingStatus({ id: st.id, name })
+                                    }
+                                    onBlur={() => setRenamingStatus(null)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Escape")
+                                        return setRenamingStatus(null);
+                                      if (e.key !== "Enter") return;
+                                      const name = renamingStatus.name.trim();
+                                      setRenamingStatus(null);
+                                      if (name && name !== st.name)
+                                        void changeGlobal(st, { name });
+                                    }}
+                                  />
+                                </li>
+                              ) : (
+                                <li
+                                  key={st.id}
+                                  tabIndex={0}
+                                  onContextMenu={(e) => {
+                                    e.preventDefault();
+                                    setStatusMenu({
+                                      status: st,
+                                      at: menuAt(e),
+                                    });
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (
+                                      e.key === "Delete" ||
+                                      e.key === "Backspace"
+                                    ) {
+                                      e.preventDefault();
+                                      setDeletingStatus(st);
+                                    } else if (e.key === "F2") {
+                                      setRenamingStatus({
+                                        id: st.id,
+                                        name: st.name,
+                                      });
+                                    }
+                                  }}
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData(
+                                      WFM_STATUS_DRAG,
+                                      JSON.stringify(st),
+                                    );
+                                    e.dataTransfer.effectAllowed = "copy";
+                                  }}
+                                  title={t(
+                                    "Drag onto the canvas to add it to this workflow; onto a box to also move there from it",
+                                  )}
+                                  className="max-w-full cursor-grab truncate rounded-full outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 active:cursor-grabbing"
+                                >
+                                  <StatusBadge status={st} />
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        ) : (
+                          <p className="px-1 py-6 text-center text-sm text-tertiary">
+                            {t("No status yet")}
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : leftTab === "components" &&
+                frontMeta?.type === "query" &&
+                isAdmin ? (
+                <div ref={setSourcesHost} className="min-h-0 flex-1" />
+              ) : leftTab === "components" ? (
                 <div className="min-h-0 flex-1 overflow-y-auto p-2">
                   <ComponentsPanel
                     type={frontMeta?.type}
@@ -1225,7 +1544,7 @@ export default function ProjectPage() {
                 )}
                 // Components drop only on the meta in front, and only ones it can take.
                 onDragOver={(e) => {
-                  if (!canvasItem || !frontMeta) return;
+                  if (!draggedNow() || !frontMeta) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "copy";
                   if (!canvasOver) setCanvasOver(true);
@@ -1238,8 +1557,9 @@ export default function ProjectPage() {
                   // The design canvas places a component where it was dropped itself.
                   const handled = e.defaultPrevented;
                   e.preventDefault();
-                  if (!handled && canvasItem && frontMeta)
-                    placeComponent(frontMeta.id, canvasItem);
+                  const item = draggedNow();
+                  if (!handled && item && frontMeta)
+                    placeComponent(frontMeta.id, item);
                   setCompDrag(null);
                   treeDrag.end();
                   setCanvasOver(false);
@@ -1272,7 +1592,33 @@ export default function ProjectPage() {
                         hidden={tid !== selected}
                       >
                         {m && m.type === "workflow" ? (
-                          <WorkflowCanvas metaId={m.id} options={options} />
+                          <WorkflowCanvas
+                            metaId={m.id}
+                            options={options}
+                            onLoose={
+                              tid === selected ? keepStatuses : undefined
+                            }
+                            addSignal={addStatusSignal}
+                            propsHost={tid === selected ? propsHost : null}
+                            unpick={unpick}
+                            onPartName={setPartName}
+                            onPick={(on) => {
+                              setPartPicked(on);
+                              setRightView(on ? "properties" : "settings");
+                            }}
+                          />
+                        ) : m && m.type === "query" && isAdmin ? (
+                          <QueryCanvas
+                            metaId={m.id}
+                            footerHost={tid === selected ? footerHost : null}
+                            sourcesHost={tid === selected ? sourcesHost : null}
+                            footerH={footerH}
+                          />
+                        ) : m && m.type === "dashboard" ? (
+                          <DashboardCanvas
+                            meta={m}
+                            onChanged={() => setPlacedKey((k) => k + 1)}
+                          />
                         ) : m && flowOf(tid, m.type) ? (
                           <div className="p-6">
                             <ProcessFlowPanel
@@ -1310,6 +1656,22 @@ export default function ProjectPage() {
                   <Preview row={null} meta={null} folderSize={0} />
                 )}
               </div>
+              {frontMeta?.type === "query" && isAdmin && (
+                <section
+                  aria-label={t("Footer panel")}
+                  className="relative shrink-0 border-t border-secondary bg-primary"
+                  style={{ height: footerH }}
+                >
+                  <PanelResizer
+                    side="top"
+                    width={footerH}
+                    limits={FOOTER_LIMITS}
+                    onResize={setFooterH}
+                    label={t("Resize footer panel")}
+                  />
+                  <div ref={setFooterHost} className="h-full" />
+                </section>
+              )}
             </main>
 
             <aside
@@ -1472,6 +1834,7 @@ export default function ProjectPage() {
                           <MetaSettings
                             key={currentMeta.id}
                             tabsSlot={settingsTabs}
+                            reloadKey={placedKey}
                             tab={settingsTab}
                             setTab={setSettingsTab}
                             metaId={currentMeta.id}
@@ -1630,6 +1993,104 @@ export default function ProjectPage() {
             }}
             onError={setError}
           />
+        )}
+        {deletingStatus && (
+          <ConfirmDialog
+            title={t("Delete {name}?", { name: deletingStatus.name })}
+            message={t(
+              "It leaves the Statuses list. Workflows that already have a copy of it keep theirs.",
+            )}
+            confirmLabel={t("Delete status")}
+            busy={statusDeleteBusy}
+            onCancel={() => setDeletingStatus(null)}
+            onConfirm={() => {
+              const id = deletingStatus.id;
+              setStatusDeleteBusy(true);
+              workflowApi
+                .removeStatus(id)
+                .then(() =>
+                  setGlobalStatuses((list) => list.filter((x) => x.id !== id)),
+                )
+                .catch(() => undefined)
+                .finally(() => {
+                  setStatusDeleteBusy(false);
+                  setDeletingStatus(null);
+                });
+            }}
+          />
+        )}
+        {statusMenu && (
+          <ItemsContextMenu
+            title={statusMenu.status.name}
+            at={statusMenu.at}
+            onClose={() => setStatusMenu(null)}
+            items={[
+              {
+                id: "rename",
+                icon: Edit05,
+                label: t("Rename"),
+                onSelect: () =>
+                  setRenamingStatus({
+                    id: statusMenu.status.id,
+                    name: statusMenu.status.name,
+                  }),
+              },
+              {
+                id: "add",
+                icon: Plus,
+                label: t("Add to canvas"),
+                disabled: frontMeta?.type !== "workflow",
+                onSelect: () =>
+                  frontMeta &&
+                  setAddStatusSignal((x) => ({
+                    n: x.n + 1,
+                    id: frontMeta.id,
+                    copy: statusMenu.status,
+                  })),
+              },
+              "separator",
+              {
+                id: "delete",
+                icon: Trash01,
+                label: t("Delete"),
+                danger: true,
+                onSelect: () => setDeletingStatus(statusMenu.status),
+              },
+            ]}
+          >
+            <div className="border-t border-secondary px-3 pt-2 pb-1.5">
+              <p className="pb-1.5 text-xs font-semibold text-tertiary">
+                {t("Colour")}
+              </p>
+              <div
+                role="radiogroup"
+                aria-label={t("Colour")}
+                className="flex flex-wrap gap-1.5"
+              >
+                {Object.keys(palette).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={(statusMenu.status.color ?? "gray") === c}
+                    aria-label={c}
+                    onClick={() => {
+                      const st = statusMenu.status;
+                      setStatusMenu(null);
+                      if ((st.color ?? "gray") !== c)
+                        void changeGlobal(st, { color: c });
+                    }}
+                    className={cx(
+                      "size-5 rounded-full outline-focus-ring ring-offset-2 ring-offset-bg-primary focus-visible:outline-2",
+                      palette[c as keyof typeof palette].dot,
+                      (statusMenu.status.color ?? "gray") === c &&
+                        "ring-2 ring-fg-primary",
+                    )}
+                  />
+                ))}
+              </div>
+            </div>
+          </ItemsContextMenu>
         )}
         {folderMenu && current && !current.ref_meta_id && (
           <ItemsContextMenu
@@ -2287,15 +2748,26 @@ const NO_DATA_SOURCE = [
   "website",
   "screen",
   "project",
+  "dashboard",
 ];
 
+/** The designer's onLoose: given, it is the project canvas (the Statuses list loads its own). */
+const keepStatuses = () => undefined;
+
 /** A workflow meta on the canvas: its statuses and moves, designed in place. */
-function WorkflowCanvas({
+/** A query meta on the canvas: the query builder, as on its own page. */
+function QueryCanvas({
   metaId,
-  options,
+  footerHost,
+  sourcesHost,
+  footerH,
 }: {
   metaId: number;
-  options: MetaOption[];
+  /** The Components tab its tables and queries go to (null while hidden). */
+  sourcesHost: HTMLElement | null;
+  /** The footer panel its tabs go to (null while another tab is in front). */
+  footerHost: HTMLElement | null;
+  footerH: number;
 }) {
   const [meta, setMeta] = useState<Meta | null>(null);
   useEffect(() => {
@@ -2306,9 +2778,72 @@ function WorkflowCanvas({
     };
   }, [metaId]);
   return (
-    <div className="p-6">
+    <div
+      className="p-4"
+      // The canvas fills what the page header, tabs and footer panel leave.
+      style={
+        { "--qb-h": `calc(100dvh - ${footerH}px - 11.5rem)` } as CSSProperties
+      }
+    >
       {meta ? (
-        <WorkflowDesigner meta={meta} options={options} fill tipped />
+        <QueryDesigner
+          meta={meta}
+          tall
+          footerHost={footerHost}
+          sourcesHost={sourcesHost}
+        />
+      ) : (
+        <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      )}
+    </div>
+  );
+}
+
+function WorkflowCanvas({
+  metaId,
+  options,
+  onLoose,
+  addSignal,
+  onAddRequest,
+  propsHost,
+  unpick,
+  onPick,
+  onPartName,
+}: {
+  metaId: number;
+  options: MetaOption[];
+  onLoose?: (statuses: WfmStatus[]) => void;
+  addSignal: { n: number; id: number; name?: string };
+  onAddRequest?: () => void;
+  propsHost: HTMLElement | null;
+  unpick: number;
+  onPick: (on: boolean) => void;
+  onPartName: (name: string | null) => void;
+}) {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  useEffect(() => {
+    let live = true;
+    void metaApi.get(metaId).then((m) => live && setMeta(m));
+    return () => {
+      live = false;
+    };
+  }, [metaId]);
+  return (
+    <div className="p-4">
+      {meta ? (
+        <WorkflowDesigner
+          meta={meta}
+          options={options}
+          fill
+          tipped
+          onLoose={onLoose}
+          addSignal={addSignal}
+          onAddRequest={onAddRequest}
+          propsHost={propsHost}
+          unpick={unpick}
+          onPick={onPick}
+          onPartName={onPartName}
+        />
       ) : (
         <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
       )}
@@ -2328,7 +2863,10 @@ function MetaSettings({
   tabsSlot,
   tab,
   setTab,
+  reloadKey,
 }: {
+  /** Bumped when the canvas changed the meta (a component dropped on it). */
+  reloadKey?: number;
   /** The tab shown; the page's rail can pick Translations or Versions. */
   tab: string;
   setTab: (tab: string) => void;
@@ -2412,6 +2950,52 @@ function MetaSettings({
       : []),
     ...(code === "tabs"
       ? [panel("tab-style", t("Tab style"), <TabsSettingsPanel meta={meta} />)]
+      : []),
+    ...(code === "matrix"
+      ? [
+          panel(
+            "matrix",
+            t("Matrix"),
+            <MatrixDesigner meta={meta} options={options} />,
+          ),
+        ]
+      : []),
+    ...(code === "query" || code === "get"
+      ? [
+          panel(
+            "parameters",
+            t("Parameters"),
+            <MetaParamsPanel meta={meta} options={options} />,
+          ),
+        ]
+      : []),
+    ...(code === "dashboard"
+      ? [
+          panel(
+            "dashboard",
+            t("Layout"),
+            <DashboardDesigner
+              meta={meta}
+              options={options}
+              onSaved={() => onSaved(meta)}
+              reloadKey={reloadKey}
+            />,
+          ),
+        ]
+      : []),
+    ...(code === "chart"
+      ? [
+          panel(
+            "chart",
+            t("Chart"),
+            <ChartDesigner
+              key={`${meta.table_name}-${meta.query_string}`}
+              meta={meta}
+              options={options}
+              onSaved={() => onSaved(meta)}
+            />,
+          ),
+        ]
       : []),
     ...(code === "app"
       ? [

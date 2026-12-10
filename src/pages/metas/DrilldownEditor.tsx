@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
-import { Plus, Trash01 } from '@untitledui/icons';
+import { useContext, useMemo } from 'react';
+import { CheckCircle, Plus, Trash01 } from '@untitledui/icons';
+import { cx } from '@/utils/cx';
 import type { MetaOption } from '../../lib/metaApi';
 import { ComboField, type ComboOption } from '../../components/ComboField';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
-import { SettingRow } from './SettingRow';
+import { NarrowSettings, SettingRow } from './SettingRow';
 import { IconAction } from '../../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
@@ -72,7 +73,40 @@ export function DrilldownEditor({
       <div className="space-y-2.5">{picker}</div>
     );
 
-  const shown = (
+  const narrow = useContext(NarrowSettings) || rows === 'stacked';
+  const openIn = value.open_in ?? 'modal';
+  const pickOpenIn = (key: string) => {
+    const { open_in: _, ...rest } = value;
+    onChange(key === 'drawer' || key === 'page' ? { ...rest, open_in: key } : rest);
+  };
+  const shown = narrow ? (
+    // A narrow column: one row per choice, as the Filters tab lists its layouts.
+    <div role="radiogroup" aria-label={t('Opens in')} className="divide-y divide-secondary overflow-hidden rounded-lg ring-1 ring-secondary">
+      {[
+        { id: 'modal', label: t('In a modal') },
+        { id: 'drawer', label: t('In a drawer') },
+        { id: 'page', label: t('Full screen') },
+      ].map((o) => {
+        const on = openIn === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => pickOpenIn(o.id)}
+            className={cx(
+              'flex w-full items-center gap-3 px-3 py-2.5 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+              on ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover',
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{o.label}</span>
+            {on && <CheckCircle className="size-5 shrink-0 text-fg-brand-primary" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  ) : (
     <ButtonGroup
       size="sm"
       aria-label={t('Opens in')}

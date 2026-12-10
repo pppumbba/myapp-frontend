@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
 import { AlignLeft, BarChart01, Hash01, HelpCircle, LineChartUp01, PieChart01, PieChart03, Plus, Table, TrendUp01, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import { chartApi, type Aggregate, type ChartColumn, type ChartConfig, type ChartType, type FilterOp } from '../../lib/chartApi';
@@ -17,6 +17,7 @@ import { DrilldownEditor, chartSources } from './DrilldownEditor';
 import { useMetaDef, visibleParams } from '../../render/definitions';
 import { t, tLabels } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
+import { NarrowSettings } from './SettingRow';
 
 const types: { id: ChartType; label: string; icon: FC<{ className?: string }> }[] = [
   { id: 'column', label: 'Columns', icon: BarChart01 },
@@ -56,7 +57,9 @@ const kindLabel = { number: 'number', date: 'date', text: 'text', boolean: 'yes/
  * come from the chart's own table or query; the preview redraws as the settings change and
  * Save stores them.
  */
-export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOption[] }) {
+/** In a narrow side panel (NarrowSettings): only the settings, in one column, saved as they change, without the preview. */
+export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options: MetaOption[]; onSaved?: () => void }) {
+  const narrow = useContext(NarrowSettings);
   const [config, setConfig] = useState<ChartConfig>(() => ({ type: 'column', measures: [{ agg: 'count' }], ...(meta.json_config as ChartConfig | null) }));
   const [saved, setSaved] = useState(() => JSON.stringify(config));
   const [columns, setColumns] = useState<ChartColumn[] | null>(null);
@@ -90,6 +93,7 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
     try {
       await metaApi.update(meta.id, { json_config: config as Record<string, unknown> });
       setSaved(JSON.stringify(config));
+      onSaved?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('The chart could not be saved.'));
     } finally {
@@ -97,16 +101,25 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
     }
   }
 
+  // Narrow: saved a moment after each change.
+  useEffect(() => {
+    if (!narrow || !dirty) return;
+    const timer = window.setTimeout(() => void save(), 800);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrow, config]);
+
   if (columnsError) {
     return (
-      <Panel>
-        <Alert>{`${columnsError} ${t("Set the chart's table or query with Edit above.")}`}</Alert>
+      <Panel bare={narrow}>
+        <Alert>{`${columnsError} ${narrow ? t("Set the chart's table or query in Data source.") : t("Set the chart's table or query with Edit above.")}`}</Alert>
       </Panel>
     );
   }
 
   return (
     <Panel
+      bare={narrow}
       actions={
         <SaveButton size="sm" isDisabled={!dirty} isLoading={saving} showTextWhileLoading onPress={save}>
           {saving ? t('Saving…') : dirty ? t('Save chart') : t('Saved')}
@@ -118,7 +131,7 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
           <Alert>{error}</Alert>
         </div>
       )}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div className={narrow ? undefined : 'grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]'}>
         <div className="space-y-8">
           <Block title={t('What it shows')}>
             <Group title={t('Chart type')}>
@@ -293,7 +306,7 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
                 </Group>
 
                 <Group title={t('When clicked')} hint={t('A column, slice, point or figure opens another meta with the clicked values. Works on running dashboards, not in this preview.')}>
-                  <div className="divide-y divide-secondary border-l-2 border-secondary pl-3">
+                  <div className={narrow ? undefined : 'divide-y divide-secondary border-l-2 border-secondary pl-3'}>
                     <DrilldownEditor value={config.drilldown ?? null} onChange={(drilldown) => set({ drilldown })} options={options} sources={tLabels(chartSources)} selfId={meta.id} rows="stacked" />
                   </div>
                 </Group>
@@ -342,17 +355,20 @@ export function ChartDesigner({ meta, options }: { meta: Meta; options: MetaOpti
           )}
         </div>
 
+        {!narrow && (
         <div className="lg:sticky lg:top-6 lg:self-start">
           <p className="mb-2 text-sm font-medium text-secondary">{t('Preview')}</p>
           <ChartCard metaId={meta.id} preview={preview} height={type === 'kpi' ? 160 : 400} className="bg-primary" />
           <p className="mt-2 text-xs text-tertiary">{dirty ? t('Not saved yet. Dashboards show the saved chart.') : t('This is what dashboards show.')}</p>
         </div>
+        )}
       </div>
     </Panel>
   );
 }
 
-function Panel({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+function Panel({ children, actions, bare = false }: { children: ReactNode; actions?: ReactNode; /** Only the settings (a narrow side panel). */ bare?: boolean }) {
+  if (bare) return <div aria-label={t('Chart')}>{children}</div>;
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="chart-designer-title">
       <div className="flex items-center justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
@@ -392,11 +408,13 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
 
 /** A block of the settings: its name, then a line (like the groups of a meta's side list). */
 function Block({ title, children }: { title: string; children: ReactNode }) {
+  // No line in a narrow side panel.
+  const narrow = useContext(NarrowSettings);
   return (
     <section aria-label={title} className="space-y-5">
       <p aria-hidden="true" className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-quaternary uppercase">
         {title}
-        <span className="h-px flex-1 bg-border-secondary" />
+        {!narrow && <span className="h-px flex-1 bg-border-secondary" />}
       </p>
       {children}
     </section>

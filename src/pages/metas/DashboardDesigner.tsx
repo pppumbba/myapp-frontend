@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Edit01, Plus, Trash01 } from '@untitledui/icons';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Edit01, Plus, Trash01 } from '@untitledui/icons';
 import type { Key } from 'react-aria-components';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaParam, type MetaType } from '../../lib/metaApi';
 import { ComboField } from '../../components/ComboField';
 import { Alert } from '../../components/ui';
+import { ButtonUtility } from '@/components/base/buttons/button-utility';
+import { NativeSelect } from '@/components/base/select/select-native';
+import { NarrowSettings } from './SettingRow';
 import { Button } from '@/components/base/buttons/button';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { ChartCard, DashboardGrid, HEIGHTS, WIDTHS, cardHeight, chartParams, placement, spanClass } from '../../render/DashboardView';
@@ -22,8 +25,11 @@ const heightNames: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall'
  * the chart meta, order_number its place, json_config.w / .h its size on the 12-column
  * grid. Every change is saved straight away.
  */
-export function DashboardDesigner({ meta, options }: { meta: Meta; options: MetaOption[] }) {
+/** reloadKey: changed when charts were placed elsewhere (dropped on the project canvas), to load them again. */
+export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta: Meta; options: MetaOption[]; onSaved?: () => void; reloadKey?: number }) {
   const navigate = useNavigate();
+  // In a narrow side panel: the charts as a list to size and order, without their previews.
+  const narrow = useContext(NarrowSettings);
   const [params, setParams] = useState<MetaParam[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState('');
@@ -41,7 +47,7 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, reloadKey]);
 
   const placed = useMemo(() => chartParams(params ?? []), [params]);
   const charts = useMemo(() => chartOptions.filter((o) => o.type === 'chart').map((o) => ({ id: String(o.id), label: o.name })), [chartOptions]);
@@ -54,6 +60,7 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
       // The running dashboard reads the cached definition; let it see the change.
       clearRenderCache();
       await load();
+      onSaved?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("That change could not be saved."));
     } finally {
@@ -101,6 +108,66 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
     else if (what === 'remove') run(() => metaApi.removeParam(p.id));
   }
 
+  const nameOf = (p: MetaParam) => p.label_name || chartOptions.find((o) => o.id === p.ref_meta_id)?.name || t('this chart');
+  const createModal = creating && (
+    <MetaFormModal
+      meta={null}
+      types={creating}
+      options={chartOptions}
+      presetTypeId={creating.find((item) => item.code === 'chart')?.id}
+      onClose={() => setCreating(null)}
+      onSaved={async (chart) => {
+        setCreating(null);
+        setChartOptions((o) => [...o, { id: chart.id, code: chart.code, name: chart.name, type: 'chart' }]);
+        await add(chart.id);
+      }}
+    />
+  );
+
+  if (narrow)
+    return (
+      <div aria-label={t('Layout')} className="space-y-5">
+        {error && <Alert>{error}</Alert>}
+        {!params ? (
+          <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+        ) : placed.length ? (
+          <ul className="space-y-4" aria-label={t('Charts on this dashboard')}>
+            {placed.map((p, i) => {
+              const { w, h } = placement(p);
+              return (
+                <li key={p.id} className="space-y-2">
+                  <div className="flex items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-secondary">{nameOf(p)}</span>
+                    <ButtonUtility size="xs" color="tertiary" icon={ArrowUp} tooltip={t('Move earlier')} aria-label={t('Move earlier')} isDisabled={busy || i === 0} onPress={() => move(i, -1)} />
+                    <ButtonUtility size="xs" color="tertiary" icon={ArrowDown} tooltip={t('Move later')} aria-label={t('Move later')} isDisabled={busy || i === placed.length - 1} onPress={() => move(i, 1)} />
+                    <ButtonUtility size="xs" color="tertiary" icon={Trash01} tooltip={t('Remove from dashboard')} aria-label={t('Remove from dashboard')} isDisabled={busy} onPress={() => run(() => metaApi.removeParam(p.id))} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <NativeSelect
+                      aria-label={t('Width of {name}', { name: nameOf(p) })}
+                      size="sm"
+                      value={String(w)}
+                      onChange={(e) => resize(p, { w: Number(e.target.value) })}
+                      options={WIDTHS.map((x) => ({ value: String(x), label: t(widthNames[x]) }))}
+                    />
+                    <NativeSelect
+                      aria-label={t('Height of {name}', { name: nameOf(p) })}
+                      size="sm"
+                      value={String(h)}
+                      onChange={(e) => resize(p, { h: Number(e.target.value) })}
+                      options={HEIGHTS.map((x) => ({ value: String(x), label: t(heightNames[x]) }))}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="py-6 text-center text-sm text-tertiary">{t('No charts yet. Drag charts onto the dashboard from the left.')}</p>
+        )}
+      </div>
+    );
+
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="dashboard-designer-title">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
@@ -145,7 +212,7 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
                   actions={
                     <Dropdown.Root>
                       <Dropdown.DotsButton
-                        aria-label={t('Size and place {name}', { name: p.label_name || chartOptions.find((o) => o.id === p.ref_meta_id)?.name || t('this chart') })}
+                        aria-label={t('Size and place {name}', { name: nameOf(p) })}
                         className="mt-0.5"
                       />
                       <Dropdown.Popover className="w-56">
@@ -187,20 +254,7 @@ export function DashboardDesigner({ meta, options }: { meta: Meta; options: Meta
         )}
       </div>
 
-      {creating && (
-        <MetaFormModal
-          meta={null}
-          types={creating}
-          options={chartOptions}
-          presetTypeId={creating.find((item) => item.code === 'chart')?.id}
-          onClose={() => setCreating(null)}
-          onSaved={async (chart) => {
-            setCreating(null);
-            setChartOptions((o) => [...o, { id: chart.id, code: chart.code, name: chart.name, type: 'chart' }]);
-            await add(chart.id);
-          }}
-        />
-      )}
+      {createModal}
     </section>
   );
 }

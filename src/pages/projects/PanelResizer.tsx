@@ -24,8 +24,9 @@ export function usePanelWidth(key: string, { initial, min, max }: Limits) {
 
 /**
  * The draggable edge of a side panel (put it in the panel, which is `relative`). side: the
- * panel's edge it sits on; dragging away from the panel widens it. Arrow keys move it too and
- * a double click puts the width back.
+ * panel's edge it sits on; dragging away from the panel widens it (top: a bottom panel, dragged
+ * up to grow taller; width is then its height). Arrow keys move it too and a double click puts
+ * the width back.
  */
 export function PanelResizer({
   side,
@@ -34,13 +35,14 @@ export function PanelResizer({
   onResize,
   label,
 }: {
-  side: "left" | "right";
+  side: "left" | "right" | "top";
   width: number;
   limits: Limits;
   onResize: (width: number) => void;
   label: string;
 }) {
-  const start = useRef<{ x: number; width: number } | null>(null);
+  const start = useRef<{ x: number; y: number; width: number } | null>(null);
+  const top = side === "top";
   const [dragging, setDragging] = useState(false);
   const dir = side === "right" ? 1 : -1;
 
@@ -48,12 +50,16 @@ export function PanelResizer({
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    start.current = { x: e.clientX, width };
+    start.current = { x: e.clientX, y: e.clientY, width };
     setDragging(true);
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (start.current)
-      onResize(start.current.width + (e.clientX - start.current.x) * dir);
+      onResize(
+        top
+          ? start.current.width - (e.clientY - start.current.y)
+          : start.current.width + (e.clientX - start.current.x) * dir,
+      );
   };
   const up = () => {
     start.current = null;
@@ -61,8 +67,10 @@ export function PanelResizer({
   };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 48 : 16;
-    if (e.key === "ArrowLeft") onResize(width - step * dir);
-    else if (e.key === "ArrowRight") onResize(width + step * dir);
+    if (top && e.key === "ArrowUp") onResize(width + step);
+    else if (top && e.key === "ArrowDown") onResize(width - step);
+    else if (!top && e.key === "ArrowLeft") onResize(width - step * dir);
+    else if (!top && e.key === "ArrowRight") onResize(width + step * dir);
     else if (e.key === "Home") onResize(limits.min);
     else if (e.key === "End") onResize(limits.max);
     else return;
@@ -72,7 +80,7 @@ export function PanelResizer({
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={top ? "horizontal" : "vertical"}
       aria-label={label}
       aria-valuenow={width}
       aria-valuemin={limits.min}
@@ -86,13 +94,18 @@ export function PanelResizer({
       onDoubleClick={() => onResize(limits.initial)}
       onKeyDown={key}
       className={cx(
-        "group absolute inset-y-0 z-20 flex w-2 cursor-col-resize touch-none justify-center outline-none",
-        side === "right" ? "-right-1" : "-left-1",
+        "group absolute z-20 flex touch-none justify-center outline-none",
+        top
+          ? "inset-x-0 -top-1 h-2 cursor-row-resize flex-col"
+          : "inset-y-0 w-2 cursor-col-resize",
+        side === "right" ? "-right-1" : side === "left" ? "-left-1" : "",
       )}
     >
       <span
         className={cx(
-          "h-full w-0.5 transition-colors motion-reduce:transition-none",
+          top
+            ? "h-0.5 w-full transition-colors motion-reduce:transition-none"
+            : "h-full w-0.5 transition-colors motion-reduce:transition-none",
           dragging
             ? "bg-brand-solid"
             : "group-hover:bg-brand-solid/60 group-focus-visible:bg-brand-solid",

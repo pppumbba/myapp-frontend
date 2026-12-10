@@ -91,6 +91,8 @@ export const targetValue = (id: number | null | undefined, key?: string) => (key
 /** Inside InspectorTabs, each section is a tab and only the picked one shows. */
 const SectionTabs = createContext<{ active: string | null; add: (title: string) => void; remove: (title: string) => void } | null>(null);
 
+export { Section as InspectorSection };
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const tabs = useContext(SectionTabs);
   const add = tabs?.add;
@@ -136,7 +138,7 @@ export function MetaInspector({ mode, typeName, meta, isNew, onChange }: { mode:
           <Input label={t('Table')} size="sm" value={meta.table_name ?? ''} onChange={(v) => onChange({ table_name: v || null })} tooltip={t('Where its records are read and saved.')} />
         )}
         <TextArea label={t('Description')} rows={3} value={meta.description ?? ''} onChange={(v) => onChange({ description: v || null })} />
-        <Toggle label={t('Active')} isSelected={meta.is_active} onChange={(is_active) => onChange({ is_active })} />
+        <Toggle end label={t('Active')} isSelected={meta.is_active} onChange={(is_active) => onChange({ is_active })} />
       </Section>
       <p className="px-4 py-4 text-sm text-tertiary">
         {mode === 'app'
@@ -268,7 +270,7 @@ export function ParamInspector({
           {mode === 'app' && (
             <IconPicker label={t('Icon')} size="sm" icons={MENU_ICONS} value={v.icon_cls} onChange={(icon_cls) => onChange({ icon_cls })} />
           )}
-          <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
+          <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
         </Section>
       )}
 
@@ -288,7 +290,7 @@ export function ParamInspector({
             </>
           )}
           {!['detail', 'subgrid', 'boolean'].includes(String(v.data_type)) && (
-            <Toggle
+            <Toggle end
               label={t('Lookup (picks a record)')}
               isSelected={!!v.is_select}
               onChange={(is_select) => {
@@ -340,20 +342,20 @@ export function ParamInspector({
             onChange={(e) => onChange({ json_config: { ...config, h: Number(e.target.value) } })}
             options={HEIGHTS.map((h) => ({ value: String(h), label: t(HEIGHT_NAMES[h]) }))}
           />
-          <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
+          <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
         </Section>
       )}
 
       {mode === 'datagrid' && (
         <Section title={t('Column')}>
-          <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
-          <Toggle label={t('Filter by it')} isSelected={!!v.is_criteria} onChange={(is_criteria) => onChange({ is_criteria })} />
+          <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
+          <Toggle end label={t('Filter by it')} isSelected={!!v.is_criteria} onChange={(is_criteria) => onChange({ is_criteria })} />
           {v.is_criteria && (
-            <Toggle label={t('Required filter')} tooltip={t('No records show until it has a value.')} isSelected={!!v.is_mandatory_criteria} onChange={(is_mandatory_criteria) => onChange({ is_mandatory_criteria })} />
+            <Toggle end label={t('Required filter')} tooltip={t('No records show until it has a value.')} isSelected={!!v.is_mandatory_criteria} onChange={(is_mandatory_criteria) => onChange({ is_mandatory_criteria })} />
           )}
-          <Toggle label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
-          <Toggle label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
-          <Toggle
+          <Toggle end label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
+          <Toggle end label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle end
             label={t('Parent of the record')}
             tooltip={t('Holds the id of the record it sits under: the grid shows a tree.')}
             isSelected={!!v.is_parent}
@@ -366,11 +368,11 @@ export function ParamInspector({
 
       {mode === 'form' && (
         <Section title={t('Field')}>
-          <Toggle label={t('Required')} isSelected={!!v.is_required} onChange={(is_required) => onChange({ is_required })} />
-          <Toggle label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
-          <Toggle label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
-          <Toggle label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
-          <Toggle label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
+          <Toggle end label={t('Required')} isSelected={!!v.is_required} onChange={(is_required) => onChange({ is_required })} />
+          <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
+          <Toggle end label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
+          <Toggle end label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
+          <Toggle end label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
           <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} tooltip={t('{today}, {user_id} and session values work here.')} />
           {['integer', 'decimal', 'date', 'datetime', 'time'].includes(v.data_type ?? '') && (
             <div className="grid grid-cols-2 gap-3">
@@ -524,9 +526,9 @@ export function ActionInspector({
       </Section>
 
       <Section title={t('Placement')}>
-        <Toggle label={t('Needs a picked row')} isSelected={v.needs_row} onChange={(needs_row) => onChange({ needs_row })} />
-        <Toggle label={t('Show in the toolbar')} isSelected={v.show_in_toolbar} onChange={(show_in_toolbar) => onChange({ show_in_toolbar })} />
-        <Toggle label={t('Show on each row')} isSelected={v.show_in_row} onChange={(show_in_row) => onChange({ show_in_row })} />
+        <Toggle end label={t('Needs a picked row')} isSelected={v.needs_row} onChange={(needs_row) => onChange({ needs_row })} />
+        <Toggle end label={t('Show in the toolbar')} isSelected={v.show_in_toolbar} onChange={(show_in_toolbar) => onChange({ show_in_toolbar })} />
+        <Toggle end label={t('Show on each row')} isSelected={v.show_in_row} onChange={(show_in_row) => onChange({ show_in_row })} />
       </Section>
 
       {v.action !== 'import' && (

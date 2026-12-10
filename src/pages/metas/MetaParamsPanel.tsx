@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { metaApi, type AddedColumns, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
 import { CornerDownRight, Edit01, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
@@ -27,6 +27,7 @@ import { IconPicker } from '../../components/IconPicker';
 import { MENU_ICONS } from '../../render/AppView';
 import { SaveButton } from '@/components/SaveButton';
 import { useAuth } from '../../auth/AuthContext';
+import { NarrowSettings } from './SettingRow';
 
 type RowsView = 'cards' | 'inline';
 const ROWS_VIEW_KEY = 'meta_rows_view';
@@ -405,7 +406,10 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   const look = typeLook(meta.type?.code);
   const noun = look.rowNoun;
 
-  const [view, setView] = useState<RowsView>(readRowsView);
+  const [pickedView, setView] = useState<RowsView>(readRowsView);
+  // In a narrow side panel: no heading or view switch, the add box full width, one card per line.
+  const narrow = useContext(NarrowSettings);
+  const view: RowsView = narrow ? 'inline' : pickedView;
   const [tree, setTree] = useState<MetaParam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -639,13 +643,14 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   return (
     <section aria-labelledby="rows-heading">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className={narrow ? 'sr-only' : undefined}>
           <h2 id="rows-heading" className="text-lg font-semibold text-primary">
             {t(capitalize(`${noun}s`))}
           </h2>
           <p className="mt-1 text-sm text-tertiary">{refHint(meta.type?.code)}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className={narrow ? 'w-full' : 'flex items-center gap-3'}>
+          {!narrow && (
           <ButtonGroup
             aria-label={t("View")}
             selectionMode="single"
@@ -664,7 +669,8 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
               <ButtonGroupItem id="inline" aria-label={t("Inline cards")} iconLeading={List} />
             </Tooltip>
           </ButtonGroup>
-          <div className="w-[30rem] max-w-full" onClick={(e) => mode === 'excel' && (e.target as HTMLElement).tagName === 'INPUT' && submitAdd()}>
+          )}
+          <div className={narrow ? 'w-full' : 'w-[30rem] max-w-full'} onClick={(e) => mode === 'excel' && (e.target as HTMLElement).tagName === 'INPUT' && submitAdd()}>
             <InputGroup
               aria-label={t('Add {rows}', { rows: t(`${noun}s`) })}
               value={quick}

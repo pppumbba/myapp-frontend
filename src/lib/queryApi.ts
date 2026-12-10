@@ -145,8 +145,9 @@ export const queryApi = {
   sources: () => api<StoredQuery[]>('/query-builder/sources'),
   source: (metaId: number) => api<{ id: number; name: string; columns: SchemaColumn[]; params: string[] }>(`/query-builder/sources/${metaId}`),
   get: (metaId: number) => api<{ design: QueryDesignDef; sql: string; params: string[] }>(`/metas/${metaId}/query-design`),
-  save: (metaId: number, design: QueryDesignDef) =>
-    api<{ design: QueryDesignDef; sql: string; params: string[] }>(`/metas/${metaId}/query-design`, { method: 'PUT', body: JSON.stringify({ design }) }),
+  /** quiet: saved on its own (no toast or error dialog; the caller shows any error). */
+  save: (metaId: number, design: QueryDesignDef, quiet = false) =>
+    api<{ design: QueryDesignDef; sql: string; params: string[] }>(`/metas/${metaId}/query-design`, { method: 'PUT', body: JSON.stringify({ design }), notify: !quiet }),
   preview: (metaId: number, design: QueryDesignDef, params: Record<string, string>) =>
     api<QueryRun>(`/metas/${metaId}/query-design/preview`, { method: 'POST', body: JSON.stringify({ design, params }) }),
   rows: (metaId: number, params: Record<string, string>) =>

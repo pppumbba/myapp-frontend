@@ -356,8 +356,8 @@ export function MetaFormModal({
   const tipped = (error: string | undefined, hint: string) => (inline ? { hint: error, tooltip: hint } : { hint: error ?? hint });
   const toggleRow = (title: string, hint: ReactNode, isSelected: boolean, onChange: (on: boolean) => void) =>
     inline ? (
-      <SettingRow title={title} hint={hint} stacked={compact}>
-        <Toggle aria-label={title} label={isSelected ? t('On') : t('Off')} isSelected={isSelected} onChange={onChange} />
+      <SettingRow title={title} hint={hint} stacked={compact} beside={compact}>
+        <Toggle aria-label={title} label={compact ? undefined : isSelected ? t('On') : t('Off')} isSelected={isSelected} onChange={onChange} />
       </SettingRow>
     ) : (
       <Toggle label={title} hint={hint} isSelected={isSelected} onChange={onChange} />
@@ -424,7 +424,7 @@ export function MetaFormModal({
       )}
       <div className={compact ? (auto ? 'space-y-4 pb-4' : 'space-y-4 py-4') : inline ? 'space-y-5 px-4 py-5 sm:px-5' : 'modal-scroll space-y-8'}>
         {error && <Alert>{error}</Alert>}
-        <div className={inline ? 'divide-y divide-secondary' : 'space-y-8'}>
+        <div className={compact && parts?.length === 1 && (parts[0] === 'links' || parts[0] === 'name') ? '' : inline ? 'divide-y divide-secondary' : 'space-y-8'}>
           {has('type') && (
             <Section title={t('Type')}>
               {typeLocked && <p className="text-sm text-tertiary">{t("A meta's type can't be changed once it is set.")}</p>}
@@ -597,7 +597,7 @@ export function MetaFormModal({
                 inline && serviceIntro,
                 <div className="space-y-4">
                   {!inline && <p className="text-sm text-tertiary">{serviceIntro}</p>}
-                  <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+                  <div className={compact ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-[1fr_10rem]'}>
                     <Input
                       label={t('Address')}
                       value={form.service.service_url}
@@ -651,7 +651,7 @@ export function MetaFormModal({
                           {...tipped(se('service_query'), t('JSON query string. Can use {page} {search} {sort} {filter.name}…'))}
                         />
                       )}
-                      <div className="grid gap-4 sm:grid-cols-3">
+                      <div className={compact ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-3'}>
                         <Input
                           label={t('Records at')}
                           value={form.service.service_list_path}

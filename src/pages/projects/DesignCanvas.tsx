@@ -31,7 +31,7 @@ import {
   type StudioMode,
   type StudioNode,
 } from "../studio/tree";
-import { addComponent, canvasMode } from "./ComponentsPanel";
+import { addComponent, canvasMode, COLUMN_TYPES } from "./ComponentsPanel";
 import { t } from "@/i18n";
 
 const height = (n: StudioNode): number =>
@@ -331,7 +331,7 @@ export function DesignCanvas({
       return id ? (byId.get(id)?.name ?? `#${id}`) : null;
     },
     remove: (key) => void remove(key),
-    noButtons: meta.type === "structure",
+    noButtons: COLUMN_TYPES.includes(meta.type ?? ""),
     canOpen: () => false,
     open: () => undefined,
     menu: (key) => pickPart(key),

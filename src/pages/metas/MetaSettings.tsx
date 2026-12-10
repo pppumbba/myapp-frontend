@@ -457,13 +457,24 @@ export function MatrixDesigner({ meta, options }: { meta: Meta; options: MetaOpt
   const set = <K extends keyof MatrixConfig>(key: K, value: MatrixConfig[K]) => setConfig((c) => ({ ...c, [key]: value }));
   const cell = config.cell ?? {};
   const table = meta.table_name || 'this meta’s table';
+  // In a narrow side panel: saved a moment after each change.
+  const narrow = useContext(NarrowSettings);
+  const state = JSON.stringify(config);
+  const [saved, setSaved] = useState(state);
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, { ...config });
+      setSaved(state);
+    });
+  useAutoSave(narrow, state, state !== saved, () => void save());
 
   return (
     <Panel
+      bare={narrow}
       title={t('Matrix')}
       description={t('One value per pair of records from two grids, saved in {table}.', { table })}
       actions={
-        <SaveButton size="sm" isLoading={busy} showTextWhileLoading onPress={() => run(() => saveConfig(meta.id, { ...config }))}>
+        <SaveButton size="sm" isLoading={busy} showTextWhileLoading onPress={save}>
           {t('Save settings')}
         </SaveButton>
       }
@@ -473,7 +484,7 @@ export function MatrixDesigner({ meta, options }: { meta: Meta; options: MetaOpt
           <Alert>{error}</Alert>
         </div>
       )}
-      <div className="divide-y divide-secondary">
+      <div className={narrow ? undefined : 'divide-y divide-secondary'}>
         <SettingRow title={t('Rows')} hint={t('The grid down the side, e.g. items.')}>
           <MetaLookupField
             aria-label={t('Rows grid')}
@@ -519,7 +530,7 @@ export function MatrixDesigner({ meta, options }: { meta: Meta; options: MetaOpt
           />
         </SettingRow>
         <SettingRow wide title={t('Comparing')} hint={t('The best value in a row, and column totals.')}>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className={narrow ? 'grid gap-2' : 'grid gap-2 sm:grid-cols-3'}>
             <NativeSelect
               aria-label={t('Best value')}
               value={config.best ?? ''}
@@ -872,7 +883,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
       {!params ? (
         <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
       ) : (
-        <div className="divide-y divide-secondary">
+        <div className={narrow ? undefined : 'divide-y divide-secondary'}>
           <SettingRow title={t('Starts')} hint={t('A date puts it on a day; a date and time also on an hour.')}>
             <NativeSelect
               aria-label={t('Starts')}
@@ -1258,6 +1269,7 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         </SettingRow>
           </>
         )}
+        <LayoutGroup on={narrow}>
         {(view !== 'table' || otherViews.length > 0) && (
           <div className="py-5">
             <RecordSlotsEditor meta={meta} params={params} />
@@ -1277,6 +1289,8 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         <SettingRow title={t('Row actions')} hint={t('Buttons at the end of each row. Off: the same actions stay in the right-click menu.')}>
           <Toggle aria-label={t('Row actions')} label={rowActions ? t('Shown') : t('Hidden')} isSelected={rowActions} onChange={setRowActions} />
         </SettingRow>
+        </LayoutGroup>
+        <LayoutGroup on={narrow}>
         <SettingRow title={t('Frozen columns')} hint={t('Stay in view when the table scrolls sideways.')}>
           <NativeSelect
             aria-label={t('Frozen columns')}
@@ -1291,6 +1305,8 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
             <Input label={t('Width (px)')} type="number" placeholder={t('Fills the page')} value={width} onChange={setWidth} />
           </div>
         </SettingRow>
+        </LayoutGroup>
+        <LayoutGroup on={narrow}>
         <SettingRow title={t('Pagination')} hint={t('Off: every record on one page, up to {max}.', { max: NO_PAGES_MAX.toLocaleString() })}>
           <Toggle aria-label={t('Pagination')} label={paged ? t('On') : t('Off')} isSelected={paged} onChange={setPaged} />
         </SettingRow>
@@ -1320,9 +1336,15 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
             </SettingRow>
           </>
         )}
+        </LayoutGroup>
       </div>
     </Panel>
   );
+}
+
+/** Rows that share one block between dividers in the narrow panel; elsewhere just the rows. */
+function LayoutGroup({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <div className="py-4 first:pt-0 last:pb-0">{children}</div> : <>{children}</>;
 }
 
 /**
@@ -1375,20 +1397,13 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
           <Alert>{error}</Alert>
         </div>
       )}
-      <div className="divide-y divide-secondary">
+      <div className={narrow ? undefined : 'divide-y divide-secondary'}>
         <SettingRow title={t('Layout')} hint={t('Groups fields by their Group setting.')}>
-          <NativeSelect
-            aria-label={t('Layout')}
-            value={layout}
-            onChange={(e) => setLayout(e.target.value)}
-            options={[
-              { value: '', label: t('One page, no groups') },
-              { value: 'sections', label: t('Sections: groups one under another') },
-              { value: 'tabs', label: t('Tabs: one group at a time') },
-              { value: 'sidebar', label: t('Sidebar: groups listed at the side, one shown at a time') },
-              { value: 'wizard', label: t('Wizard: steps with Back and Next') },
-            ]}
-          />
+          {narrow ? (
+            <ChoiceRows label={t('Layout')} value={layout} onPick={setLayout} options={FORM_LAYOUTS} />
+          ) : (
+            <NativeSelect aria-label={t('Layout')} value={layout} onChange={(e) => setLayout(e.target.value)} options={FORM_LAYOUTS.map((o) => ({ value: o.value, label: t(o.label) }))} />
+          )}
         </SettingRow>
         <SettingRow title={t('Save and add')} hint={t('Shown in dialogs and when editing a record.')}>
           <Toggle label={t('Show Save and add')} isSelected={saveAndAdd} onChange={setSaveAndAdd} />
@@ -1398,6 +1413,43 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
         </SettingRow>
       </div>
     </Panel>
+  );
+}
+
+const FORM_LAYOUTS = [
+  { value: '', label: 'One page, no groups' },
+  { value: 'sections', label: 'Sections: groups one under another' },
+  { value: 'tabs', label: 'Tabs: one group at a time' },
+  { value: 'sidebar', label: 'Sidebar: groups listed at the side, one shown at a time' },
+  { value: 'wizard', label: 'Wizard: steps with Back and Next' },
+];
+
+/** Choices as a list of rows, for a narrow column: "Name: what it does" shows only the name (the rest on hover). */
+function ChoiceRows({ label, value, onPick, options }: { label: string; value: string; onPick: (value: string) => void; options: { value: string; label: string }[] }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="divide-y divide-secondary overflow-hidden rounded-lg ring-1 ring-secondary">
+      {options.map((o) => {
+        const on = value === o.value;
+        const [name, ...rest] = t(o.label).split(': ');
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onPick(o.value)}
+            title={rest.length ? rest.join(': ') : undefined}
+            className={cx(
+              'flex w-full items-center gap-3 px-3 py-2.5 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+              on ? 'bg-brand-primary_alt' : 'hover:bg-primary_hover',
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-primary">{name}</span>
+            {on && <CheckCircle className="size-5 shrink-0 text-fg-brand-primary" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

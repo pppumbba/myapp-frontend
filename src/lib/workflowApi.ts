@@ -9,7 +9,8 @@ export interface WfmStatus {
   /** A palette name: gray, blue, red, purple, amber, green. */
   color: string | null;
   meta_id: number | null;
-  workflow_meta_id: number;
+  /** Null: a global status, a ready-made one a workflow copies. */
+  workflow_meta_id: number | null;
 }
 
 /**
@@ -76,6 +77,10 @@ export const workflowApi = {
   saveLayout: (workflowId: number, layout: WorkflowLayout) => api<{ layout: WorkflowLayout }>(`/workflows/${workflowId}/layout`, json('PUT', { layout })),
 
   createStatus: (workflowId: number, input: StatusInput) => api<WfmStatus>(`/workflows/${workflowId}/statuses`, json('POST', input)),
+  /** The global statuses: ready-made ones a workflow copies (the project manager's Statuses list). */
+  globalStatuses: () => api<WfmStatus[]>('/wfm-statuses'),
+  /** A global status. */
+  createGlobalStatus: (input: StatusInput) => api<WfmStatus>('/wfm-statuses', json('POST', input)),
   updateStatus: (id: number, input: StatusInput) => api<WfmStatus>(`/wfm-statuses/${id}`, json('PUT', input)),
   removeStatus: (id: number) => api<null>(`/wfm-statuses/${id}`, { method: 'DELETE' }),
 

@@ -16,12 +16,15 @@ export function RoleLines({
   onChange,
   who,
   empty,
+  title,
 }: {
   roles: Role[];
   picked: number[];
   onChange: (ids: number[]) => void;
   who: string;
   empty?: string;
+  /** The heading; Roles when not given. */
+  title?: string;
 }) {
   const [choosing, setChoosing] = useState(false);
   const given = picked.map((id) => roles.find((r) => r.id === id)).filter((r): r is Role => !!r);
@@ -30,7 +33,7 @@ export function RoleLines({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-secondary">{t('Roles')}</p>
+        <p className="text-sm font-medium text-secondary">{title ?? t('Roles')}</p>
         <Button size="xs" color="secondary" iconLeading={Plus} isDisabled={others.length === 0} onPress={() => setChoosing(true)}>
           {t('Add roles')}
         </Button>

@@ -108,15 +108,30 @@ interface ToggleProps extends AriaSwitchProps {
     slim?: boolean;
     /** Help text in a tooltip on an icon after the label, as on field labels. The icon sits outside the switch, so pressing it never flips the toggle. */
     tooltip?: string;
+    /** The words on the left and the switch at the far right of the row, as in a settings list. */
+    end?: boolean;
 }
 
-export const Toggle = ({ label, hint, className, size = "sm", slim, tooltip, ...ariaSwitchProps }: ToggleProps) => {
+export const Toggle = ({ label, hint, className, size = "sm", slim, tooltip, end = false, ...ariaSwitchProps }: ToggleProps) => {
+    const tip = tooltip ? (
+        <Tooltip title={tooltip} placement="top">
+            <TooltipTrigger
+                aria-label={label ? `${label}: ${tooltip}` : tooltip}
+                className={cx(
+                    "ml-1 shrink-0 cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover",
+                    size === "md" ? "mt-1" : "mt-0.5",
+                )}
+            >
+                <HelpCircle className="size-4" />
+            </TooltipTrigger>
+        </Tooltip>
+    ) : null;
     const toggle = (
         <AriaSwitch
             {...ariaSwitchProps}
             className={(state) =>
                 cx(
-                    "relative flex w-max max-w-full items-start",
+                    end ? "relative flex w-full flex-row-reverse items-start justify-between" : "relative flex w-max max-w-full items-start",
                     state.isDisabled && "cursor-not-allowed",
                     styles[size].root,
                     typeof className === "function" ? className(state) : className,
@@ -136,8 +151,17 @@ export const Toggle = ({ label, hint, className, size = "sm", slim, tooltip, ...
                     />
 
                     {(label || hint) && (
-                        <div className={cx("flex min-w-0 flex-col", styles[size].textWrapper)}>
-                            {label && <p className={cx("text-secondary select-none", styles[size].label)}>{label}</p>}
+                        <div className={cx("flex min-w-0 flex-col", styles[size].textWrapper, end && "ml-0 mr-3")}>
+                            {label && (
+                                <div className="flex items-start">
+                                    <p className={cx("text-secondary select-none", styles[size].label)}>{label}</p>
+                                    {end && tip && (
+                                        <span onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+                                            {tip}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                             {hint && (
                                 <span className={cx("text-tertiary", styles[size].hint)} onClick={(event) => event.stopPropagation()}>
                                     {hint}
@@ -149,21 +173,11 @@ export const Toggle = ({ label, hint, className, size = "sm", slim, tooltip, ...
             )}
         </AriaSwitch>
     );
-    if (!tooltip) return toggle;
+    if (!tip || (end && label)) return toggle;
     return (
         <div className="flex w-max max-w-full items-start">
             {toggle}
-            <Tooltip title={tooltip} placement="top">
-                <TooltipTrigger
-                    aria-label={label ? `${label}: ${tooltip}` : tooltip}
-                    className={cx(
-                        "ml-1 shrink-0 cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover",
-                        size === "md" ? "mt-1" : "mt-0.5",
-                    )}
-                >
-                    <HelpCircle className="size-4" />
-                </TooltipTrigger>
-            </Tooltip>
+            {tip}
         </div>
     );
 };

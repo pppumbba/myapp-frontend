@@ -34,9 +34,12 @@ const STRUCTURE_KINDS = [
   "yes_no",
 ];
 
-/** The studio canvas a meta's parts are drawn on: a structure's columns as a grid's. */
+/** Types whose params are plain columns, drawn and added as a grid's (no buttons). */
+export const COLUMN_TYPES = ["structure", "excel_import"];
+
+/** The studio canvas a meta's parts are drawn on: a structure's or Excel import's columns as a grid's. */
 export const canvasMode = (type: string | null | undefined): StudioMode =>
-  (type === "structure" ? "datagrid" : type) as StudioMode;
+  (COLUMN_TYPES.includes(type ?? "") ? "datagrid" : type) as StudioMode;
 
 /** How many forms the list shows before a search narrows it. */
 const FORMS_SHOWN = 30;
@@ -56,8 +59,8 @@ const TOOLBAR: { action: ActionKind; label: string; icon: string }[] = [
  * screen (here every drop saves at once) and single buttons (a grid's toolbar comes from a form).
  */
 export function componentsFor(type: string | null | undefined): PaletteItem[] {
-  if (type === "structure") {
-    // A table's columns: only the kinds a structure can make (backend Structure::TYPES).
+  if (COLUMN_TYPES.includes(type ?? "")) {
+    // A table's (or import's) columns: only the kinds a structure can make (backend Structure::TYPES).
     return paletteFor("form")
       .filter((p) => STRUCTURE_KINDS.includes(p.id))
       .map((p) => ({ ...p, group: t("Columns") }));
@@ -89,8 +92,8 @@ const OPENABLE = [
 
 /**
  * A meta from the project, dropped on the meta being designed: a menu item or tab that opens
- * it, a grid's toolbar (a form on a grid), a lookup (a grid on a form) or detail lines (a form
- * on a form). Null when it has no place there.
+ * it, a grid's toolbar (a form on a grid), a lookup (a grid on a form), detail lines (a form
+ * on a form) or a chart on a dashboard (half a row wide). Null when it has no place there.
  */
 export function metaComponent(
   target: string | null | undefined,
@@ -118,6 +121,13 @@ export function metaComponent(
     };
   } else if (target === "form" && o.type === "form") {
     values = { label_name: o.name, ref_meta_id: o.id, data_type: "detail" };
+  } else if (target === "dashboard" && o.type === "chart") {
+    // No label: the card shows the chart's own name.
+    values = {
+      ref_meta_id: o.id,
+      data_type: "chart",
+      json_config: { w: 6, h: 2 },
+    };
   }
   if (!values) return null;
   const v = values;
@@ -220,6 +230,18 @@ export function ComponentsPanel({
     }
     return [...map];
   }, [items, q]);
+  // A dashboard's components: the charts.
+  const charts = useMemo(
+    () =>
+      type === "dashboard"
+        ? options.filter(
+            (o) =>
+              o.type === "chart" &&
+              (!q || `${o.name} ${o.code}`.toLowerCase().includes(q)),
+          )
+        : [],
+    [type, options, q],
+  );
   const forms = useMemo(
     () =>
       type === "datagrid"
@@ -239,7 +261,7 @@ export function ComponentsPanel({
       </p>
     );
   }
-  if (!items.length) {
+  if (!items.length && type !== "dashboard") {
     return (
       <p className="px-3 py-8 text-center text-sm text-tertiary">
         {t("A {type} takes no components here; build it in its own editor.", {
@@ -325,7 +347,30 @@ export function ComponentsPanel({
           )}
         </div>
       )}
-      {!groups.length && !forms.length && (
+      {type === "dashboard" && (
+        <div className="mb-4">
+          <p className="mb-1.5 text-xs font-semibold text-quaternary">
+            {t("Charts")}
+          </p>
+          <ul className="space-y-1">
+            {charts.slice(0, FORMS_SHOWN).map((o) =>
+              item({
+                ...metaComponent("dashboard", o)!,
+                group: t("Charts"),
+                hint: o.code,
+              }),
+            )}
+          </ul>
+          {charts.length > FORMS_SHOWN && (
+            <p className="mt-1.5 text-xs text-quaternary">
+              {t("{n} more; search to find one.", {
+                n: charts.length - FORMS_SHOWN,
+              })}
+            </p>
+          )}
+        </div>
+      )}
+      {!groups.length && !forms.length && !charts.length && (
         <p className="text-sm text-tertiary">{t("Nothing matches.")}</p>
       )}
     </div>

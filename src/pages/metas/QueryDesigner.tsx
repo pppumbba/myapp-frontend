@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Input } from '@/components/base/input/input';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Database01, Plus, SearchLg, Trash01, XClose } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
@@ -159,7 +161,9 @@ function withoutTable(group: ConditionGroup, key: string): ConditionGroup {
  * the filters (WHERE) and filters on totals (HAVING), DISTINCT, limits and unions. Saving
  * keeps the design as the query meta's params and its SQL as the query_string.
  */
-export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boolean }) {
+/** footerHost: where its tabs (columns, filters, options, SQL, results) are drawn instead of under the canvas (the project manager's footer panel); the canvas then fills var(--qb-h). */
+/** sourcesHost: where the tables and queries to drag in are listed instead of beside the canvas (the project manager's Components tab). */
+export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: { meta: Meta; tall?: boolean; footerHost?: HTMLElement | null; sourcesHost?: HTMLElement | null }) {
   const navigate = useNavigate();
   const [design, setDesign] = useState<QueryDesignDef>(blank);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(blank()));
@@ -175,6 +179,12 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const dirty = JSON.stringify(design) !== savedJson;
+  // In the project manager (its lists and tabs in panels): only the canvas shows, and changes save themselves.
+  const embedded = sourcesHost !== undefined;
+  const latest = useRef(design);
+  latest.current = design;
+  // A design the server turned down: not sent again until it changes.
+  const refused = useRef<string | null>(null);
   /** The SELECT being drawn: null for the query itself, else one of its sub-queries' keys. */
   const [level, setLevel] = useState<string | null>(null);
   const sub = level === null ? undefined : design.subqueries.find((s) => s.key === level);
@@ -413,19 +423,32 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
     setBusy('save');
     setError(null);
     setNotice(null);
+    const sent = design;
     try {
-      const saved = await queryApi.save(meta.id, design);
-      setDesign(saved.design);
-      setSavedJson(JSON.stringify(saved.design));
+      const saved = await queryApi.save(meta.id, sent, embedded);
+      // A change made while it saved stays (and saves next).
+      if (latest.current === sent) setDesign(saved.design);
+      setSavedJson(JSON.stringify(latest.current === sent ? saved.design : sent));
       setSavedSql(saved.sql);
       clearRenderCache();
-      setNotice(t('Saved. Grids that read this query show it now.'));
+      if (!embedded) setNotice(t('Saved. Grids that read this query show it now.'));
     } catch (err) {
+      refused.current = JSON.stringify(sent);
       setError(err instanceof ApiError ? err.message : t('The query could not be saved.'));
     } finally {
       setBusy(null);
     }
   }
+
+  // Embedded: saved a moment after each change.
+  useEffect(() => {
+    // Only a query that can run: a table and a column picked (the server checks the rest).
+    if (!embedded || loading || !dirty || busy === 'save' || !design.tables.length || !design.columns.length) return;
+    if (refused.current === JSON.stringify(design)) return;
+    const timer = window.setTimeout(() => void save(), 800);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, loading, design, busy]);
 
   async function makeGrid() {
     setBusy('grid');
@@ -442,12 +465,164 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
   const shownTables = schema.filter((entry) => entry.name.toLowerCase().includes(search.trim().toLowerCase()));
   const shownQueries = queries.filter((q) => `${q.name} ${q.code}`.toLowerCase().includes(search.trim().toLowerCase()));
   const params = run?.params ?? [];
+  // The tables and queries to drag in: beside the canvas, or in the panel it is given.
+  // In the project manager's Components tab: drawn like its other components (search, groups, boxed rows).
+  const boxedGroup = (title: string, items: ReactNode[]) =>
+    items.length > 0 && (
+      <div className="mb-4">
+        <p className="mb-1.5 text-xs font-semibold text-quaternary">{title}</p>
+        <ul className="space-y-1">{items}</ul>
+      </div>
+    );
+  const sourcesBlock = sourcesHost ? (
+    <div aria-label={t('Tables and queries')} className="h-full overflow-y-auto p-3">
+      <Input size="sm" icon={SearchLg} placeholder={t('Find a table')} aria-label={t('Find a table')} value={search} onChange={setSearch} />
+      <p className="mt-2 mb-3 text-xs text-tertiary">{t('Drag onto the canvas, or click to add it.')}</p>
+      {boxedGroup(
+        t('In this query'),
+        inlineList.filter((q) => q.key !== level).map((q) => <SourceItem boxed key={`i${q.key}`} label={q.label ?? q.key} kind="sub-query" payload={{ source: 'inline', name: q.key }} onAdd={() => addTable('inline', q.key, null)} />),
+      )}
+      {boxedGroup(
+        t('Stored queries'),
+        shownQueries.map((q) => <SourceItem boxed key={`q${q.id}`} label={q.name} kind={q.type === 'query' || !q.type ? 'query' : q.type} payload={{ source: 'query', meta_id: q.id }} onAdd={() => addTable('query', null, q.id)} />),
+      )}
+      {boxedGroup(
+        t('Tables and views'),
+        shownTables.map((entry) => <SourceItem boxed key={entry.name} label={entry.name} kind={entry.type} payload={{ source: 'table', name: entry.name }} onAdd={() => addTable('table', entry.name, null)} />),
+      )}
+      {shownTables.length === 0 && shownQueries.length === 0 && <p className="text-sm text-tertiary">{t('Nothing matches.')}</p>}
+    </div>
+  ) : (
+        <aside aria-label={t('Tables and queries')} className={cx('flex flex-col', sourcesHost ? 'h-full' : 'w-full shrink-0 rounded-lg ring-1 ring-secondary lg:w-56', sourcesHost ? '' : footerHost !== undefined ? 'h-[var(--qb-h)] min-h-[120px]' : tall ? 'max-h-[calc(100dvh-10rem)] min-h-[480px]' : 'max-h-[480px]')}>
+          <label className="flex items-center gap-2 border-b border-secondary px-2.5 py-2">
+            <SearchLg className="size-4 text-fg-quaternary" aria-hidden="true" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Find a table')} aria-label={t('Find a table')} className="w-full bg-transparent text-sm text-primary outline-none placeholder:text-placeholder" />
+          </label>
+          <div className="min-h-0 flex-1 overflow-auto py-1">
+            {inlineList.some((q) => q.key !== level) && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('In this query')}</p>}
+            {inlineList.filter((q) => q.key !== level).map((q) => (
+              <SourceItem key={`i${q.key}`} label={q.label ?? q.key} kind="sub-query" payload={{ source: 'inline', name: q.key }} onAdd={() => addTable('inline', q.key, null)} />
+            ))}
+            {shownQueries.length > 0 && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('Stored queries')}</p>}
+            {shownQueries.map((q) => (
+              <SourceItem key={`q${q.id}`} label={q.name} kind={q.type === 'query' || !q.type ? 'query' : q.type} payload={{ source: 'query', meta_id: q.id }} onAdd={() => addTable('query', null, q.id)} />
+            ))}
+            <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('Tables and views')}</p>
+            {shownTables.map((entry) => (
+              <SourceItem key={entry.name} label={entry.name} kind={entry.type} payload={{ source: 'table', name: entry.name }} onAdd={() => addTable('table', entry.name, null)} />
+            ))}
+            {shownTables.length === 0 && <p className="px-2.5 py-2 text-sm text-tertiary">{t('No table matches.')}</p>}
+          </div>
+        </aside>
+  );
+  // The tabs under the canvas, or in the footer panel it is given.
+  const levelBar = (
+    <LevelBar
+      subqueries={design.subqueries}
+      current={sub ?? null}
+      onPick={(key) => {
+        setLevel(key);
+        setTab('columns');
+      }}
+      onAdd={addSubquery}
+      onRename={renameSubquery}
+      onRemove={removeSubquery}
+    />
+  );
+  const tabsBlock = (
+        <div className={footerHost !== undefined ? 'flex h-full flex-col bg-primary' : 'rounded-lg ring-1 ring-secondary'}>
+          {embedded && <div className="border-b border-secondary px-3 py-2">{levelBar}</div>}
+          <div role="tablist" className="flex flex-wrap items-end gap-1 border-b border-secondary px-2 pt-2">
+            {(
+              [
+                ['columns', `Columns (${cur.columns.length})`],
+                ['where', `Filters${countConditions(cur.where) ? ` (${countConditions(cur.where)})` : ''}`],
+                ['having', `Filters on totals${countConditions(cur.having) ? ` (${countConditions(cur.having)})` : ''}`],
+                ['options', 'Options'],
+                ['sql', 'SQL'],
+                ['results', 'Results'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => {
+                  setTab(id);
+                  if ((id === 'sql' || id === 'results') && design.tables.length && !run) void doRun();
+                }}
+                className={cx('-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold', tab === id ? 'border-brand text-brand-secondary' : 'border-transparent text-quaternary hover:text-secondary')}
+              >
+                {label}
+              </button>
+            ))}
+            {embedded && (
+              <div className="ml-auto pb-1.5">
+                <Button size="sm" color="secondary" isLoading={busy === 'grid'} showTextWhileLoading onPress={makeGrid} isDisabled={dirty || !savedSql}>
+                  {t('Make a grid')}
+                </Button>
+              </div>
+            )}
+          </div>
+          <div className={footerHost !== undefined ? 'min-h-0 flex-1 overflow-auto p-3' : 'p-3'}>
+            {tab === 'columns' && <ColumnsEditor columns={cur.columns} operands={operands} onChange={(columns) => update((d) => ({ ...d, columns }))} />}
+            {tab === 'where' && (
+              <GroupEditor
+                group={cur.where}
+                operands={operands}
+                having={false}
+                depth={1}
+                onChange={(where) => update((d) => ({ ...d, where }))}
+                empty={t('No filters: every row is read. Add a condition; a :parameter value becomes a filter of the grids that read this query, skipped while it is empty.')}
+              />
+            )}
+            {tab === 'having' && (
+              <GroupEditor
+                group={cur.having}
+                operands={operands}
+                having
+                depth={1}
+                onChange={(having) => update((d) => ({ ...d, having }))}
+                empty={t('No filters on totals. These apply after grouping, e.g. only suppliers whose order count is 3 or more.')}
+              />
+            )}
+            {tab === 'options' && <OptionsEditor design={cur} queries={queries} onChange={(change) => update((d) => ({ ...d, ...change }))} />}
+            {tab === 'sql' && (
+              <div className="space-y-2">
+                <pre className="max-h-80 overflow-auto rounded-lg bg-secondary p-4 font-mono text-sm whitespace-pre-wrap text-primary ring-1 ring-secondary ring-inset">
+                  {run?.sql ?? (savedSql || t('No SQL yet.'))}
+                </pre>
+                <p className="text-xs text-tertiary">{dirty ? t('The SQL of the design as drawn; it is kept when you save.') : t('Saved as this query meta’s query_string.')}</p>
+              </div>
+            )}
+            {tab === 'results' && (
+              <div className="space-y-3">
+                {params.length > 0 && (
+                  <div className="flex flex-wrap items-end gap-3">
+                    {params.map((p) => (
+                      <label key={p} className="text-sm">
+                        <span className="mb-1 block font-medium text-secondary">:{p}</span>
+                        <input className={field} value={paramValues[p] ?? ''} onChange={(e) => setParamValues((v) => ({ ...v, [p]: e.target.value }))} placeholder={t('empty: skipped')} />
+                      </label>
+                    ))}
+                    <Button size="sm" color="secondary" onPress={doRun} isLoading={busy === 'run'}>
+                      {t('Run again')}
+                    </Button>
+                  </div>
+                )}
+                <ResultTable run={run} />
+              </div>
+            )}
+          </div>
+        </div>
+  );
 
   return (
     <StoredQueries.Provider value={stored}>
     <Inlines.Provider value={inlines}>
     {/* Tall: full screen under the query builder's title bar, its buttons a toolbar as in the studio. */}
-    <section className={tall ? 'bg-primary' : 'rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'} aria-label={t('Query builder')}>
+    <section className={embedded ? '' : tall ? 'bg-primary' : 'rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'} aria-label={t('Query builder')}>
+      {!embedded && (
       <div
         className={cx(
           'flex flex-wrap items-center justify-between gap-3 border-b border-secondary',
@@ -474,12 +649,13 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
           </SaveButton>
         </div>
       </div>
+      )}
 
-      <div className={tall ? 'space-y-4 p-4' : 'space-y-4 px-4 py-5 sm:px-5'}>
+      <div className={embedded ? 'space-y-4' : tall ? 'space-y-4 p-4' : 'space-y-4 px-4 py-5 sm:px-5'}>
         {error && <Alert>{error}</Alert>}
         {notice && !error && <p role="status" className="text-sm font-medium text-success-primary">{notice}</p>}
 
-        {!loading && (
+        {!loading && !embedded && (
           <LevelBar
             subqueries={design.subqueries}
             current={sub ?? null}
@@ -497,31 +673,12 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
           <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
         ) : (
           <div className="flex flex-col gap-4 lg:flex-row">
-            <aside className={cx('flex w-full shrink-0 flex-col rounded-lg ring-1 ring-secondary lg:w-56', tall ? 'max-h-[calc(100dvh-10rem)] min-h-[480px]' : 'max-h-[480px]')}>
-              <label className="flex items-center gap-2 border-b border-secondary px-2.5 py-2">
-                <SearchLg className="size-4 text-fg-quaternary" aria-hidden="true" />
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Find a table')} aria-label={t('Find a table')} className="w-full bg-transparent text-sm text-primary outline-none placeholder:text-placeholder" />
-              </label>
-              <div className="min-h-0 flex-1 overflow-auto py-1">
-                {inlineList.some((q) => q.key !== level) && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('In this query')}</p>}
-                {inlineList.filter((q) => q.key !== level).map((q) => (
-                  <SourceItem key={`i${q.key}`} label={q.label ?? q.key} kind="sub-query" payload={{ source: 'inline', name: q.key }} onAdd={() => addTable('inline', q.key, null)} />
-                ))}
-                {shownQueries.length > 0 && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('Stored queries')}</p>}
-                {shownQueries.map((q) => (
-                  <SourceItem key={`q${q.id}`} label={q.name} kind={q.type === 'query' || !q.type ? 'query' : q.type} payload={{ source: 'query', meta_id: q.id }} onAdd={() => addTable('query', null, q.id)} />
-                ))}
-                <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('Tables and views')}</p>
-                {shownTables.map((entry) => (
-                  <SourceItem key={entry.name} label={entry.name} kind={entry.type} payload={{ source: 'table', name: entry.name }} onAdd={() => addTable('table', entry.name, null)} />
-                ))}
-                {shownTables.length === 0 && <p className="px-2.5 py-2 text-sm text-tertiary">{t('No table matches.')}</p>}
-              </div>
-            </aside>
+            {sourcesHost === undefined && sourcesBlock}
 
             <Canvas
               key={sub?.key ?? ''}
               tall={tall}
+              fit={footerHost !== undefined}
               design={cur}
               columnsOf={columnsOf}
               onDrop={(payload, at) => addTable(payload.source, payload.name ?? null, payload.meta_id ?? null, at)}
@@ -544,87 +701,11 @@ export function QueryDesigner({ meta, tall = false }: { meta: Meta; tall?: boole
           </div>
         )}
 
-        {!loading && (
-          <div className="rounded-lg ring-1 ring-secondary">
-            <div role="tablist" className="flex flex-wrap gap-1 border-b border-secondary px-2 pt-2">
-              {(
-                [
-                  ['columns', `Columns (${cur.columns.length})`],
-                  ['where', `Filters${countConditions(cur.where) ? ` (${countConditions(cur.where)})` : ''}`],
-                  ['having', `Filters on totals${countConditions(cur.having) ? ` (${countConditions(cur.having)})` : ''}`],
-                  ['options', 'Options'],
-                  ['sql', 'SQL'],
-                  ['results', 'Results'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={tab === id}
-                  onClick={() => {
-                    setTab(id);
-                    if ((id === 'sql' || id === 'results') && design.tables.length && !run) void doRun();
-                  }}
-                  className={cx('-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold', tab === id ? 'border-brand text-brand-secondary' : 'border-transparent text-quaternary hover:text-secondary')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="p-3">
-              {tab === 'columns' && <ColumnsEditor columns={cur.columns} operands={operands} onChange={(columns) => update((d) => ({ ...d, columns }))} />}
-              {tab === 'where' && (
-                <GroupEditor
-                  group={cur.where}
-                  operands={operands}
-                  having={false}
-                  depth={1}
-                  onChange={(where) => update((d) => ({ ...d, where }))}
-                  empty={t('No filters: every row is read. Add a condition; a :parameter value becomes a filter of the grids that read this query, skipped while it is empty.')}
-                />
-              )}
-              {tab === 'having' && (
-                <GroupEditor
-                  group={cur.having}
-                  operands={operands}
-                  having
-                  depth={1}
-                  onChange={(having) => update((d) => ({ ...d, having }))}
-                  empty={t('No filters on totals. These apply after grouping, e.g. only suppliers whose order count is 3 or more.')}
-                />
-              )}
-              {tab === 'options' && <OptionsEditor design={cur} queries={queries} onChange={(change) => update((d) => ({ ...d, ...change }))} />}
-              {tab === 'sql' && (
-                <div className="space-y-2">
-                  <pre className="max-h-80 overflow-auto rounded-lg bg-secondary p-4 font-mono text-sm whitespace-pre-wrap text-primary ring-1 ring-secondary ring-inset">
-                    {run?.sql ?? (savedSql || t('No SQL yet.'))}
-                  </pre>
-                  <p className="text-xs text-tertiary">{dirty ? t('The SQL of the design as drawn; it is kept when you save.') : t('Saved as this query meta’s query_string.')}</p>
-                </div>
-              )}
-              {tab === 'results' && (
-                <div className="space-y-3">
-                  {params.length > 0 && (
-                    <div className="flex flex-wrap items-end gap-3">
-                      {params.map((p) => (
-                        <label key={p} className="text-sm">
-                          <span className="mb-1 block font-medium text-secondary">:{p}</span>
-                          <input className={field} value={paramValues[p] ?? ''} onChange={(e) => setParamValues((v) => ({ ...v, [p]: e.target.value }))} placeholder={t('empty: skipped')} />
-                        </label>
-                      ))}
-                      <Button size="sm" color="secondary" onPress={doRun} isLoading={busy === 'run'}>
-                        {t('Run again')}
-                      </Button>
-                    </div>
-                  )}
-                  <ResultTable run={run} />
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        {!loading && footerHost === undefined && tabsBlock}
       </div>
     </section>
+    {!loading && footerHost && createPortal(tabsBlock, footerHost)}
+    {!loading && sourcesHost && createPortal(sourcesBlock, sourcesHost)}
     </Inlines.Provider>
     </StoredQueries.Provider>
   );
@@ -694,7 +775,29 @@ function LevelBar({ subqueries, current, onPick, onAdd, onRename, onRemove }: {
   );
 }
 
-function SourceItem({ label, kind, payload, onAdd }: { label: string; kind: string; payload: Payload; onAdd: () => void }) {
+/** boxed: a row like the project manager's components, clicked to add. */
+function SourceItem({ label, kind, payload, onAdd, boxed = false }: { label: string; kind: string; payload: Payload; onAdd: () => void; boxed?: boolean }) {
+  const icon = <Database01 className={cx('size-4 shrink-0', kind === 'view' ? 'text-fg-success-secondary' : kind === 'query' ? 'text-fg-brand-secondary' : 'text-fg-quaternary')} aria-hidden="true" />;
+  if (boxed)
+    return (
+      <li>
+        <button
+          type="button"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData('application/x-query-source', JSON.stringify(payload));
+            e.dataTransfer.effectAllowed = 'copy';
+          }}
+          onClick={onAdd}
+          title={t('Drag {name} onto the canvas', { name: label })}
+          className="flex w-full cursor-grab items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-secondary ring-1 ring-secondary outline-focus-ring ring-inset hover:bg-primary_hover focus-visible:outline-2 active:cursor-grabbing"
+        >
+          {icon}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {kind !== 'table' && <span className="max-w-[40%] truncate text-xs font-normal text-quaternary">{kind}</span>}
+        </button>
+      </li>
+    );
   return (
     <div
       draggable
@@ -718,6 +821,7 @@ function SourceItem({ label, kind, payload, onAdd }: { label: string; kind: stri
 /** The canvas: table boxes to drag, join lines between their columns. */
 function Canvas({
   tall,
+  fit,
   design,
   columnsOf,
   onDrop,
@@ -731,6 +835,8 @@ function Canvas({
   onBind,
 }: {
   tall: boolean;
+  /** Fills var(--qb-h) (the project canvas, its tabs in a footer panel). */
+  fit?: boolean;
   design: QueryLevel;
   columnsOf: (entry: QueryTable) => SchemaColumn[];
   onDrop: (payload: Payload, at: Point) => void;
@@ -814,8 +920,12 @@ function Canvas({
     <div
       ref={ref}
       className={cx(
-        'relative min-w-0 flex-1 overflow-auto rounded-lg bg-secondary_subtle bg-[radial-gradient(var(--color-border-secondary)_1px,transparent_1px)] [background-size:16px_16px] ring-1 ring-secondary',
-        tall ? 'h-[calc(100dvh-10rem)] min-h-[480px]' : 'h-[480px]',
+        'relative min-w-0 flex-1 overflow-auto',
+        // Fit (the project canvas): drawn like the workflow canvas there, a card on a 20px dot grid.
+        fit
+          ? 'h-[var(--qb-h)] min-h-[120px] rounded-xl bg-primary bg-[radial-gradient(var(--color-border-secondary)_1px,transparent_1px)] [background-size:20px_20px] shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'
+          : 'rounded-lg bg-secondary_subtle bg-[radial-gradient(var(--color-border-secondary)_1px,transparent_1px)] [background-size:16px_16px] ring-1 ring-secondary',
+        !fit && (tall ? 'h-[calc(100dvh-10rem)] min-h-[480px]' : 'h-[480px]'),
       )}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer.types.includes('application/x-query-source')) e.preventDefault();
@@ -837,12 +947,13 @@ function Canvas({
         if (e.target === e.currentTarget) setPicked(null);
       }}
     >
+      {/* Over the whole canvas: the drawing area is small while it is empty. */}
+      {design.tables.length === 0 && (
+        <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-tertiary">
+          {t('Drag a table, view or query here from the list, or press + beside it.')}
+        </p>
+      )}
       <div className="relative" style={{ width, height }}>
-        {design.tables.length === 0 && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-tertiary">
-            {t('Drag a table, view or query here from the list, or press + beside it.')}
-          </p>
-        )}
 
         <svg className="pointer-events-none absolute inset-0" width={width} height={height} aria-hidden="true">
           {lines.map((l) => (
