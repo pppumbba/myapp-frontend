@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Globe01, HelpCircle, Plus } from '@untitledui/icons';
 import { createPortal } from 'react-dom';
 import { InspectorSection, InspectorTabs } from '../studio/StudioInspector';
@@ -7,6 +7,7 @@ import { StatusBadge } from '../../render/StatusDialog';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { ApiError } from '../../lib/api';
 import type { Meta, MetaOption } from '../../lib/metaApi';
+import { PendingSaves, usePendingSave } from './PendingSaves';
 import { workflowApi, type Point, type WfmStatus, type WfmTransition, type WorkflowLayout } from '../../lib/workflowApi';
 import { Alert } from '../../components/ui';
 import { ConfirmDialog, Modal } from '../../components/Modal';
@@ -86,8 +87,90 @@ export function WorkflowDesigner({
 }) {
   const [statuses, setStatuses] = useState<WfmStatus[]>([]);
   const [transitions, setTransitions] = useState<WfmTransition[]>([]);
+  // Changes held for the project page's Save button, drawn at once (before they are saved).
+  const [statusLooks, setStatusLooks] = useState<Record<number, Partial<WfmStatus>>>({});
+  const [moveLooks, setMoveLooks] = useState<Record<number, boolean>>({});
+  const lookFor =
+    <T,>(set: (f: (m: Record<number, T>) => Record<number, T>) => void, id: number) =>
+    (look: T | null) =>
+      set((m) => {
+        const next = { ...m };
+        if (look === null) delete next[id];
+        else next[id] = look;
+        return next;
+      });
   const [layout, setLayout] = useState<WorkflowLayout>({});
   const [loading, setLoading] = useState(true);
+  // On a page with a Save button (the project manager): statuses and moves added or deleted on the
+  // canvas, and boxes moved, are drawn at once and saved with the rest. New ones have ids below 0
+  // until then. base is what the server has (as loaded or last saved).
+  const base = useRef<Shape | null>(null);
+  const nextTemp = useRef(-1);
+  const now = { statuses, transitions, layout };
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const plan = base.current ? planWorkflow(base.current, now) : null;
+  const holding = usePendingSave(
+    `workflow:${meta.id}`,
+    !!plan && plan.count > 0,
+    () => saveDraft(),
+    plan && JSON.stringify([statuses, transitions, layout]),
+    plan && { added: plan.newStatuses.length + plan.newMoves.length, changed: plan.layoutChanged ? 1 : 0, deleted: plan.goneStatuses.length + plan.goneMoves.length },
+  );
+
+  /** Saves what the canvas holds: new statuses, then moves (to them by @ref), what was deleted, and where boxes sit. */
+  async function saveDraft() {
+    const from = base.current;
+    const draft = nowRef.current;
+    if (!from) return;
+    const p = planWorkflow(from, draft);
+    if (!p.count) return;
+    const ref = (id: number | null) => (id !== null && id < 0 ? `@ref:s${-id}` : id);
+    const madeStatuses = new Map<number, Promise<WfmStatus>>();
+    const madeMoves = new Map<number, Promise<WfmTransition>>();
+    const calls: Promise<unknown>[] = [];
+    for (const x of p.newStatuses) {
+      const call = workflowApi.createStatus(meta.id, { code: x.code, name: x.name, label_name: x.label_name, color: x.color, meta_id: x.meta_id }, `s${-x.id}`);
+      madeStatuses.set(x.id, call);
+      calls.push(call);
+    }
+    for (const m of p.newMoves) {
+      const call = workflowApi.createTransition(meta.id, {
+        prev_status_id: ref(m.prev_status_id) as number | null,
+        next_status_id: ref(m.next_status_id) as number,
+        is_transition: m.is_transition,
+        criteria: m.criteria,
+        ...(m.role_ids?.length ? { role_ids: m.role_ids } : {}),
+      });
+      madeMoves.set(m.id, call);
+      calls.push(call);
+    }
+    for (const m of p.goneMoves) calls.push(workflowApi.removeTransition(m.id));
+    for (const x of p.goneStatuses) calls.push(workflowApi.removeStatus(x.id));
+    if (p.layoutChanged || p.newStatuses.length) {
+      const keyed = Object.fromEntries(Object.entries(draft.layout.statuses ?? {}).map(([k, v]) => [String(ref(Number(k))), v]));
+      calls.push(workflowApi.saveLayout(meta.id, { ...draft.layout, statuses: keyed } as WorkflowLayout));
+    }
+    await Promise.all(calls);
+
+    // Saved: the new ones get their ids, and what was sent is what the server has.
+    const ids = new Map<number, number>();
+    for (const [tempId, call] of madeStatuses) ids.set(tempId, (await call).id);
+    const moves = new Map<number, WfmTransition>();
+    for (const [tempId, call] of madeMoves) moves.set(tempId, await call);
+    const fix = (id: number | null) => (id !== null && id < 0 ? (ids.get(id) ?? id) : id);
+    const settle = (shape: Shape): Shape => ({
+      statuses: shape.statuses.map((x) => (ids.has(x.id) ? { ...x, id: ids.get(x.id)! } : x)),
+      transitions: shape.transitions.map((m) => (moves.has(m.id) ? { ...m, ...moves.get(m.id)! } : { ...m, prev_status_id: fix(m.prev_status_id), next_status_id: fix(m.next_status_id)! })),
+      layout: { ...shape.layout, statuses: Object.fromEntries(Object.entries(shape.layout.statuses ?? {}).map(([k, v]) => [String(fix(Number(k))), v])) },
+    });
+    base.current = settle(draft);
+    setStatuses((list) => settle({ ...nowRef.current, statuses: list }).statuses);
+    setTransitions((list) => settle({ ...nowRef.current, transitions: list }).transitions);
+    setLayout((l) => settle({ ...nowRef.current, layout: l }).layout);
+    setPickedId((id) => (id === null ? null : fix(id)));
+    setPickedMoveId((id) => (id !== null && moves.has(id) ? moves.get(id)!.id : id));
+  }
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<'saving' | 'saved' | null>(null);
 
@@ -172,9 +255,11 @@ export function WorkflowDesigner({
   const load = useCallback(async () => {
     try {
       const def = await workflowApi.get(meta.id);
+      const loaded = Array.isArray(def.layout) ? {} : def.layout;
       setStatuses(def.statuses);
       setTransitions(def.transitions);
-      setLayout(Array.isArray(def.layout) ? {} : def.layout);
+      setLayout(loaded);
+      base.current = { statuses: def.statuses, transitions: def.transitions, layout: loaded };
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("The workflow could not be loaded."));
@@ -251,6 +336,8 @@ export function WorkflowDesigner({
   }, [rects, start.x, start.y, tipped]);
 
   async function saveLayout(next: WorkflowLayout) {
+    // Held: saved with the page's Save button (the layout is already drawn).
+    if (holding) return;
     setSaved('saving');
     try {
       await workflowApi.saveLayout(meta.id, next);
@@ -315,8 +402,7 @@ export function WorkflowDesigner({
     const to = target ? Number(target.getAttribute('data-status-id')) : null;
     if (!to || to === d.from) return;
     try {
-      const item = await workflowApi.createTransition(meta.id, { prev_status_id: d.from, next_status_id: to, is_transition: true });
-      setTransitions((list) => [...list, item]);
+      await addMove(d.from, to);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("The transition could not be added."));
     }
@@ -356,17 +442,50 @@ export function WorkflowDesigner({
     const at = near ? { x: near.x + near.w + 80, y: near.y + near.h / 2 - nodeH / 2 } : { x: Math.max(0, Math.round(p.x - 40)), y: Math.max(0, Math.round(p.y - nodeH / 2)) };
     try {
       const copy = await addStatus({ code: freeCode(from.code), name: from.name, label_name: from.label_name, color: from.color, meta_id: from.meta_id }, false, at);
-      if (prevId !== undefined) {
-        const item = await workflowApi.createTransition(meta.id, { prev_status_id: prevId, next_status_id: copy.id, is_transition: true });
-        setTransitions((list) => [...list, item]);
-      }
+      if (prevId !== undefined) await addMove(prevId, copy.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('The status could not be added.'));
     }
   }
 
+  /** A move from one status (null: Start) to another; held, it is drawn now and made on Save. */
+  async function addMove(prev: number | null, next: number) {
+    const item: WfmTransition = holding
+      ? { id: nextTemp.current--, prev_status_id: prev, next_status_id: next, criteria: null, prev_id: null, next_id: null, source_id: null, is_transition: true, workflow_meta_id: meta.id, role_ids: [] }
+      : await workflowApi.createTransition(meta.id, { prev_status_id: prev, next_status_id: next, is_transition: true });
+    setTransitions((list) => [...list, item]);
+    return item;
+  }
+
+  /** Takes a status off (its moves go with it): held, at once on the canvas; else on the server. */
+  async function removeStatusNow(id: number) {
+    if (holding) {
+      setStatuses((list) => list.filter((x) => x.id !== id));
+      setTransitions((list) => list.filter((m) => m.prev_status_id !== id && m.next_status_id !== id));
+      setLayout((l) => {
+        const rest = { ...(l.statuses ?? {}) };
+        delete rest[id];
+        return { ...l, statuses: rest };
+      });
+      pick(null);
+      return;
+    }
+    await workflowApi.removeStatus(id);
+    pick(null);
+    await load();
+  }
+
+  async function removeMoveNow(id: number) {
+    if (!holding) await workflowApi.removeTransition(id);
+    setTransitions((list) => list.filter((x) => x.id !== id));
+  }
+
   async function addStatus(input: { code: string; name: string; label_name: string | null; color: string | null; meta_id: number | null }, global = false, at?: Point) {
-    const s = global ? await workflowApi.createGlobalStatus(input) : await workflowApi.createStatus(meta.id, input);
+    const s: WfmStatus = global
+      ? await workflowApi.createGlobalStatus(input)
+      : holding
+        ? { id: nextTemp.current--, workflow_meta_id: meta.id, ...input }
+        : await workflowApi.createStatus(meta.id, input);
     setStatuses((list) => [...list, s]);
     // A global one is listed outside the canvas (onLoose): no spot until it is dropped on it.
     if (global && onLoose && !at) return s;
@@ -473,7 +592,7 @@ export function WorkflowDesigner({
                   d={d}
                   fill="none"
                   strokeWidth={hovered === item.id || pickedMoveId === item.id ? 2.25 : 1.75}
-                  strokeDasharray={item.is_transition ? undefined : '6 5'}
+                  strokeDasharray={(moveLooks[item.id] ?? item.is_transition) ? undefined : '6 5'}
                   markerEnd={`url(#${hovered === item.id || pickedMoveId === item.id ? 'wf-arrow-on' : 'wf-arrow'})`}
                   className={hovered === item.id || pickedMoveId === item.id ? 'stroke-fg-brand-primary' : 'stroke-fg-quaternary'}
                 />
@@ -548,7 +667,8 @@ export function WorkflowDesigner({
             />
           </div>
 
-          {statuses.map((s, i) => {
+          {statuses.map((saved, i) => {
+            const s = statusLooks[saved.id] ? { ...saved, ...statusLooks[saved.id] } : saved;
             if (looseIds.has(s.id)) return null;
             const at = pos(s, i);
             const swatch = palette[(s.color ?? 'gray') as keyof typeof palette] ?? palette.gray;
@@ -659,14 +779,9 @@ export function WorkflowDesigner({
           onConfirm={async () => {
             setKeyDeleting(true);
             try {
-              if (keyDelete.status) {
-                await workflowApi.removeStatus(keyDelete.status.id);
-                pick(null);
-                await load();
-              } else if (keyDelete.move) {
-                const id = keyDelete.move.id;
-                await workflowApi.removeTransition(id);
-                setTransitions((list) => list.filter((x) => x.id !== id));
+              if (keyDelete.status) await removeStatusNow(keyDelete.status.id);
+              else if (keyDelete.move) {
+                await removeMoveNow(keyDelete.move.id);
                 pick(null);
               }
               setKeyDelete(null);
@@ -687,15 +802,13 @@ export function WorkflowDesigner({
           <StatusPanel
             key={picked.id}
             status={picked}
+            onLook={lookFor(setStatusLooks, picked.id)}
             workflowId={meta.id}
             forms={forms}
             taken={statuses.filter((x) => x.id !== picked.id).map((x) => x.code)}
             onSaved={(s) => setStatuses((list) => list.map((x) => (x.id === s.id ? s : x)))}
-            onDelete={async () => {
-              await workflowApi.removeStatus(picked.id);
-              pick(null);
-              await load();
-            }}
+            local={picked.id < 0}
+            onDelete={() => removeStatusNow(picked.id)}
           />,
           propsHost,
         )}
@@ -707,13 +820,16 @@ export function WorkflowDesigner({
           <TransitionPanel
             key={pickedMove.id}
             transition={pickedMove}
+            onLook={lookFor(setMoveLooks, pickedMove.id)}
+            local={pickedMove.id < 0}
             onSave={async (input) => {
+              // Not made yet: changed where it is drawn (made so on Save).
+              if (pickedMove.id < 0) return setTransitions((list) => list.map((x) => (x.id === pickedMove.id ? { ...x, ...input } : x)));
               const item = await workflowApi.updateTransition(pickedMove.id, input);
               setTransitions((list) => list.map((x) => (x.id === item.id ? item : x)));
             }}
             onDelete={async () => {
-              await workflowApi.removeTransition(pickedMove.id);
-              setTransitions((list) => list.filter((x) => x.id !== pickedMove.id));
+              await removeMoveNow(pickedMove.id);
               pick(null);
             }}
           />,
@@ -729,7 +845,7 @@ export function WorkflowDesigner({
             moves={transitions.filter((x) => x.prev_status_id === null)}
             onOpen={pickMove}
             onAdd={async (id) => {
-              const item = await workflowApi.createTransition(meta.id, { prev_status_id: null, next_status_id: id, is_transition: true });
+              await addMove(null, id);
               // Beside Start, under the statuses its other moves go to.
               const below = transitions.filter((x) => x.prev_status_id === null).map((x) => rects.get(x.next_status_id)).flatMap((x) => (x ? [x] : []));
               const y = below.length ? Math.max(...below.map((x) => x.y + x.h)) + 24 : start.y + START / 2 - nodeH / 2;
@@ -739,7 +855,6 @@ export function WorkflowDesigner({
               };
               setLayout(next);
               saveLayout(next);
-              setTransitions((list) => [...list, item]);
             }}
           />,
           propsHost,
@@ -787,6 +902,35 @@ export function WorkflowDesigner({
   );
 }
 
+/** A workflow as drawn: its statuses, moves and where they sit. */
+type Shape = { statuses: WfmStatus[]; transitions: WfmTransition[]; layout: WorkflowLayout };
+
+/**
+ * What saving the canvas takes, against what the server has: statuses and moves to make (ids
+ * below 0), ones to delete (a deleted status's moves go with it on the server), and whether
+ * the saved boxes or Start moved.
+ */
+function planWorkflow(from: Shape, to: Shape) {
+  const statusIds = new Set(to.statuses.map((x) => x.id));
+  const moveIds = new Set(to.transitions.map((x) => x.id));
+  const newStatuses = to.statuses.filter((x) => x.id < 0);
+  const goneStatuses = from.statuses.filter((x) => !statusIds.has(x.id));
+  const newMoves = to.transitions.filter((x) => x.id < 0);
+  const goneMoves = from.transitions.filter(
+    (m) => !moveIds.has(m.id) && statusIds.has(m.next_status_id) && (m.prev_status_id === null || statusIds.has(m.prev_status_id)),
+  );
+  const savedSpots = (l: WorkflowLayout) => JSON.stringify([l.start ?? null, Object.entries(l.statuses ?? {}).filter(([k]) => Number(k) > 0 && statusIds.has(Number(k)))]);
+  const layoutChanged = savedSpots(from.layout) !== savedSpots(to.layout);
+  return {
+    newStatuses,
+    goneStatuses,
+    newMoves,
+    goneMoves,
+    layoutChanged,
+    count: newStatuses.length + goneStatuses.length + newMoves.length + goneMoves.length + (layoutChanged ? 1 : 0),
+  };
+}
+
 /** Runs a save, sorting the API's answer into field errors or a general error. */
 function useSave() {
   const [busy, setBusy] = useState(false);
@@ -816,6 +960,9 @@ function useSave() {
  * show no roles section. rolesWith lists the roles holding a right on a status; saveRight sets
  * that right on it to exactly these roles, keeping the other right of each role as it was.
  */
+/** A status's changes held for the project page's Save button. */
+type StatusDraft = { name: string; code: string; label: string; color: string; formId: string; see: number[] | null; enter: number[] | null };
+
 function useStatusRights(workflowId: number) {
   const [roles, setRoles] = useState<Role[] | null>(null);
   const [rights, setRights] = useState<StatusPermission[] | null>(null);
@@ -836,20 +983,25 @@ function useStatusRights(workflowId: number) {
 
   const rolesWith = (statusId: number | null, right: 'can_see' | 'can_enter') => (rights ?? []).filter((x) => x.status_id === statusId && x[right]).map((x) => x.role_id);
 
-  async function saveRight(statusId: number, right: 'can_see' | 'can_enter', roleIds: number[]) {
+  async function saveRights(statusId: number, changes: Partial<Record<'can_see' | 'can_enter', number[]>>) {
     if (!rights) return;
-    if ([...roleIds].sort().join() === rolesWith(statusId, right).sort().join()) return;
+    const changed = (Object.keys(changes) as ('can_see' | 'can_enter')[]).filter(
+      (right) => [...changes[right]!].sort().join() !== rolesWith(statusId, right).sort().join(),
+    );
+    if (!changed.length) return;
     const others = rights.filter((x) => x.status_id !== statusId);
     const mine = new Map(rights.filter((x) => x.status_id === statusId).map((x) => [x.role_id, x]));
-    const ids = new Set([...mine.keys(), ...roleIds]);
+    const ids = new Set([...mine.keys(), ...changed.flatMap((right) => changes[right]!)]);
     const next = [...ids].map((roleId) => {
-      const row = mine.get(roleId) ?? { status_id: statusId, role_id: roleId, can_enter: false, can_see: false };
-      return { ...row, [right]: roleIds.includes(roleId) };
+      let row = mine.get(roleId) ?? { status_id: statusId, role_id: roleId, can_enter: false, can_see: false };
+      for (const right of changed) row = { ...row, [right]: changes[right]!.includes(roleId) };
+      return row;
     });
     setRights(await accessApi.saveStatusPermissions(workflowId, [...others, ...next.filter((x) => x.can_enter || x.can_see)]));
   }
+  const saveRight = (statusId: number, right: 'can_see' | 'can_enter', roleIds: number[]) => saveRights(statusId, { [right]: roleIds });
 
-  return { roles, rights, rolesWith, saveRight };
+  return { roles, rights, rolesWith, saveRight, saveRights };
 }
 
 function StatusEditor({
@@ -989,19 +1141,31 @@ function StatusPanel({
   taken,
   onSaved,
   onDelete,
+  onLook,
+  local = false,
 }: {
+  /** Not made yet (held for Save): its settings change where it is drawn; permissions wait for it. */
+  local?: boolean;
   status: WfmStatus;
   workflowId: number;
   forms: MetaOption[];
   taken: string[];
   onSaved: (status: WfmStatus) => void;
   onDelete: () => Promise<void>;
+  /** Held for a Save button: how it looks as changed (null: as saved), drawn before it is saved. */
+  onLook?: (look: Partial<WfmStatus> | null) => void;
 }) {
-  const [name, setName] = useState(status.name);
-  const [code, setCode] = useState(status.code);
-  const [label, setLabel] = useState(status.label_name ?? '');
-  const [color, setColor] = useState(status.color ?? 'gray');
-  const [formId, setFormId] = useState(status.meta_id ? String(status.meta_id) : '');
+  // On the project page: what was typed and not saved yet (kept when another status is picked).
+  const pendingKey = `wfm-status:${status.id}`;
+  const draft = useContext(PendingSaves)?.draft<StatusDraft>(pendingKey);
+  const [name, setName] = useState(draft?.name ?? status.name);
+  const [code, setCode] = useState(draft?.code ?? status.code);
+  const [label, setLabel] = useState(draft?.label ?? status.label_name ?? '');
+  const [color, setColor] = useState(draft?.color ?? status.color ?? 'gray');
+  const [formId, setFormId] = useState(draft?.formId ?? (status.meta_id ? String(status.meta_id) : ''));
+  // Role lists changed and held for the Save button (null: as saved).
+  const [see, setSee] = useState<number[] | null>(draft?.see ?? null);
+  const [enter, setEnter] = useState<number[] | null>(draft?.enter ?? null);
   const [confirming, setConfirming] = useState(false);
   const save = useSave();
   const remove = useSave();
@@ -1012,11 +1176,37 @@ function StatusPanel({
     input.code === status.code && input.name === status.name && input.label_name === (status.label_name ?? null) && input.color === (status.color ?? 'gray') && input.meta_id === (status.meta_id ?? null);
   const codeTaken = taken.includes(input.code);
   const ready = !!input.name && !!input.code && !codeTaken;
+  const held = usePendingSave(
+    pendingKey,
+    !local && ((!same && ready) || see !== null || enter !== null),
+    async () => {
+      // Both sent at once (so they go in the Save button's one transaction).
+      const [saved] = await Promise.all([
+        !same && ready ? workflowApi.updateStatus(status.id, input) : null,
+        see || enter ? access.saveRights(status.id, { ...(see ? { can_see: see } : {}), ...(enter ? { can_enter: enter } : {}) }) : null,
+      ]);
+      if (saved) onSaved(saved);
+      onLook?.(null);
+      setSee(null);
+      setEnter(null);
+    },
+    { name, code, label, color, formId, see, enter } satisfies StatusDraft,
+  );
+  const onLookRef = useRef(onLook);
+  onLookRef.current = onLook;
+  useEffect(() => {
+    if (held) onLookRef.current?.(same || !ready ? null : { name: input.name, label_name: input.label_name, color: input.color });
+  }, [held, same, ready, input.name, input.label_name, input.color]);
+  // Not made yet: what is typed is drawn at once and goes with it when it is made.
+  useEffect(() => {
+    if (local && !same && ready) onSaved({ ...status, ...input });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local, input.code, input.name, input.label_name, input.color, input.meta_id, ready]);
   // Saves 800ms after the last change, while it is complete.
   const latest = useRef(input);
   latest.current = input;
   useEffect(() => {
-    if (same || !ready) return;
+    if (same || !ready || held || local) return;
     const timer = setTimeout(() => {
       save.run(async () => onSaved(await workflowApi.updateStatus(status.id, latest.current)));
     }, 800);
@@ -1079,20 +1269,22 @@ function StatusPanel({
           </div>
         </InspectorSection>
         <InspectorSection title={t('Permissions')}>
-          {rights ? (
+          {local ? (
+            <p className="text-sm text-tertiary">{t('Save first: who can see and enter a status is set once it is made.')}</p>
+          ) : rights ? (
             <div className="space-y-6">
               <RoleLines
                 roles={access.roles!}
-                picked={access.rolesWith(status.id, 'can_see')}
-                onChange={(ids) => save.run(() => access.saveRight(status.id, 'can_see', ids))}
+                picked={see ?? access.rolesWith(status.id, 'can_see')}
+                onChange={(ids) => (held ? setSee(ids) : save.run(() => access.saveRight(status.id, 'can_see', ids)))}
                 who={t('this status')}
                 title={t('Who can see records in it')}
                 empty={t('No roles: everyone can see records in this status.')}
               />
               <RoleLines
                   roles={access.roles!}
-                  picked={access.rolesWith(status.id, 'can_enter')}
-                  onChange={(ids) => save.run(() => access.saveRight(status.id, 'can_enter', ids))}
+                  picked={enter ?? access.rolesWith(status.id, 'can_enter')}
+                  onChange={(ids) => (held ? setEnter(ids) : save.run(() => access.saveRight(status.id, 'can_enter', ids)))}
                   who={t('this status')}
                   title={t('Who can move records into it')}
                   empty={t('No roles: everyone can move records into this status.')}
@@ -1280,12 +1472,58 @@ function StartPanel({
  * One transition in the project manager's right panel: when it is offered, whether people can
  * use it and who. Every change saves by itself (the criteria once typing stops).
  */
-function TransitionPanel({ transition, onSave, onDelete }: { transition: WfmTransition; onSave: (input: Partial<WfmTransition>) => Promise<void>; onDelete: () => Promise<void> }) {
+/** A move's changes held for the project page's Save button. */
+type MoveDraft = { criteria: string; usable: boolean; roleIds: number[] };
+
+function TransitionPanel({
+  transition,
+  onSave,
+  onDelete,
+  onLook,
+  local = false,
+}: {
+  /** Not made yet (held for Save): changes go straight onto it, made with it. */
+  local?: boolean;
+  transition: WfmTransition;
+  onSave: (input: Partial<WfmTransition>) => Promise<void>;
+  onDelete: () => Promise<void>;
+  /** Held for a Save button: whether it is drawn as usable (null: as saved), before it is saved. */
+  onLook?: (usable: boolean | null) => void;
+}) {
   const [confirming, setConfirming] = useState(false);
-  const [criteria, setCriteria] = useState(transition.criteria ?? '');
+  // On the project page: what was changed and not saved yet (kept when another item is picked).
+  const pendingKey = `wfm-move:${transition.id}`;
+  const draft = useContext(PendingSaves)?.draft<MoveDraft>(pendingKey);
+  const [criteria, setCriteria] = useState(draft?.criteria ?? transition.criteria ?? '');
+  const [usable, setUsable] = useState(draft?.usable ?? transition.is_transition);
+  const [roleIds, setRoleIds] = useState(draft?.roleIds ?? transition.role_ids ?? []);
   const [roles, setRoles] = useState<Role[] | null>(null);
   const save = useSave();
   const remove = useSave();
+  const changes: Partial<WfmTransition> = {
+    ...((criteria.trim() || null) !== (transition.criteria ?? null) ? { criteria: criteria.trim() || null } : {}),
+    ...(usable !== transition.is_transition ? { is_transition: usable } : {}),
+    ...([...roleIds].sort().join() !== [...(transition.role_ids ?? [])].sort().join() ? { role_ids: roleIds } : {}),
+  };
+  const changed = Object.keys(changes).length > 0;
+  useEffect(() => {
+    if (local && changed) void onSave(changes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local, changed, criteria, usable, roleIds]);
+  const held = usePendingSave(
+    pendingKey,
+    !local && changed,
+    async () => {
+      await onSave(changes);
+      onLook?.(null);
+    },
+    { criteria, usable, roleIds } satisfies MoveDraft,
+  );
+  const onLookRef = useRef(onLook);
+  onLookRef.current = onLook;
+  useEffect(() => {
+    if (held) onLookRef.current?.(usable === transition.is_transition ? null : usable);
+  }, [held, usable, transition.is_transition]);
 
   useEffect(() => {
     let live = true;
@@ -1300,7 +1538,7 @@ function TransitionPanel({ transition, onSave, onDelete }: { transition: WfmTran
 
   useEffect(() => {
     const next = criteria.trim() || null;
-    if (next === (transition.criteria ?? null)) return;
+    if (held || next === (transition.criteria ?? null)) return;
     const timer = setTimeout(() => save.run(() => onSave({ criteria: next })), 800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1324,14 +1562,20 @@ function TransitionPanel({ transition, onSave, onDelete }: { transition: WfmTran
         end
         label={t('People can use it')}
         tooltip={t('Off: only drawn in the diagram, as a dashed line.')}
-        isSelected={transition.is_transition}
-        onChange={(on) => save.run(() => onSave({ is_transition: on }))}
+        isSelected={usable}
+        onChange={(on) => {
+          setUsable(on);
+          if (!held) save.run(() => onSave({ is_transition: on }));
+        }}
       />
       {roles && (
         <RoleLines
           roles={roles}
-          picked={transition.role_ids ?? []}
-          onChange={(ids) => save.run(() => onSave({ role_ids: ids }))}
+          picked={roleIds}
+          onChange={(ids) => {
+            setRoleIds(ids);
+            if (!held) save.run(() => onSave({ role_ids: ids }));
+          }}
           who={t('this move')}
           title={t('Who can use it')}
           empty={t('No roles: everyone can use this move.')}

@@ -76,7 +76,8 @@ export const workflowApi = {
   get: (workflowId: number, translated = false) => api<WorkflowDef>(`/workflows/${workflowId}${translated ? '?translated=1' : ''}`),
   saveLayout: (workflowId: number, layout: WorkflowLayout) => api<{ layout: WorkflowLayout }>(`/workflows/${workflowId}/layout`, json('PUT', { layout })),
 
-  createStatus: (workflowId: number, input: StatusInput) => api<WfmStatus>(`/workflows/${workflowId}/statuses`, json('POST', input)),
+  /** batchRef: see ApiOptions (its id for later writes of the same saveTogether). */
+  createStatus: (workflowId: number, input: StatusInput, batchRef?: string) => api<WfmStatus>(`/workflows/${workflowId}/statuses`, { ...json('POST', input), batchRef }),
   /** The global statuses: ready-made ones a workflow copies (the project manager's Statuses list). */
   globalStatuses: () => api<WfmStatus[]>('/wfm-statuses'),
   /** A global status. */

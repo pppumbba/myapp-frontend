@@ -1,31 +1,15 @@
 import { api } from './api';
 import type { Meta } from './metaApi';
 
-/** What fills a stored query's :parameter: a typed value, a parameter of this query, or (not in FROM) a column or expression of this row. */
-export type Bind = { value: string } | { param: string } | { table: string; column: string } | { custom: string };
-
-/** Another meta's stored SELECT used as a value or a list: one of its columns (or its only one), its parameters filled by bind. */
-export interface SubqueryOperand {
-  subquery: number;
-  column?: string | null;
-  bind: Record<string, Bind>;
-}
-
-/** One of this query's own sub-queries (kept inside it, no meta of its own): one of its columns, or its only one. It sees this query's tables as they are. */
-export interface InlineOperand {
-  inline: string;
-  column?: string | null;
-}
-
-/** A column of a table on the canvas, an SQL expression written by hand, a stored query or one of this query's sub-queries. */
-export type Operand = { table: string; column: string } | { custom: string } | SubqueryOperand | InlineOperand;
+/** A column of a table on the canvas, or an SQL expression written by hand. */
+export type Operand = { table: string; column: string } | { custom: string };
 
 export type JoinType = 'inner' | 'left' | 'right' | 'cross';
 export type Aggregate = 'group' | 'sum' | 'avg' | 'min' | 'max' | 'count' | 'count_distinct';
 export type Operator =
   | '=' | '<>' | '<' | '<=' | '>' | '>='
   | 'like' | 'not_like' | 'contains' | 'starts' | 'ends'
-  | 'in' | 'not_in' | 'between' | 'not_between' | 'null' | 'not_null' | 'exists' | 'not_exists';
+  | 'in' | 'not_in' | 'between' | 'not_between' | 'null' | 'not_null';
 
 export interface JoinCondition {
   left: { table: string; column: string };
@@ -33,10 +17,10 @@ export interface JoinCondition {
   right: { table: string; column: string };
 }
 
-/** A table, view, another query meta or (inline, by its key in name) one of this query's sub-queries on the canvas; key is its alias, unique across the query and its sub-queries. Every table after the first joins the ones before. */
+/** A table, view or another query meta on the canvas; key is its alias. Every table after the first joins the ones before. */
 export interface QueryTable {
   key: string;
-  source: 'table' | 'query' | 'inline';
+  source: 'table' | 'query';
   name: string | null;
   meta_id: number | null;
   label?: string | null;
@@ -60,13 +44,12 @@ export interface QueryColumn {
 
 export interface Condition {
   type: 'condition';
-  /** Empty for exists / not_exists. */
-  left: Operand | null;
+  left: Operand;
   /** HAVING only: the total the left side is compared as. */
   aggregate?: Exclude<Aggregate, 'group'> | null;
   op: Operator;
-  /** value: typed in; param: a :name the screen fills (left empty, the condition is skipped); column / custom / subquery: compared with another operand (exists needs a subquery and no left side). */
-  value_type: 'value' | 'param' | 'column' | 'custom' | 'subquery';
+  /** value: typed in; param: a :name the screen fills (left empty, the condition is skipped); column / custom: compared with another operand. */
+  value_type: 'value' | 'param' | 'column' | 'custom';
   value: string | string[] | null;
   value2?: string | null;
   right?: Operand | null;
@@ -78,28 +61,16 @@ export interface ConditionGroup {
   items: (Condition | (ConditionGroup & { type: 'group' }))[];
 }
 
-/** One SELECT: the query itself, or one of its sub-queries. */
-export interface QueryLevel {
+export interface QueryDesignDef {
   tables: QueryTable[];
   columns: QueryColumn[];
   where: ConditionGroup;
   having: ConditionGroup;
-  /** A stored query's rows (meta_id) or one of this query's sub-queries' (inline). */
-  unions: { meta_id: number | null; inline?: string | null; all: boolean }[];
+  /** Stored queries whose rows are added. */
+  unions: { meta_id: number | null; all: boolean }[];
   distinct: boolean;
   limit: number | null;
   offset: number | null;
-}
-
-/** A sub-query kept inside its query (params under a subquery param), used by key. */
-export interface InlineSubquery {
-  key: string;
-  label: string | null;
-  design: QueryLevel;
-}
-
-export interface QueryDesignDef extends QueryLevel {
-  subqueries: InlineSubquery[];
 }
 
 export interface SchemaTable {

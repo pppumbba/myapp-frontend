@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_ROW_HEIGHT, ROW_HEIGHT_LABELS, rowHeightOf, type RowHeight } from '../../render/rowHeight';
 import { Link } from 'react-router-dom';
 import { Bold01, CheckCircle, Download01, Italic01, MagicWand01, Plus, Trash01, Underline01, Upload01 } from '@untitledui/icons';
@@ -30,6 +30,7 @@ import { AppImage } from '../../components/AppArt';
 import { cx } from '@/utils/cx';
 import { t, tLabels } from '@/i18n';
 import { NarrowSettings, SettingRow } from './SettingRow';
+import { useAutoSave, usePendingSave } from './PendingSaves';
 import { TAB_STYLES, tabStyleOf, type TabStyle } from '../../render/tabStyle';
 import { SaveButton } from '@/components/SaveButton';
 
@@ -40,9 +41,9 @@ import { SaveButton } from '@/components/SaveButton';
  * calendar's fields) are kept.
  */
 
+/** Sets some json_config keys, merged into what the server has (so settings saved together keep each other's keys). */
 async function saveConfig(metaId: number, patch: Record<string, unknown>) {
-  const fresh = await metaApi.get(metaId);
-  await metaApi.update(metaId, { json_config: { ...(fresh.json_config ?? {}), ...patch } });
+  await metaApi.update(metaId, { json_config_patch: patch });
   clearRenderCache();
 }
 
@@ -86,31 +87,6 @@ function SavedPreview({ metaId, render }: { metaId: number; render: (def: MetaDe
   );
 }
 
-/** In a narrow side panel: `save` runs shortly after `state` stops changing while dirty, and at once on leaving. */
-function useAutoSave(on: boolean, state: string, dirty: boolean, save: () => void) {
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (!on || !dirty) return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = undefined;
-      saveRef.current();
-    }, 800);
-  }, [on, state]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(
-    () => () => {
-      if (timer.current === undefined) return;
-      window.clearTimeout(timer.current);
-      if (dirtyRef.current) saveRef.current();
-    },
-    [],
-  );
-}
-
 /** Save button state shared by the panels. */
 function useSaving() {
   const [busy, setBusy] = useState(false);
@@ -140,33 +116,11 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
   const dirty = JSON.stringify(drill) !== saved;
   // A narrow side panel: no heading or Save button; a change saves by itself shortly after (and on leaving).
   const narrow = useContext(NarrowSettings);
-  const latest = useRef(drill);
-  latest.current = drill;
-  const timer = useRef<number | undefined>(undefined);
-  const savedRef = useRef(saved);
-  savedRef.current = saved;
-  const saveNow = (value: Drilldown | null) => {
-    if (JSON.stringify(value) === savedRef.current) return;
-    void run(async () => {
-      await saveConfig(meta.id, { drilldown: value });
-      setSaved(JSON.stringify(value));
-    });
-  };
-  useEffect(() => {
-    if (!narrow || !dirty) return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = undefined;
-      saveNow(latest.current);
-    }, 800);
-  }, [narrow, drill]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(
-    () => () => {
-      if (timer.current === undefined) return;
-      window.clearTimeout(timer.current);
-      saveNow(latest.current);
-    },
-    [], // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoSave(narrow, JSON.stringify(drill), dirty, () =>
+    run(async () => {
+      await saveConfig(meta.id, { drilldown: drill });
+      setSaved(JSON.stringify(drill));
+    }),
   );
 
   if (narrow)
@@ -466,7 +420,7 @@ export function MatrixDesigner({ meta, options }: { meta: Meta; options: MetaOpt
       await saveConfig(meta.id, { ...config });
       setSaved(state);
     });
-  useAutoSave(narrow, state, state !== saved, () => void save());
+  useAutoSave(narrow, state, state !== saved, () => save());
 
   return (
     <Panel
@@ -716,7 +670,7 @@ export function TabsSettingsPanel({ meta }: { meta: Meta }) {
   const { busy, error, run } = useSaving();
   const narrow = useContext(NarrowSettings);
   useAutoSave(narrow, style, style !== saved, () =>
-    void run(async () => {
+    run(async () => {
       await saveConfig(meta.id, { tab_style: style === 'underline' ? null : style });
       setSaved(style);
     }),
@@ -862,7 +816,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
 
   const hours = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: String(from + i), label: hourLabel((from + i) % 24) }));
   const narrow = useContext(NarrowSettings);
-  useAutoSave(narrow, state, dirty, () => void save());
+  useAutoSave(narrow, state, dirty, () => save());
 
   return (
     <Panel
@@ -1009,10 +963,20 @@ export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
   const filters = (params ?? []).filter((p) => p.is_criteria);
   // A narrow side panel: only where the filters sit, a row each, saved as it's picked.
   const narrow = useContext(NarrowSettings);
+  const held = usePendingSave(
+    useId(),
+    narrow && layout !== saved,
+    () =>
+      run(async () => {
+        await saveConfig(meta.id, { filter_layout: layout });
+        setSaved(layout);
+      }),
+    layout,
+  );
   if (narrow) {
     const pick = (value: string) => {
       setLayout(value);
-      if (value !== saved)
+      if (value !== saved && !held)
         void run(async () => {
           await saveConfig(meta.id, { filter_layout: value });
           setSaved(value);
@@ -1224,7 +1188,7 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
       setSaved(state);
     });
   const narrow = useContext(NarrowSettings);
-  useAutoSave(narrow, state, dirty, () => void save());
+  useAutoSave(narrow, state, dirty, () => save());
 
   return (
     <Panel
@@ -1358,13 +1322,17 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
   const [saveAndAdd, setSaveAndAdd] = useState(config.save_and_add !== false);
   const [layout, setLayout] = useState(typeof config.layout === 'string' ? config.layout : '');
   const [saved, setSaved] = useState(() => JSON.stringify([printId, saveAndAdd, layout]));
+  // A canvas of this form shows the layout as soon as it is picked.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(FORM_LAYOUT_EVENT, { detail: { metaId: meta.id, layout } }));
+  }, [meta.id, layout]);
   const { busy, error, run } = useSaving();
   const dirty = JSON.stringify([printId, saveAndAdd, layout]) !== saved;
   const reports = options.filter((o) => o.type === 'report');
   const formState = JSON.stringify([printId, saveAndAdd, layout]);
   const narrow = useContext(NarrowSettings);
   useAutoSave(narrow, formState, dirty, () =>
-    void run(async () => {
+    run(async () => {
       await saveConfig(meta.id, { print_meta_id: printId ? Number(printId) : null, save_and_add: saveAndAdd, layout: layout || null });
       setSaved(formState);
     }),
@@ -1415,6 +1383,9 @@ export function FormSettingsPanel({ meta, options }: { meta: Meta; options: Meta
     </Panel>
   );
 }
+
+/** Sent on window when a form's layout is picked in its settings (detail: metaId, layout), so a canvas shows it before Save. */
+export const FORM_LAYOUT_EVENT = 'form-layout-picked';
 
 const FORM_LAYOUTS = [
   { value: '', label: 'One page, no groups' },
@@ -1553,11 +1524,29 @@ export function AppSettingsPanel({ meta }: { meta: Meta }) {
   const { busy, error, run } = useSaving();
   // A picked style that is gone or turned off shows as the built-in the app falls back to.
   const custom = customStyles?.find((s) => s.id === customId) ?? null;
+  // On the project page a pick waits for its Save button, then goes in one change.
+  const picked = JSON.stringify({ style, customId, side });
+  const [savedPick, setSavedPick] = useState(picked);
+  const held = usePendingSave(
+    useId(),
+    narrow && picked !== savedPick,
+    () =>
+      run(async () => {
+        await saveConfig(meta.id, {
+          menu_style: customId || style === 'classic' ? null : style,
+          menu_style_meta_id: customId,
+          menu_side: side === 'right' ? 'right' : null,
+        });
+        setSavedPick(picked);
+      }),
+    picked,
+  );
 
   const pickCustom = (id: number) => {
     const before = { style, customId };
     setStyle('classic');
     setCustomId(id);
+    if (held) return;
     void run(async () => {
       try {
         await saveConfig(meta.id, { menu_style: null, menu_style_meta_id: id });
@@ -1572,6 +1561,7 @@ export function AppSettingsPanel({ meta }: { meta: Meta }) {
   const pickSide = (next: MenuSide) => {
     const before = side;
     setSide(next);
+    if (held) return;
     void run(async () => {
       try {
         await saveConfig(meta.id, { menu_side: next === 'right' ? 'right' : null });
@@ -1586,6 +1576,7 @@ export function AppSettingsPanel({ meta }: { meta: Meta }) {
     const before = { style, customId };
     setStyle(next);
     setCustomId(null);
+    if (held) return;
     void run(async () => {
       try {
         await saveConfig(meta.id, { menu_style: next === 'classic' ? null : next, menu_style_meta_id: null });
@@ -1899,7 +1890,7 @@ export function MobileSettingsPanel({ meta }: { meta: Meta }) {
   const mobileState = JSON.stringify([enabled, name, packageId, color, icon]);
   const [mobileSaved, setMobileSaved] = useState(mobileState);
   const save = () =>
-    void run(async () => {
+    run(async () => {
       await saveConfig(meta.id, { mobile: { enabled, name: name.trim() || null, package_id: packageId.trim(), color, icon } satisfies MobileSettings });
       setLive(enabled);
       setMobileSaved(mobileState);
@@ -2174,7 +2165,7 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
     });
 
   const narrow = useContext(NarrowSettings);
-  useAutoSave(narrow, state, dirty && !problems.some(Boolean), () => void save());
+  useAutoSave(narrow, state, dirty && !problems.some(Boolean), () => save());
 
   return (
     <Panel

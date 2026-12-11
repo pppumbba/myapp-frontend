@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useMemo, useState, type FC, type ReactNode } from 'react';
 import { AlignLeft, BarChart01, Hash01, HelpCircle, LineChartUp01, PieChart01, PieChart03, Plus, Table, TrendUp01, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import { chartApi, type Aggregate, type ChartColumn, type ChartConfig, type ChartType, type FilterOp } from '../../lib/chartApi';
@@ -18,6 +18,7 @@ import { useMetaDef, visibleParams } from '../../render/definitions';
 import { t, tLabels } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 import { NarrowSettings } from './SettingRow';
+import { usePendingSave } from './PendingSaves';
 
 const types: { id: ChartType; label: string; icon: FC<{ className?: string }> }[] = [
   { id: 'column', label: 'Columns', icon: BarChart01 },
@@ -101,9 +102,10 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
     }
   }
 
-  // Narrow: saved a moment after each change.
+  // Narrow: saved a moment after each change (on the project page: by its Save button).
+  const held = usePendingSave(useId(), narrow && dirty, save, config);
   useEffect(() => {
-    if (!narrow || !dirty) return;
+    if (!narrow || !dirty || held) return;
     const timer = window.setTimeout(() => void save(), 800);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

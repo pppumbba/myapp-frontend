@@ -8,24 +8,19 @@ import type { Meta } from '../../lib/metaApi';
 import {
   queryApi,
   type Aggregate,
-  type Bind,
   type Condition,
   type ConditionGroup,
-  type InlineOperand,
-  type InlineSubquery,
   type JoinCondition,
   type JoinType,
   type Operand,
   type Operator,
   type QueryColumn,
   type QueryDesignDef,
-  type QueryLevel,
   type QueryRun,
   type QueryTable,
   type SchemaColumn,
   type SchemaTable,
   type StoredQuery,
-  type SubqueryOperand,
   type TableInfo,
 } from '../../lib/queryApi';
 import { Alert, IconAction } from '../../components/ui';
@@ -76,63 +71,28 @@ const OPERATORS: { value: Operator; label: string }[] = [
   { value: 'not_between', label: 'not between' },
   { value: 'null', label: 'is empty' },
   { value: 'not_null', label: 'is not empty' },
-  { value: 'exists', label: 'rows exist in' },
-  { value: 'not_exists', label: 'no rows in' },
 ];
 const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time'];
 
 const field = 'rounded-md bg-primary px-2 py-1 text-sm text-primary shadow-xs ring-1 ring-primary ring-inset outline-none focus:ring-2 focus:ring-brand';
 const blankGroup = (): ConditionGroup => ({ logic: 'and', items: [] });
-const blankLevel = (): QueryLevel => ({ tables: [], columns: [], where: blankGroup(), having: blankGroup(), unions: [], distinct: false, limit: null, offset: null });
-const blank = (): QueryDesignDef => ({ ...blankLevel(), subqueries: [] });
+const blank = (): QueryDesignDef => ({ tables: [], columns: [], where: blankGroup(), having: blankGroup(), unions: [], distinct: false, limit: null, offset: null });
 
 type Info = { columns: SchemaColumn[]; fks: TableInfo['foreign_keys'] };
 type Ref = { table: string; column: string };
 type Point = { x: number; y: number };
 
 const sourceKey = (entry: Pick<QueryTable, 'source' | 'name' | 'meta_id'>) => `${entry.source}:${entry.source === 'query' ? entry.meta_id : entry.name}`;
-const isColumn = (o: Operand | Bind | null | undefined): o is Ref => !!o && 'table' in o;
-const isSubquery = (o: Operand | null | undefined): o is SubqueryOperand => !!o && 'subquery' in o;
-const isInline = (o: Operand | null | undefined): o is InlineOperand => !!o && 'inline' in o;
-/** A stored query or one of this query's own sub-queries. */
-const isQueryRef = (o: Operand | null | undefined): o is SubqueryOperand | InlineOperand => isSubquery(o) || isInline(o);
-const operandText = (o: Operand) => (isColumn(o) ? `${o.table}.${o.column}` : isQueryRef(o) ? '' : o.custom);
-const levels = (d: QueryDesignDef): QueryLevel[] => [d, ...d.subqueries.map((s) => s.design)];
-
-/** Whether anything in a design (or part of one) uses a sub-query: as an operand, a table or a union. */
-function usesInline(node: unknown, key: string): boolean {
-  if (!node || typeof node !== 'object') return false;
-  const o = node as Record<string, unknown>;
-  if (o.inline === key || (o.source === 'inline' && o.name === key)) return true;
-  return Object.values(o).some((v) => usesInline(v, key));
-}
-
-/** A design with a sub-query's key changed wherever it is used. */
-function renameInline<T>(node: T, from: string, to: string): T {
-  if (Array.isArray(node)) return node.map((v) => renameInline(v, from, to)) as T;
-  if (!node || typeof node !== 'object') return node;
-  const o = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, renameInline(v, from, to)])) as Record<string, unknown>;
-  if (o.inline === from) o.inline = to;
-  if (o.source === 'inline' && o.name === from) o.name = to;
-  return o as T;
-}
-/** Whether an operand uses a table: its column, or a stored query filled from one. */
-const usesTable = (o: Operand | Bind | null | undefined, key: string): boolean =>
-  isColumn(o) ? o.table === key : !!o && 'subquery' in o && Object.values(o.bind ?? {}).some((b) => usesTable(b, key));
-/** An operand with a table alias swapped, inside stored queries' bind too. */
-function swapTable<T extends Operand | Bind | null | undefined>(o: T, from: string, to: string): T {
-  if (isColumn(o)) return (o.table === from ? { ...o, table: to } : o) as T;
-  if (o && 'subquery' in o) return { ...o, bind: Object.fromEntries(Object.entries(o.bind ?? {}).map(([k, b]) => [k, swapTable(b, from, to)])) } as T;
-  return o;
-}
+const isColumn = (o: Operand | null | undefined): o is Ref => !!o && 'table' in o;
+const operandText = (o: Operand) => (isColumn(o) ? `${o.table}.${o.column}` : o.custom);
+/** Whether an operand is a column of a table. */
+const usesTable = (o: Operand | null | undefined, key: string): boolean => isColumn(o) && o.table === key;
+/** An operand with a table alias swapped. */
+const swapTable = <T extends Operand | null | undefined>(o: T, from: string, to: string): T => (isColumn(o) && o.table === from ? ({ ...o, table: to } as T) : o);
 
 /** The stored queries a design can read, and their columns and parameters as they load. */
 type Stored = { list: StoredQuery[]; info: Record<number, Info & { params: string[] }>; need: (id: number) => void };
 const StoredQueries = createContext<Stored>({ list: [], info: {}, need: () => undefined });
-
-/** This query's own sub-queries, with the columns they select, and the one being drawn (it can't use itself). */
-type Inline = { key: string; label: string | null; columns: SchemaColumn[] };
-const Inlines = createContext<{ list: Inline[]; current: string | null }>({ list: [], current: null });
 
 /** A short alias from a table's name: proc_purchase_orders → ppo, made unique. */
 function aliasFor(name: string, taken: string[]) {
@@ -181,22 +141,15 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
   const dirty = JSON.stringify(design) !== savedJson;
   // In the project manager (its lists and tabs in panels): only the canvas shows, and changes save themselves.
   const embedded = sourcesHost !== undefined;
+  // In the footer panel: where the shown tab's buttons go, in its tab bar.
+  const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
   const latest = useRef(design);
   latest.current = design;
   // A design the server turned down: not sent again until it changes.
   const refused = useRef<string | null>(null);
-  /** The SELECT being drawn: null for the query itself, else one of its sub-queries' keys. */
-  const [level, setLevel] = useState<string | null>(null);
-  const sub = level === null ? undefined : design.subqueries.find((s) => s.key === level);
-  const cur: QueryLevel = sub?.design ?? design;
-  const inlineList = useMemo<Inline[]>(
-    () => design.subqueries.map((s) => ({ key: s.key, label: s.label, columns: s.design.columns.filter((c) => c.show).map((c) => ({ name: c.alias, type: c.data_type, data_type: c.data_type, nullable: true })) })),
-    [design.subqueries],
-  );
-  const inlines = useMemo(() => ({ list: inlineList, current: sub?.key ?? null }), [inlineList, sub?.key]);
-  const allKeys = levels(design).flatMap((l) => l.tables.map((entry) => entry.key));
+  const allKeys = design.tables.map((entry) => entry.key);
 
-  // Every meta with a stored SELECT can be read: as a table, a column, a list or EXISTS.
+  // Every meta with a stored SELECT can be read: as a table or a union.
   const [storedList, setStoredList] = useState<StoredQuery[]>([]);
   const [storedInfo, setStoredInfo] = useState<Stored['info']>({});
   const asked = useRef(new Set<number>());
@@ -212,7 +165,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
   const stored = useMemo<Stored>(() => ({ list: queries, info: storedInfo, need }), [queries, storedInfo, need]);
 
   const loadInfo = useCallback(async (entry: Pick<QueryTable, 'source' | 'name' | 'meta_id'>): Promise<Info> => {
-    if (entry.source === 'inline') return { columns: [], fks: [] };
     if (entry.source === 'query') {
       const s = await queryApi.source(entry.meta_id!);
       const info = { columns: s.columns, fks: [], params: s.params };
@@ -231,7 +183,7 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
         const [tables, saved, sources] = await Promise.all([queryApi.tables(), queryApi.get(meta.id), queryApi.sources()]);
         if (live) setStoredList(sources);
         const loaded: Record<string, Info> = {};
-        await Promise.all(levels(saved.design).flatMap((l) => l.tables).filter((entry) => entry.source !== 'inline').map(async (entry) => {
+        await Promise.all(saved.design.tables.map(async (entry) => {
           loaded[sourceKey(entry)] = await loadInfo(entry).catch(() => ({ columns: [], fks: [] }));
         }));
         if (!live) return;
@@ -251,34 +203,25 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
     };
   }, [meta.id, loadInfo]);
 
-  const columnsOf = useCallback(
-    (entry: QueryTable) => (entry.source === 'inline' ? (inlineList.find((s) => s.key === entry.name)?.columns ?? []) : (infos[sourceKey(entry)]?.columns ?? [])),
-    [infos, inlineList],
-  );
-  // A sub-query also sees the query's own tables: using their columns runs it once per row.
+  const columnsOf = useCallback((entry: QueryTable) => infos[sourceKey(entry)]?.columns ?? [], [infos]);
   const operands = useMemo(
-    () => [...cur.tables, ...(sub ? design.tables : [])].flatMap((entry) => columnsOf(entry).map((c) => ({ table: entry.key, column: c.name, data_type: c.data_type }))),
-    [cur.tables, sub, design.tables, columnsOf],
+    () => design.tables.flatMap((entry) => columnsOf(entry).map((c) => ({ table: entry.key, column: c.name, data_type: c.data_type }))),
+    [design.tables, columnsOf],
   );
 
-  /** Changes the SELECT being drawn. */
-  const update = (change: (d: QueryLevel) => QueryLevel) =>
-    setDesign((d) => {
-      const at = level === null ? undefined : d.subqueries.find((s) => s.key === level);
-      if (!at) return { ...d, ...change(d) };
-      return { ...d, subqueries: d.subqueries.map((s) => (s === at ? { ...s, design: change(s.design) } : s)) };
-    });
+  /** Changes the design. */
+  const update = (change: (d: QueryDesignDef) => QueryDesignDef) => setDesign((d) => ({ ...d, ...change(d) }));
 
-  async function addTable(source: 'table' | 'query' | 'inline', name: string | null, metaId: number | null, at?: Point) {
+  async function addTable(source: 'table' | 'query', name: string | null, metaId: number | null, at?: Point) {
     setError(null);
     try {
       const probe = { source, name, meta_id: metaId };
       const key = sourceKey(probe);
-      const info = source === 'inline' ? { columns: [], fks: [] } : (infos[key] ?? (await loadInfo(probe)));
-      if (source !== 'inline') setInfos((m) => ({ ...m, [key]: info }));
+      const info = infos[key] ?? (await loadInfo(probe));
+      setInfos((m) => ({ ...m, [key]: info }));
       update((d) => {
         const base = source === 'query' ? (queries.find((q) => q.id === metaId)?.code.replace(/_query$/, '') ?? 'q') : name!;
-        const alias = aliasFor(base, [...allKeys, ...d.tables.map((entry) => entry.key)]);
+        const alias = aliasFor(base, d.tables.map((entry) => entry.key));
         const spot = at ?? { x: 24 + (d.tables.length % 4) * (BOX_W + 56), y: 24 + Math.floor(d.tables.length / 4) * 280 };
         // Joins itself on a foreign key either way between it and a table already there.
         const on: JoinCondition[] = [];
@@ -298,7 +241,7 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
           }
           if (on.length) break;
         }
-        const label = source === 'query' ? (queries.find((q) => q.id === metaId)?.name ?? null) : source === 'inline' ? (inlineList.find((q) => q.key === name)?.label ?? name) : null;
+        const label = source === 'query' ? (queries.find((q) => q.id === metaId)?.name ?? null) : null;
         const table: QueryTable = { key: alias, source, name, meta_id: metaId, label, x: Math.max(0, Math.round(spot.x)), y: Math.max(0, Math.round(spot.y)), join: d.tables.length ? { type: 'inner', on } : null };
         return { ...d, tables: [...d.tables, table] };
       });
@@ -336,14 +279,14 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
       ...g,
       items: g.items.map((item) => (item.type === 'group' ? { ...swapGroup(item), type: 'group' as const } : { ...item, left: swap(item.left)!, right: swap(item.right) ?? null })),
     });
-    const swapLevel = <L extends QueryLevel>(d: L): L => ({
+    const swapped = (d: QueryDesignDef): QueryDesignDef => ({
       ...d,
       tables: d.tables.map((entry) => ({ ...entry, key: entry.key === key ? next : entry.key, join: entry.join && { ...entry.join, on: entry.join.on.map((c) => ({ ...c, left: swapRef(c.left), right: swapRef(c.right) })) } })),
       columns: d.columns.map((c) => ({ ...c, expr: swap(c.expr)! })),
       where: swapGroup(d.where),
       having: swapGroup(d.having),
     });
-    setDesign((d) => ({ ...swapLevel(d), subqueries: d.subqueries.map((s) => ({ ...s, design: swapLevel(s.design) })) }));
+    setDesign(swapped);
   }
 
   /** Joins two columns: the condition belongs to whichever table comes later. */
@@ -371,39 +314,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
       for (let n = 2; taken.includes(alias); n++) alias = `${table.key}_${column.name}_${n}`;
       return { ...d, columns: [...d.columns, { expr: { table: table.key, column: column.name }, alias, label: null, data_type: column.data_type, show: true, aggregate: null, sort: null, sort_order: null }] };
     });
-  }
-
-  function addSubquery() {
-    let n = design.subqueries.length + 1;
-    while (design.subqueries.some((s) => s.key === `sub${n}`)) n++;
-    const key = `sub${n}`;
-    setDesign((d) => ({ ...d, subqueries: [...d.subqueries, { key, label: null, design: blankLevel() }] }));
-    setLevel(key);
-    setTab('columns');
-  }
-
-  function renameSubquery(from: string, to: string, label: string | null) {
-    if (to !== from && (!/^[A-Za-z_]\w*$/.test(to) || design.subqueries.some((s) => s.key === to))) {
-      setError(t('"{name}" can\'t name a sub-query: use letters, digits and _, and a name not used yet.', { name: to }));
-      return;
-    }
-    setError(null);
-    setDesign((d) => {
-      const next = to === from ? d : renameInline(d, from, to);
-      return { ...next, subqueries: next.subqueries.map((s) => (s.key === to ? { ...s, label } : s)) };
-    });
-    setLevel(to);
-  }
-
-  function removeSubquery(key: string) {
-    const rest = { ...design, subqueries: design.subqueries.filter((s) => s.key !== key) };
-    if (usesInline(rest, key)) {
-      setError(t('"{name}" is still used. Take it out of the columns, filters, tables and unions that use it first.', { name: key }));
-      return;
-    }
-    setError(null);
-    setDesign(rest);
-    setLevel(null);
   }
 
   async function doRun() {
@@ -479,10 +389,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
       <Input size="sm" icon={SearchLg} placeholder={t('Find a table')} aria-label={t('Find a table')} value={search} onChange={setSearch} />
       <p className="mt-2 mb-3 text-xs text-tertiary">{t('Drag onto the canvas, or click to add it.')}</p>
       {boxedGroup(
-        t('In this query'),
-        inlineList.filter((q) => q.key !== level).map((q) => <SourceItem boxed key={`i${q.key}`} label={q.label ?? q.key} kind="sub-query" payload={{ source: 'inline', name: q.key }} onAdd={() => addTable('inline', q.key, null)} />),
-      )}
-      {boxedGroup(
         t('Stored queries'),
         shownQueries.map((q) => <SourceItem boxed key={`q${q.id}`} label={q.name} kind={q.type === 'query' || !q.type ? 'query' : q.type} payload={{ source: 'query', meta_id: q.id }} onAdd={() => addTable('query', null, q.id)} />),
       )}
@@ -499,10 +405,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Find a table')} aria-label={t('Find a table')} className="w-full bg-transparent text-sm text-primary outline-none placeholder:text-placeholder" />
           </label>
           <div className="min-h-0 flex-1 overflow-auto py-1">
-            {inlineList.some((q) => q.key !== level) && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('In this query')}</p>}
-            {inlineList.filter((q) => q.key !== level).map((q) => (
-              <SourceItem key={`i${q.key}`} label={q.label ?? q.key} kind="sub-query" payload={{ source: 'inline', name: q.key }} onAdd={() => addTable('inline', q.key, null)} />
-            ))}
             {shownQueries.length > 0 && <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-tertiary">{t('Stored queries')}</p>}
             {shownQueries.map((q) => (
               <SourceItem key={`q${q.id}`} label={q.name} kind={q.type === 'query' || !q.type ? 'query' : q.type} payload={{ source: 'query', meta_id: q.id }} onAdd={() => addTable('query', null, q.id)} />
@@ -516,28 +418,14 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
         </aside>
   );
   // The tabs under the canvas, or in the footer panel it is given.
-  const levelBar = (
-    <LevelBar
-      subqueries={design.subqueries}
-      current={sub ?? null}
-      onPick={(key) => {
-        setLevel(key);
-        setTab('columns');
-      }}
-      onAdd={addSubquery}
-      onRename={renameSubquery}
-      onRemove={removeSubquery}
-    />
-  );
   const tabsBlock = (
         <div className={footerHost !== undefined ? 'flex h-full flex-col bg-primary' : 'rounded-lg ring-1 ring-secondary'}>
-          {embedded && <div className="border-b border-secondary px-3 py-2">{levelBar}</div>}
           <div role="tablist" className="flex flex-wrap items-end gap-1 border-b border-secondary px-2 pt-2">
             {(
               [
-                ['columns', `Columns (${cur.columns.length})`],
-                ['where', `Filters${countConditions(cur.where) ? ` (${countConditions(cur.where)})` : ''}`],
-                ['having', `Filters on totals${countConditions(cur.having) ? ` (${countConditions(cur.having)})` : ''}`],
+                ['columns', `Columns (${design.columns.length})`],
+                ['where', `Filters${countConditions(design.where) ? ` (${countConditions(design.where)})` : ''}`],
+                ['having', `Filters on totals${countConditions(design.having) ? ` (${countConditions(design.having)})` : ''}`],
                 ['options', 'Options'],
                 ['sql', 'SQL'],
                 ['results', 'Results'],
@@ -556,19 +444,14 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
                 {label}
               </button>
             ))}
-            {embedded && (
-              <div className="ml-auto pb-1.5">
-                <Button size="sm" color="secondary" isLoading={busy === 'grid'} showTextWhileLoading onPress={makeGrid} isDisabled={dirty || !savedSql}>
-                  {t('Make a grid')}
-                </Button>
-              </div>
-            )}
+            {footerHost !== undefined && <div ref={setActionsHost} className="ml-auto flex items-center gap-2 pb-1.5" />}
           </div>
+          <TabActionsHost.Provider value={actionsHost}>
           <div className={footerHost !== undefined ? 'min-h-0 flex-1 overflow-auto p-3' : 'p-3'}>
-            {tab === 'columns' && <ColumnsEditor columns={cur.columns} operands={operands} onChange={(columns) => update((d) => ({ ...d, columns }))} />}
+            {tab === 'columns' && <ColumnsEditor columns={design.columns} operands={operands} onChange={(columns) => update((d) => ({ ...d, columns }))} />}
             {tab === 'where' && (
               <GroupEditor
-                group={cur.where}
+                group={design.where}
                 operands={operands}
                 having={false}
                 depth={1}
@@ -578,7 +461,7 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
             )}
             {tab === 'having' && (
               <GroupEditor
-                group={cur.having}
+                group={design.having}
                 operands={operands}
                 having
                 depth={1}
@@ -586,7 +469,7 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
                 empty={t('No filters on totals. These apply after grouping, e.g. only suppliers whose order count is 3 or more.')}
               />
             )}
-            {tab === 'options' && <OptionsEditor design={cur} queries={queries} onChange={(change) => update((d) => ({ ...d, ...change }))} />}
+            {tab === 'options' && <OptionsEditor design={design} queries={queries} onChange={(change) => update((d) => ({ ...d, ...change }))} />}
             {tab === 'sql' && (
               <div className="space-y-2">
                 <pre className="max-h-80 overflow-auto rounded-lg bg-secondary p-4 font-mono text-sm whitespace-pre-wrap text-primary ring-1 ring-secondary ring-inset">
@@ -605,21 +488,30 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
                         <input className={field} value={paramValues[p] ?? ''} onChange={(e) => setParamValues((v) => ({ ...v, [p]: e.target.value }))} placeholder={t('empty: skipped')} />
                       </label>
                     ))}
-                    <Button size="sm" color="secondary" onPress={doRun} isLoading={busy === 'run'}>
+                    {!actionsHost && (
+                      <Button size="sm" color="secondary" onPress={doRun} isLoading={busy === 'run'}>
+                        {t('Run again')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {actionsHost && (
+                  <TabActions>
+                    <Button size="sm" color="secondary" onPress={doRun} isLoading={busy === 'run'} isDisabled={!design.tables.length}>
                       {t('Run again')}
                     </Button>
-                  </div>
+                  </TabActions>
                 )}
                 <ResultTable run={run} />
               </div>
             )}
           </div>
+          </TabActionsHost.Provider>
         </div>
   );
 
   return (
     <StoredQueries.Provider value={stored}>
-    <Inlines.Provider value={inlines}>
     {/* Tall: full screen under the query builder's title bar, its buttons a toolbar as in the studio. */}
     <section className={embedded ? '' : tall ? 'bg-primary' : 'rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]'} aria-label={t('Query builder')}>
       {!embedded && (
@@ -655,20 +547,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
         {error && <Alert>{error}</Alert>}
         {notice && !error && <p role="status" className="text-sm font-medium text-success-primary">{notice}</p>}
 
-        {!loading && !embedded && (
-          <LevelBar
-            subqueries={design.subqueries}
-            current={sub ?? null}
-            onPick={(key) => {
-              setLevel(key);
-              setTab('columns');
-            }}
-            onAdd={addSubquery}
-            onRename={renameSubquery}
-            onRemove={removeSubquery}
-          />
-        )}
-
         {loading ? (
           <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
         ) : (
@@ -676,10 +554,9 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
             {sourcesHost === undefined && sourcesBlock}
 
             <Canvas
-              key={sub?.key ?? ''}
               tall={tall}
               fit={footerHost !== undefined}
-              design={cur}
+              design={design}
               columnsOf={columnsOf}
               onDrop={(payload, at) => addTable(payload.source, payload.name ?? null, payload.meta_id ?? null, at)}
               onMove={(key, at) => update((d) => ({ ...d, tables: d.tables.map((entry) => (entry.key === key ? { ...entry, x: at.x, y: at.y } : entry)) }))}
@@ -706,7 +583,6 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
     </section>
     {!loading && footerHost && createPortal(tabsBlock, footerHost)}
     {!loading && sourcesHost && createPortal(sourcesBlock, sourcesHost)}
-    </Inlines.Provider>
     </StoredQueries.Provider>
   );
 }
@@ -715,65 +591,7 @@ function countConditions(group: ConditionGroup): number {
   return group.items.reduce((n, item) => n + (item.type === 'group' ? countConditions(item) : 1), 0);
 }
 
-type Payload = { source: 'table' | 'query' | 'inline'; name?: string; meta_id?: number };
-
-/**
- * Which SELECT the canvas shows: the query itself or one of its sub-queries, kept inside it
- * (no meta of their own). A sub-query is used from the sidebar as a table, or as a column,
- * a list or EXISTS through "Sub-query…".
- */
-function LevelBar({ subqueries, current, onPick, onAdd, onRename, onRemove }: {
-  subqueries: InlineSubquery[];
-  current: InlineSubquery | null;
-  onPick: (key: string | null) => void;
-  onAdd: () => void;
-  onRename: (from: string, to: string, label: string | null) => void;
-  onRemove: (key: string) => void;
-}) {
-  const [name, setName] = useState(current?.key ?? '');
-  const [label, setLabel] = useState(current?.label ?? '');
-  useEffect(() => {
-    setName(current?.key ?? '');
-    setLabel(current?.label ?? '');
-  }, [current?.key, current?.label]);
-  const commit = () => current && onRename(current.key, name.trim(), label.trim() || null);
-  const chip = (active: boolean) =>
-    cx('rounded-md px-2.5 py-1 text-sm font-semibold ring-1 ring-inset', active ? 'bg-brand-primary_alt text-brand-secondary ring-brand' : 'bg-primary text-secondary ring-secondary hover:bg-primary_hover');
-  return (
-    <div className="space-y-2">
-      <div role="tablist" aria-label={t('Query and its sub-queries')} className="flex flex-wrap items-center gap-1.5">
-        <button type="button" role="tab" aria-selected={!current} className={chip(!current)} onClick={() => onPick(null)}>
-          {t('Main query')}
-        </button>
-        {subqueries.map((s) => (
-          <button key={s.key} type="button" role="tab" aria-selected={current?.key === s.key} className={chip(current?.key === s.key)} onClick={() => onPick(s.key)}>
-            <span className="font-mono text-xs text-tertiary">{s.key}</span>
-            {s.label && <span className="ml-1.5">{s.label}</span>}
-          </button>
-        ))}
-        <button type="button" onClick={onAdd} className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-brand-secondary hover:bg-brand-primary_alt">
-          <Plus className="size-4" aria-hidden="true" /> {t('Sub-query')}
-        </button>
-      </div>
-      {current && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-brand-primary_alt px-3 py-2 text-sm ring-1 ring-brand ring-inset">
-          <label className="flex items-center gap-1.5 font-medium text-secondary">
-            {t('Name')}
-            <input aria-label={t('Sub-query name')} className={cx(field, 'w-32 font-mono')} value={name} onChange={(e) => setName(e.target.value.replace(/\W/g, '_'))} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
-          </label>
-          <label className="flex items-center gap-1.5 font-medium text-secondary">
-            {t('Label')}
-            <input aria-label={t('Sub-query label')} className={cx(field, 'w-48')} value={label} placeholder="optional" onChange={(e) => setLabel(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
-          </label>
-          <p className="min-w-48 flex-1 text-xs text-tertiary">
-            {t("Kept inside this query. Its filters can use the main query's columns, so it runs once per row; used as a table it can't.")}
-          </p>
-          <IconAction icon={Trash01} label={t('Delete this sub-query')} danger onPress={() => onRemove(current.key)} />
-        </div>
-      )}
-    </div>
-  );
-}
+type Payload = { source: 'table' | 'query'; name?: string; meta_id?: number };
 
 /** boxed: a row like the project manager's components, clicked to add. */
 function SourceItem({ label, kind, payload, onAdd, boxed = false }: { label: string; kind: string; payload: Payload; onAdd: () => void; boxed?: boolean }) {
@@ -837,7 +655,7 @@ function Canvas({
   tall: boolean;
   /** Fills var(--qb-h) (the project canvas, its tabs in a footer panel). */
   fit?: boolean;
-  design: QueryLevel;
+  design: QueryDesignDef;
   columnsOf: (entry: QueryTable) => SchemaColumn[];
   onDrop: (payload: Payload, at: Point) => void;
   onMove: (key: string, at: Point) => void;
@@ -991,7 +809,7 @@ function Canvas({
             >
               <div className="flex cursor-move touch-none items-center gap-1.5 rounded-t-lg select-none border-b border-secondary bg-secondary px-2" style={{ height: HEAD_H }} onPointerDown={(e) => startMove(e, entry)} onDoubleClick={() => onRename(entry.key)}>
                 <span className="rounded bg-primary px-1 font-mono text-xs text-brand-secondary ring-1 ring-secondary" title={t('Alias; double-click to rename')}>{entry.key}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary" title={entry.name ?? entry.label ?? ''}>{entry.source === 'query' ? (entry.label ?? t('Query')) : entry.source === 'inline' ? (entry.label ?? entry.name) : entry.name}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary" title={entry.name ?? entry.label ?? ''}>{entry.source === 'query' ? (entry.label ?? t('Query')) : entry.name}</span>
                 {i > 0 && (
                   <select
                     aria-label={t('How {name} joins', { name: entry.key })}
@@ -1067,24 +885,18 @@ function ColumnRow({ table, column, selected, onToggle, onDraw }: { table: Query
 
 type OperandOption = { table: string; column: string; data_type: string };
 
-/** Picks a column on the canvas, or switches to an SQL expression typed by hand or (with subqueries) another meta's stored query. */
-function OperandField({ value, operands, onChange, label, subqueries = true }: { value: Operand | null | undefined; operands: OperandOption[]; onChange: (o: Operand) => void; label: string; subqueries?: boolean }) {
-  const stored = useContext(StoredQueries);
-  const inlines = useContext(Inlines);
-  const first = firstQueryRef(stored, inlines);
-  const sub = isQueryRef(value);
-  const custom = !!value && !isColumn(value) && !sub;
+/** Picks a column on the canvas, or switches to an SQL expression typed by hand. */
+function OperandField({ value, operands, onChange, label }: { value: Operand | null | undefined; operands: OperandOption[]; onChange: (o: Operand) => void; label: string }) {
+  const custom = !!value && !isColumn(value);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <select
         aria-label={label}
         className={cx(field, 'max-w-48')}
-        value={sub ? '__subquery' : custom ? '__custom' : value && isColumn(value) ? `${value.table}.${value.column}` : ''}
+        value={custom ? '__custom' : value && isColumn(value) ? `${value.table}.${value.column}` : ''}
         onChange={(e) => {
-          if (e.target.value === '__custom') onChange({ custom: value && !sub ? operandText(value) : '' });
-          else if (e.target.value === '__subquery') {
-            if (first) onChange(first);
-          } else {
+          if (e.target.value === '__custom') onChange({ custom: value ? operandText(value) : '' });
+          else {
             const [table, ...rest] = e.target.value.split('.');
             onChange({ table, column: rest.join('.') });
           }
@@ -1095,81 +907,17 @@ function OperandField({ value, operands, onChange, label, subqueries = true }: {
           <option key={`${o.table}.${o.column}`} value={`${o.table}.${o.column}`}>{o.table}.{o.column}</option>
         ))}
         <option value="__custom">{t('Expression…')}</option>
-        {subqueries && first && <option value="__subquery">{t('Sub-query…')}</option>}
       </select>
       {custom && (
         <input aria-label={t('{name} expression', { name: label })} className={cx(field, 'min-w-40 flex-1 font-mono')} value={(value as { custom: string }).custom} placeholder={t('e.g. o.qty * o.price')} onChange={(e) => onChange({ custom: e.target.value })} />
       )}
-      {sub && <SubqueryField value={value} operands={operands} onChange={onChange} label={label} />}
     </div>
   );
 }
 
-/**
- * Another meta's stored SELECT as a value or a list: which one, which of its columns (or
- * its only one), and what fills each of its :parameters. A column of this query makes it
- * run once per row (correlated), e.g. each supplier's order count.
- */
-function SubqueryField({ value, operands, onChange, label, pickColumn = true }: { value: SubqueryOperand | InlineOperand; operands: OperandOption[]; onChange: (o: SubqueryOperand | InlineOperand) => void; label: string; pickColumn?: boolean }) {
-  const stored = useContext(StoredQueries);
-  const inlines = useContext(Inlines);
-  const { need } = stored;
-  const storedId = isSubquery(value) ? value.subquery : null;
-  useEffect(() => {
-    if (storedId !== null) need(storedId);
-  }, [need, storedId]);
-  const own = inlines.list.filter((q) => q.key !== inlines.current);
-  const columns = isSubquery(value) ? stored.info[value.subquery]?.columns : own.find((q) => q.key === value.inline)?.columns;
-  const params = isSubquery(value) ? (stored.info[value.subquery]?.params ?? stored.list.find((q) => q.id === value.subquery)?.params ?? []) : [];
-  return (
-    <div className="flex flex-wrap items-center gap-1 rounded-md bg-brand-primary_alt px-1.5 py-1 ring-1 ring-brand ring-inset">
-      <select
-        aria-label={t('{name}: sub-query', { name: label })}
-        className={cx(field, 'max-w-56')}
-        value={isSubquery(value) ? `stored:${value.subquery}` : `inline:${value.inline}`}
-        onChange={(e) => {
-          const [kind, id] = e.target.value.split(':');
-          onChange(kind === 'inline' ? { inline: id, column: null } : { subquery: Number(id), column: null, bind: {} });
-        }}
-      >
-        {own.length > 0 && (
-          <optgroup label={t('In this query')}>
-            {own.map((q) => (
-              <option key={q.key} value={`inline:${q.key}`}>{q.label ?? q.key}</option>
-            ))}
-          </optgroup>
-        )}
-        {stored.list.length > 0 && (
-          <optgroup label={t('Stored queries')}>
-            {stored.list.map((q) => (
-              <option key={q.id} value={`stored:${q.id}`}>{q.name}{q.type && q.type !== 'query' ? ` (${q.type})` : ''}</option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-      {pickColumn && (
-        <select aria-label={t('{name}: its column', { name: label })} className={cx(field, 'max-w-40')} value={value.column ?? ''} onChange={(e) => onChange({ ...value, column: e.target.value || null })}>
-          <option value="">{t('its value')}</option>
-          {columns?.map((c) => (
-            <option key={c.name} value={c.name}>{c.name}</option>
-          ))}
-        </select>
-      )}
-      {isSubquery(value) && params.map((p) => (
-        <BindField key={p} name={p} value={value.bind?.[p]} operands={operands} columns onChange={(b) => onChange({ ...value, bind: withBind(value.bind, p, b) })} />
-      ))}
-    </div>
-  );
-}
+type Bind = { value: string } | { param: string };
 
-/** The sub-query a new "Sub-query…" starts with: one of this query's own, else the first stored one. */
-function firstQueryRef(stored: Stored, inlines: { list: Inline[]; current: string | null }): SubqueryOperand | InlineOperand | null {
-  const own = inlines.list.find((q) => q.key !== inlines.current);
-  if (own) return { inline: own.key, column: null };
-  return stored.list[0] ? { subquery: stored.list[0].id, column: null, bind: {} } : null;
-}
-
-function withBind<B>(bind: Record<string, B> | undefined, name: string, value: B | null): Record<string, B> {
+function withBind(bind: Record<string, Bind> | undefined, name: string, value: Bind | null): Record<string, Bind> {
   const next = { ...(bind ?? {}) };
   if (value === null) delete next[name];
   else next[name] = value;
@@ -1177,8 +925,8 @@ function withBind<B>(bind: Record<string, B> | undefined, name: string, value: B
 }
 
 /** What fills one :parameter of a stored query; left as is, it stays a parameter of this query by the same name. */
-function BindField({ name, value, operands, columns, onChange }: { name: string; value: Bind | undefined; operands: OperandOption[]; columns: boolean; onChange: (b: Bind | null) => void }) {
-  const kind = !value ? 'keep' : 'value' in value ? 'value' : 'param' in value ? 'param' : 'column';
+function BindField({ name, value, onChange }: { name: string; value: Bind | undefined; onChange: (b: Bind | null) => void }) {
+  const kind = !value ? 'keep' : 'value' in value ? 'value' : 'param';
   return (
     <span className="flex flex-wrap items-center gap-1 text-xs text-secondary">
       <code className="font-mono">:{name}</code>
@@ -1189,13 +937,12 @@ function BindField({ name, value, operands, columns, onChange }: { name: string;
         value={kind}
         onChange={(e) => {
           const k = e.target.value;
-          onChange(k === 'keep' ? null : k === 'value' ? { value: '' } : k === 'param' ? { param: name } : operands[0] ? { table: operands[0].table, column: operands[0].column } : { custom: '' });
+          onChange(k === 'keep' ? null : k === 'value' ? { value: '' } : { param: name });
         }}
       >
         <option value="keep">{t(':{name} of this query', { name })}</option>
         <option value="value">{t('a value')}</option>
         <option value="param">{t('a parameter')}</option>
-        {columns && <option value="column">{t('a column (each row)')}</option>}
       </select>
       {value && 'value' in value && <input aria-label={t('Value of :{name}', { name })} className={cx(field, 'w-28 text-xs')} value={value.value} onChange={(e) => onChange({ value: e.target.value })} />}
       {value && 'param' in value && (
@@ -1203,7 +950,6 @@ function BindField({ name, value, operands, columns, onChange }: { name: string;
           :<input aria-label={t('Parameter for :{name}', { name })} className={cx(field, 'w-28 font-mono text-xs')} value={value.param} onChange={(e) => onChange({ param: e.target.value.replace(/\W/g, '_') })} />
         </span>
       )}
-      {kind === 'column' && <OperandField label={t('Column for :{name}', { name })} value={value as Operand} operands={operands} subqueries={false} onChange={(o) => onChange(o as Bind)} />}
     </span>
   );
 }
@@ -1216,10 +962,19 @@ function TableBind({ table, onChange }: { table: QueryTable; onChange: (bind: No
   return (
     <div className="space-y-1 border-t border-secondary px-2 py-1.5">
       {params.map((p) => (
-        <BindField key={p} name={p} value={table.bind?.[p]} operands={[]} columns={false} onChange={(b) => onChange(withBind(table.bind, p, b as { value: string } | { param: string } | null))} />
+        <BindField key={p} name={p} value={table.bind?.[p]} onChange={(b) => onChange(withBind(table.bind, p, b))} />
       ))}
     </div>
   );
+}
+
+/** The footer panel's tab bar slot: a tab's buttons are drawn there (none outside the project manager). */
+const TabActionsHost = createContext<HTMLElement | null>(null);
+
+/** A tab's own buttons: up in its tab bar when there is a slot, else where they stand. skip keeps them in place. */
+function TabActions({ children, skip = false }: { children: ReactNode; skip?: boolean }) {
+  const host = useContext(TabActionsHost);
+  return host && !skip ? createPortal(children, host) : <>{children}</>;
 }
 
 function ColumnsEditor({ columns, operands, onChange }: { columns: QueryColumn[]; operands: OperandOption[]; onChange: (columns: QueryColumn[]) => void }) {
@@ -1305,6 +1060,7 @@ function ColumnsEditor({ columns, operands, onChange }: { columns: QueryColumn[]
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
+        <TabActions>
         <Button
           size="sm"
           color="secondary"
@@ -1317,9 +1073,7 @@ function ColumnsEditor({ columns, operands, onChange }: { columns: QueryColumn[]
         >
           {t('Add expression')}
         </Button>
-        <p className="text-xs text-tertiary">
-          {t('With a total on any column, the other shown columns are grouped by. Hidden columns can still sort or group. Count every row with the expression')} <code className="font-mono">*</code> {t('and the total Count.')}
-        </p>
+        </TabActions>
       </div>
     </div>
   );
@@ -1352,6 +1106,7 @@ function GroupEditor({ group, operands, having, depth, onChange, onRemove, empty
           <ConditionRow key={i} condition={item} operands={operands} having={having} onChange={(c) => setItem(i, c)} onRemove={() => removeItem(i)} />
         ),
       )}
+      <TabActions skip={depth > 1}>
       <div className="flex gap-2">
         <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => onChange({ ...group, items: [...group.items, newCondition()] })}>
           {t('Condition')}
@@ -1362,38 +1117,31 @@ function GroupEditor({ group, operands, having, depth, onChange, onRemove, empty
           </Button>
         )}
       </div>
+      </TabActions>
     </div>
   );
 }
 
 function ConditionRow({ condition: c, operands, having, onChange, onRemove }: { condition: Condition; operands: OperandOption[]; having: boolean; onChange: (c: Condition) => void; onRemove: () => void }) {
-  const stored = useContext(StoredQueries);
-  const inlines = useContext(Inlines);
   const set = (change: Partial<Condition>) => onChange({ ...c, ...change });
-  const firstSub = () => firstQueryRef(stored, inlines);
-  const exists = c.op === 'exists' || c.op === 'not_exists';
   const noValue = c.op === 'null' || c.op === 'not_null';
   const range = c.op === 'between' || c.op === 'not_between';
   const list = c.op === 'in' || c.op === 'not_in';
   let input: ReactNode = null;
-  if (exists) {
-    input = isQueryRef(c.right) ? <SubqueryField label={t('Rows of')} value={c.right} operands={operands} pickColumn={false} onChange={(right) => set({ right })} /> : null;
-  } else if (!noValue) {
+  if (!noValue) {
     if (c.value_type === 'param') {
       input = (
         <span className="flex items-center gap-0.5 font-mono text-sm text-secondary">
           :<input aria-label={t('Parameter name')} className={cx(field, 'w-36 font-mono')} value={String(c.value ?? '')} placeholder="from_date" onChange={(e) => set({ value: e.target.value.replace(/\W/g, '_') })} />
         </span>
       );
-    } else if (c.value_type === 'subquery') {
-      input = isQueryRef(c.right) ? <SubqueryField label={t('Compared with')} value={c.right} operands={operands} onChange={(right) => set({ right })} /> : null;
     } else if (c.value_type === 'column' || c.value_type === 'custom') {
       input = (
         <OperandField
           label={t('Compared with')}
           value={c.right ?? (c.value_type === 'custom' ? { custom: '' } : null)}
           operands={operands}
-          onChange={(right) => set({ right, value_type: isColumn(right) ? 'column' : isQueryRef(right) ? 'subquery' : 'custom' })}
+          onChange={(right) => set({ right, value_type: isColumn(right) ? 'column' : 'custom' })}
         />
       );
     } else {
@@ -1412,7 +1160,7 @@ function ConditionRow({ condition: c, operands, having, onChange, onRemove }: { 
   }
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-primary p-1.5 ring-1 ring-secondary">
-      {having && !exists && (
+      {having && (
         <select aria-label={t('Total')} className={field} value={c.aggregate ?? ''} onChange={(e) => set({ aggregate: (e.target.value || null) as Condition['aggregate'] })}>
           <option value="">{t('value of')}</option>
           {AGGREGATES.filter((a) => a.value !== 'group').map((a) => (
@@ -1420,36 +1168,30 @@ function ConditionRow({ condition: c, operands, having, onChange, onRemove }: { 
           ))}
         </select>
       )}
-      {!exists && <OperandField label={t('Left side')} value={c.left} operands={operands} onChange={(left) => set({ left })} />}
+      <OperandField label={t('Left side')} value={c.left} operands={operands} onChange={(left) => set({ left })} />
       <select
         aria-label={t('Comparison')}
         className={field}
         value={c.op}
-        onChange={(e) => {
-          const op = e.target.value as Operator;
-          if (op === 'exists' || op === 'not_exists') set({ op, value_type: 'subquery', value: null, right: isQueryRef(c.right) ? c.right : firstSub() });
-          else if (exists) set({ op, value_type: 'value', value: '', right: null, left: c.left ?? (operands[0] ? { table: operands[0].table, column: operands[0].column } : { custom: '' }) });
-          else set({ op });
-        }}
+        onChange={(e) => set({ op: e.target.value as Operator })}
       >
-        {OPERATORS.filter((o) => firstSub() || (o.value !== 'exists' && o.value !== 'not_exists')).map((o) => (
+        {OPERATORS.map((o) => (
           <option key={o.value} value={o.value}>{t(o.label)}</option>
         ))}
       </select>
-      {!noValue && !exists && (
+      {!noValue && (
         <select
           aria-label={t('Compared with what')}
           className={field}
           value={c.value_type === 'custom' ? 'column' : c.value_type}
           onChange={(e) => {
             const valueType = e.target.value as Condition['value_type'];
-            set({ value_type: valueType, value: valueType === 'value' || valueType === 'param' ? '' : null, right: valueType === 'subquery' ? firstSub() : null });
+            set({ value_type: valueType, value: valueType === 'value' || valueType === 'param' ? '' : null, right: null });
           }}
         >
           <option value="value">{t('value')}</option>
           <option value="param">{t('parameter')}</option>
           <option value="column">{t('column / expression')}</option>
-          {firstSub() && <option value="subquery">{t('sub-query')}</option>}
         </select>
       )}
       {input}
@@ -1458,68 +1200,72 @@ function ConditionRow({ condition: c, operands, having, onChange, onRemove }: { 
   );
 }
 
-function OptionsEditor({ design, queries, onChange }: { design: QueryLevel; queries: StoredQuery[]; onChange: (change: Partial<QueryLevel>) => void }) {
-  const inlines = useContext(Inlines);
-  const own = inlines.list.filter((q) => q.key !== inlines.current);
-  const first = own[0] ? { meta_id: null, inline: own[0].key } : queries[0] ? { meta_id: queries[0].id, inline: null } : null;
+function OptionsEditor({ design, queries, onChange }: { design: QueryDesignDef; queries: StoredQuery[]; onChange: (change: Partial<QueryDesignDef>) => void }) {
+  const first = queries[0] ? { meta_id: queries[0].id } : null;
+  const setUnion = (i: number, change: Partial<QueryDesignDef['unions'][number]>) => onChange({ unions: design.unions.map((x, j) => (j === i ? { ...x, ...change } : x)) });
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div className="space-y-4">
-        <Toggle label={t('Distinct rows')} hint={t('Leave out rows that repeat another exactly (SELECT DISTINCT).')} isSelected={design.distinct} onChange={(distinct) => onChange({ distinct })} />
-        <div className="flex flex-wrap gap-4">
-          <label className="text-sm">
-            <span className="mb-1 block font-medium text-secondary">{t('At most (rows)')}</span>
-            <input type="number" min={1} className={cx(field, 'w-32')} value={design.limit ?? ''} placeholder="all" onChange={(e) => onChange({ limit: e.target.value ? Number(e.target.value) : null })} />
-          </label>
-          <label className="text-sm">
-            <span className="mb-1 block font-medium text-secondary">{t('Skip (rows)')}</span>
-            <input type="number" min={0} className={cx(field, 'w-32')} value={design.offset ?? ''} placeholder="0" onChange={(e) => onChange({ offset: e.target.value ? Number(e.target.value) : null })} />
-          </label>
-        </div>
-        <p className="text-xs text-tertiary">{t("Grids page through rows themselves; a limit is for \"top 10\" queries.")}</p>
-      </div>
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-secondary">{t('Add the rows of other queries (UNION)')}</p>
-        <p className="text-xs text-tertiary">{t('They must select as many columns, in the same order and of matching types.')}</p>
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <OptionsCard title={t('Rows')} note={t('Grids page through rows themselves; a limit is for "top 10" queries.')}>
+        <OptionRow label={t('Distinct')}>
+          <Toggle size="sm" aria-label={t('Distinct rows')} isSelected={design.distinct} onChange={(distinct) => onChange({ distinct })} />
+          <span className="truncate text-xs text-tertiary">{t('Leave out repeated rows')}</span>
+        </OptionRow>
+        <OptionRow label={t('At most')}>
+          <input type="number" min={1} aria-label={t('At most (rows)')} className={cx(field, 'w-28')} value={design.limit ?? ''} placeholder={t('All')} onChange={(e) => onChange({ limit: e.target.value ? Number(e.target.value) : null })} />
+          <span className="text-xs text-tertiary">{t('rows')}</span>
+        </OptionRow>
+        <OptionRow label={t('Skip')}>
+          <input type="number" min={0} aria-label={t('Skip (rows)')} className={cx(field, 'w-28')} value={design.offset ?? ''} placeholder="0" onChange={(e) => onChange({ offset: e.target.value ? Number(e.target.value) : null })} />
+          <span className="text-xs text-tertiary">{t('rows')}</span>
+        </OptionRow>
+      </OptionsCard>
+      <OptionsCard title={t('Union')} note={t('Adds the rows of other queries. They must select as many columns, in the same order and of matching types.')}>
         {design.unions.map((u, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <select
-              aria-label={t('Union {n}', { n: i + 1 })}
-              className={cx(field, 'min-w-0 flex-1')}
-              value={u.inline ? `inline:${u.inline}` : `stored:${u.meta_id}`}
-              onChange={(e) => {
-                const [kind, id] = e.target.value.split(':');
-                onChange({ unions: design.unions.map((x, j) => (j === i ? { ...x, meta_id: kind === 'stored' ? Number(id) : null, inline: kind === 'inline' ? id : null } : x)) });
-              }}
-            >
-              {own.length > 0 && (
-                <optgroup label={t('In this query')}>
-                  {own.map((q) => (
-                    <option key={q.key} value={`inline:${q.key}`}>{q.label ?? q.key}</option>
-                  ))}
-                </optgroup>
-              )}
-              <optgroup label={t('Stored queries')}>
-                {queries.map((q) => (
-                  <option key={q.id} value={`stored:${q.id}`}>{q.name}</option>
-                ))}
-              </optgroup>
+          <OptionRow key={i} label={i === 0 ? t('With') : t('And')}>
+            <select aria-label={t('Union {n}', { n: i + 1 })} className={cx(field, 'min-w-0 flex-1')} value={String(u.meta_id ?? '')} onChange={(e) => setUnion(i, { meta_id: Number(e.target.value) })}>
+              {queries.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.name}
+                </option>
+              ))}
             </select>
-            <label className="flex items-center gap-1.5 text-sm text-secondary">
-              <input type="checkbox" checked={u.all} onChange={(e) => onChange({ unions: design.unions.map((x, j) => (j === i ? { ...x, all: e.target.checked } : x)) })} className="size-4 accent-[var(--color-brand-600)]" />
-              {t('Keep repeats (ALL)')}
+            <label className="flex shrink-0 items-center gap-1.5 text-xs text-secondary" title={t('Keep repeats (ALL)')}>
+              <input type="checkbox" checked={u.all} onChange={(e) => setUnion(i, { all: e.target.checked })} className="size-4 accent-[var(--color-brand-600)]" />
+              {t('Keep repeats')}
             </label>
             <IconAction icon={Trash01} label={t('Remove union')} danger onPress={() => onChange({ unions: design.unions.filter((_, j) => j !== i) })} />
-          </div>
+          </OptionRow>
         ))}
-        {first ? (
-          <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => onChange({ unions: [...design.unions, { ...first, all: true }] })}>
-            {t('Union')}
-          </Button>
-        ) : (
-          <p className="text-sm text-tertiary">{t('Add a sub-query or make another query meta first.')}</p>
+        {!design.unions.length && <p className="px-3 py-2.5 text-sm text-tertiary">{first ? t('No other queries added.') : t('Make another query meta first.')}</p>}
+        {first && (
+          <TabActions>
+            <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => onChange({ unions: [...design.unions, { ...first, all: true }] })}>
+              {t('Union')}
+            </Button>
+          </TabActions>
         )}
-      </div>
+      </OptionsCard>
+    </div>
+  );
+}
+
+/** A box of options: a header strip, rows split by lines, and a note under them. */
+function OptionsCard({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="overflow-hidden rounded-lg ring-1 ring-secondary">
+      <h3 className="bg-secondary px-3 py-2 text-xs font-semibold text-secondary">{title}</h3>
+      <div className="divide-y divide-secondary">{children}</div>
+      {note && <p className="border-t border-secondary px-3 py-2 text-xs text-tertiary">{note}</p>}
+    </section>
+  );
+}
+
+/** One option: its name on the left, what sets it on the right. */
+function OptionRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center gap-3 px-3 py-1.5">
+      <span className="w-20 shrink-0 text-xs font-medium text-tertiary">{label}</span>
+      <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download01, SearchLg, Upload01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import { languageApi, type MetaTranslations, type TranslationEntry } from '../../lib/languageApi';
@@ -13,6 +13,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { Input } from '@/components/base/input/input';
 import { ComboField } from '../../components/ComboField';
 import { NarrowSettings } from './SettingRow';
+import { usePendingSave } from './PendingSaves';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -103,8 +104,10 @@ export function TranslationsPanel({ meta }: { meta: Meta }) {
       setError(message(err, t("The translations could not be saved.")));
     }
   };
+  // On the project page: by its Save button instead.
+  const held = usePendingSave(useId(), narrow && entries.length > 0, () => autoSave(latest.current), entries);
   useEffect(() => {
-    if (!narrow || !entries.length) return;
+    if (!narrow || !entries.length || held) return;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       timer.current = undefined;

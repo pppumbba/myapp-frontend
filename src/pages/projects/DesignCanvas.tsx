@@ -3,11 +3,17 @@ import { createPortal } from "react-dom";
 import {
   ActionInspector,
   InspectorTabs,
+  ManyParamsInspector,
   ParamInspector,
   type Target,
 } from "../studio/StudioInspector";
-import { ApiError } from "../../lib/api";
-import { metaApi, type MetaOption } from "../../lib/metaApi";
+import { ApiError, saveTogether } from "../../lib/api";
+import { FORM_LAYOUT_EVENT } from "../metas/MetaSettings";
+import {
+  metaApi,
+  type MetaOption,
+  type MetaParamInput,
+} from "../../lib/metaApi";
 import { Alert } from "../../components/ui";
 import {
   StudioCanvas,
@@ -28,55 +34,99 @@ import {
   removeNode,
   updateNode,
   type PaletteItem,
+  type ParamNode,
   type StudioMode,
   type StudioNode,
 } from "../studio/tree";
-import { addComponent, canvasMode, COLUMN_TYPES } from "./ComponentsPanel";
+import {
+  addComponent,
+  canvasMode,
+  COLUMN_TYPES,
+  componentsFor,
+  type Component,
+} from "./ComponentsPanel";
 import { t } from "@/i18n";
+import { usePendingSave } from "../metas/PendingSaves";
 
 const height = (n: StudioNode): number =>
   n.children.length ? 1 + Math.max(...n.children.map(height)) : 0;
 
-/**
- * Saves where every part now sits: each param's folder (parent) and place among its own
- * params, each button's place among the buttons. Only what changed is sent.
- */
-async function saveOrder(
-  nodes: StudioNode[],
-  before: Map<string, { parent: number | null; order: number }>,
-  parent: number | null = null,
-) {
-  let p = 0;
-  let a = 0;
-  for (const n of nodes) {
-    const order = n.kind === "param" ? ++p : ++a;
-    const was = before.get(n.key);
-    if (n.id && (!was || was.parent !== parent || was.order !== order)) {
-      if (n.kind === "param")
-        await metaApi.updateParam(n.id, {
-          parent_id: parent,
-          order_number: order,
-        });
-      else await metaApi.updateAction(n.id, { order_number: order });
-    }
-    if (n.kind === "param" && n.children.length)
-      await saveOrder(n.children, before, n.id ?? null);
-  }
+/** A new part's own values, without where it sits (sent apart). */
+function clean(values: Record<string, unknown>): Record<string, unknown> {
+  const { id: _id, parent_id: _parent, order_number: _order, ...rest } = values;
+  return rest;
 }
 
-/** Where each part sits now, to compare with after a move. */
-function places(
-  nodes: StudioNode[],
-  parent: number | null = null,
-  into = new Map<string, { parent: number | null; order: number }>(),
-) {
+/** "@ref:key": the id of the part made under that key earlier in the same save. */
+const refTo = (n: StudioNode) => `@ref:${n.key}`;
+
+type Spot = { node: StudioNode; parentKey: string | null; order: number };
+
+/** Every part by key, parents before their own, with where it sits (place among its kind). */
+function spots(
+  list: StudioNode[],
+  parentKey: string | null = null,
+  into = new Map<string, Spot>(),
+): Map<string, Spot> {
   let p = 0;
   let a = 0;
-  for (const n of nodes) {
-    into.set(n.key, { parent, order: n.kind === "param" ? ++p : ++a });
-    if (n.children.length) places(n.children, n.id ?? null, into);
+  for (const n of list) {
+    into.set(n.key, {
+      node: n,
+      parentKey,
+      order: n.kind === "param" ? ++p : ++a,
+    });
+    if (n.children.length) spots(n.children, n.key, into);
   }
   return into;
+}
+
+/**
+ * What saving the draft takes, against what the server has: parts to make (parents first),
+ * parts changed or moved (only what changed), and parts taken off (their own go with them).
+ */
+function planSave(saved: StudioNode[], draft: StudioNode[]) {
+  const was = spots(saved);
+  const now = spots(draft);
+  const creates: {
+    node: StudioNode;
+    parent: StudioNode | null;
+    order: number;
+  }[] = [];
+  const updates: { node: StudioNode; patch: Record<string, unknown> }[] = [];
+  for (const [key, at] of now) {
+    const parent = at.parentKey ? now.get(at.parentKey)!.node : null;
+    const before = was.get(key);
+    if (!before || !at.node.id) {
+      if (at.node.kind === "param")
+        creates.push({ node: at.node, parent, order: at.order });
+      continue;
+    }
+    const patch: Record<string, unknown> = {};
+    const values = at.node.values as Record<string, unknown>;
+    const old = before.node.values as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(values), ...Object.keys(old)]))
+      if (JSON.stringify(values[k] ?? null) !== JSON.stringify(old[k] ?? null))
+        patch[k] = values[k] ?? null;
+    if (at.node.kind === "param" && at.parentKey !== before.parentKey)
+      patch.parent_id = parent ? (parent.id ?? refTo(parent)) : null;
+    if (at.order !== before.order) patch.order_number = at.order;
+    if (Object.keys(patch).length) updates.push({ node: at.node, patch });
+  }
+  const deletes = [...was.values()]
+    .filter(
+      (w) =>
+        !now.has(w.node.key) &&
+        !(w.parentKey && !now.has(w.parentKey)) &&
+        w.node.id,
+    )
+    .map((w) => w.node);
+  return {
+    creates,
+    updates,
+    deletes,
+    count: creates.length + updates.length + deletes.length,
+  };
 }
 
 /**
@@ -94,7 +144,11 @@ export function DesignCanvas({
   unpick,
   onPick,
   onPartName,
+  reloadKey,
+  addSignal,
 }: {
+  /** A component clicked on the left: added at the end (each n once). */
+  addSignal?: { n: number; item: Component } | null;
   /** The picked part's name (null: none), from the tab in front only; kept up as it is renamed. */
   onPartName?: (name: string | null) => void;
   /** Changes when the page lets go of the picked part. */
@@ -109,10 +163,40 @@ export function DesignCanvas({
   paletteItem: PaletteItem | null;
   onPaletteDone: () => void;
   onChanged: () => void;
+  /** Changes when the page added a part (a component clicked on the left): loaded again. */
+  reloadKey?: number;
 }) {
   const mode = canvasMode(meta.type);
   const [nodes, setNodes] = useState<StudioNode[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // The form's layout: read with the meta, then as it is picked in its settings (before Save).
+  const [formLayout, setFormLayout] = useState("");
+  useEffect(() => {
+    if (meta.type !== "form") return;
+    let live = true;
+    metaApi.get(meta.id).then(
+      (m) =>
+        live &&
+        setFormLayout(
+          typeof m.json_config?.layout === "string" ? m.json_config.layout : "",
+        ),
+      () => undefined,
+    );
+    const onPicked = (e: Event) => {
+      const { metaId, layout } = (
+        e as CustomEvent<{ metaId: number; layout: string }>
+      ).detail;
+      if (metaId === meta.id) setFormLayout(layout);
+    };
+    window.addEventListener(FORM_LAYOUT_EVENT, onPicked);
+    return () => {
+      live = false;
+      window.removeEventListener(FORM_LAYOUT_EVENT, onPicked);
+    };
+  }, [meta.id, meta.type]);
+  // The picked parts (Ctrl/Shift+click adds more); the last one picked leads.
+  const [picks, setPicks] = useState<string[]>([]);
+  const selected = picks.at(-1) ?? null;
+  const setSelected = (key: string | null) => setPicks(key ? [key] : []);
   const partNode = selected && nodes ? findNode(nodes, selected) : null;
   const partName = partNode ? nodeLabel(partNode) : null;
   useEffect(() => {
@@ -121,43 +205,100 @@ export function DesignCanvas({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [hint, setHint] = useState<DropHint | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Edits wait a moment before saving, so typing a label sends one change.
-  const pending = useRef<{
-    node: StudioNode;
-    patch: Record<string, unknown>;
-  } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  // nodes is the draft shown; saved is what the server has (as last loaded or saved). Changes
+  // (edits, drops, moves, deletes) show at once and go with the page's Save button (or its
+  // autosave), worked out from the two, in one transaction.
+  const saved = useRef<StudioNode[] | null>(null);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const [version, setVersion] = useState(0);
+  const changed = () => setVersion((v) => v + 1);
+  const plan = nodes && saved.current ? planSave(saved.current, nodes) : null;
+  const dirty = !!plan && plan.count > 0;
 
-  const flush = useCallback(async () => {
-    window.clearTimeout(timer.current);
-    const p = pending.current;
-    pending.current = null;
-    if (!p?.node.id) return;
-    try {
-      if (p.node.kind === "param")
-        await metaApi.updateParam(p.node.id, p.patch);
-      else await metaApi.updateAction(p.node.id, p.patch);
-      onChanged();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : t("Something went wrong. Try again."),
+  async function saveDraft() {
+    const base = saved.current;
+    const draft = nodesRef.current;
+    if (!base || !draft) return;
+    const plan = planSave(base, draft);
+    if (!plan.count) return;
+    // Called in this order, so they run so: made first (a later one may go inside one made
+    // just before), then changes and moves (out of a part going away), then what was taken off.
+    const made = new Map<string, Promise<{ id: number }>>();
+    const calls: Promise<unknown>[] = [];
+    for (const c of plan.creates) {
+      const call = metaApi.createParam(
+        meta.id,
+        {
+          ...(clean(c.node.values) as MetaParamInput),
+          parent_id: c.parent ? (c.parent.id ?? refTo(c.parent)) : null,
+          order_number: c.order,
+        } as MetaParamInput,
+        c.node.key,
       );
+      made.set(c.node.key, call);
+      calls.push(call);
     }
-  }, [onChanged]);
+    for (const u of plan.updates)
+      calls.push(
+        u.node.kind === "param"
+          ? metaApi.updateParam(u.node.id!, u.patch as MetaParamInput)
+          : metaApi.updateAction(u.node.id!, u.patch),
+      );
+    for (const n of plan.deletes)
+      calls.push(
+        n.kind === "param"
+          ? metaApi.removeParam(n.id!)
+          : metaApi.removeAction(n.id!),
+      );
+    await Promise.all(calls);
+    // Saved: what was sent is what the server has now; the parts made get their ids (same keys).
+    const ids = new Map<string, number>();
+    for (const [key, call] of made) ids.set(key, (await call).id);
+    const withIds = (list: StudioNode[]): StudioNode[] =>
+      list.map(
+        (n) =>
+          ({
+            ...n,
+            id: ids.get(n.key) ?? n.id,
+            children: withIds(n.children),
+          }) as StudioNode,
+      );
+    saved.current = withIds(draft);
+    setNodes((list) => list && withIds(list));
+    changed();
+    onChanged();
+  }
+  const holding = usePendingSave(
+    `design:${meta.id}`,
+    dirty,
+    saveDraft,
+    version,
+    plan && {
+      added: plan.creates.length,
+      changed: plan.updates.length,
+      deleted: plan.deletes.length,
+    },
+  );
+  // With no Save button (not the project page): saved shortly after each change.
+  useEffect(() => {
+    if (holding || !dirty) return;
+    const timer = window.setTimeout(() => {
+      void saveTogether([saveDraft]).then(({ failed }) => {
+        if (failed)
+          setError(
+            failed instanceof ApiError
+              ? failed.message
+              : t("Something went wrong. Try again."),
+          );
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holding, dirty, version]);
 
-  useEffect(() => () => void flush(), [flush]);
-
-  /** Changes a part on the canvas at once and saves it shortly after. */
+  /** Changes a part on the canvas at once (saved with the rest). */
   function edit(key: string, patch: Record<string, unknown>) {
-    const node = nodes && findNode(nodes, key);
-    if (!node) return;
-    if (pending.current && pending.current.node.key !== key) void flush();
-    pending.current = {
-      node,
-      patch: { ...(pending.current?.patch ?? {}), ...patch },
-    };
     setNodes(
       (list) =>
         list &&
@@ -167,19 +308,23 @@ export function DesignCanvas({
           (n) => ({ ...n, values: { ...n.values, ...patch } }) as StudioNode,
         ),
     );
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 600);
+    changed();
   }
 
   const pickPart = (key: string | null) => {
-    if (key !== selected) void flush();
     setSelected(key);
     onPick(key !== null);
+  };
+  const togglePart = (key: string) => {
+    const next = picks.includes(key)
+      ? picks.filter((k) => k !== key)
+      : [...picks, key];
+    setPicks(next);
+    onPick(next.length > 0);
   };
 
   useEffect(() => {
     if (!unpick) return;
-    void flush();
     setSelected(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page asks
   }, [unpick]);
@@ -189,20 +334,78 @@ export function DesignCanvas({
       metaApi.params(meta.id),
       meta.type === "datagrid" ? metaApi.actions(meta.id) : Promise.resolve([]),
     ]);
-    setNodes([...fromParams(params), ...fromActions(actions)]);
+    const next = [...fromParams(params), ...fromActions(actions)];
+    saved.current = next;
+    setNodes(next);
+    changed();
+    return next;
   }, [meta.id, mode]);
 
   useEffect(() => {
     load().catch(() => setError(t("Its parts could not be loaded.")));
   }, [load]);
+  // Loaded again when the page asks, unless changes are waiting (they would be lost).
+  useEffect(() => {
+    if (!reloadKey || dirty) return;
+    load().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
+
+  /** A new part from a component, its field name free among the shown and saved ones. */
+  function made(item: PaletteItem): StudioNode {
+    const taken = new Set(
+      [...allNodes(nodes ?? []), ...allNodes(saved.current ?? [])].map((n) =>
+        String((n.values as { field_path?: string }).field_path ?? ""),
+      ),
+    );
+    const node = item.make({ taken, screen: null }).node;
+    return {
+      ...node,
+      id: undefined,
+      children: node.children ?? [],
+    } as StudioNode;
+  }
+
+  /** A component at the end (a click on it, or on the end slot), picked so its properties show. */
+  function addAtEnd(item: Component) {
+    if (!nodes) return;
+    if (item.formId) return void addToolbar(item);
+    const node = made(item);
+    place(node, nodes, { key: null, where: "end" });
+  }
+  const textItem = componentsFor(meta.type).find((p) => p.id === "text");
+  useEffect(() => {
+    if (addSignal?.item) addAtEnd(addSignal.item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each signal once
+  }, [addSignal?.n]);
+
+  /** A form dropped on a grid: its toolbar buttons, made now (they need the form's own checks). */
+  async function addToolbar(item: Component) {
+    setError(null);
+    try {
+      const done = await addComponent(meta.id, item);
+      if (done.kind !== "toolbar") return;
+      const add = fromActions(done.actions);
+      saved.current = [...(saved.current ?? []), ...add];
+      setNodes((list) => list && [...list, ...add]);
+      changed();
+      onChanged();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : t("Something went wrong. Try again."),
+      );
+    }
+  }
 
   const end = () => {
     setDragKey(null);
     setHint(null);
   };
 
-  /** Puts a part (moved, or just made from a component) at the drop place and saves the order. */
-  async function place(item: StudioNode, rest: StudioNode[], h: DropHint) {
+  /** Puts a part (moved, or just made from a component) at the drop place. */
+  function place(item: StudioNode, rest: StudioNode[], h: DropHint) {
     let parent: string | null = null;
     let index = rest.length;
     if (h.where === "into" && h.key) {
@@ -221,38 +424,19 @@ export function DesignCanvas({
       setError(t("That would nest it too deeply."));
       return;
     }
-    const next = insertNode(rest, parent, index, item);
-    const before = places(nodes ?? []);
-    setNodes(next);
-    setSelected(item.key);
-    await saveOrder(next, before);
-    await load();
-    onChanged();
+    setError(null);
+    setNodes(insertNode(rest, parent, index, item));
+    changed();
+    pickPart(item.key);
   }
 
   /** Takes a part off the meta (a param's own params go with it) and lets go of it. */
-  async function remove(key: string) {
-    const node = nodes && findNode(nodes, key);
-    if (!node?.id) return;
-    if (pending.current?.node.key === key) {
-      window.clearTimeout(timer.current);
-      pending.current = null;
-    }
+  function remove(key: string) {
+    if (!nodes || !findNode(nodes, key)) return;
     setError(null);
     setNodes((list) => list && removeNode(list, key));
+    changed();
     pickPart(null);
-    try {
-      if (node.kind === "param") await metaApi.removeParam(node.id);
-      else await metaApi.removeAction(node.id);
-      onChanged();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : t("Something went wrong. Try again."),
-      );
-    }
-    await load().catch(() => undefined);
   }
 
   // Delete removes the picked part, on the tab in front, unless a box has the keyboard.
@@ -268,54 +452,71 @@ export function DesignCanvas({
       )
         return;
       e.preventDefault();
-      void remove(selected);
+      for (const key of picks) remove(key);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  async function drop() {
-    const h = hint;
+  /** Drops what is dragged at a hint. On a form, a field takes the group of the field it lands by, or the group given (a group's heading, tab or step). */
+  function drop(at: DropHint | null = hint, group?: string) {
+    const h = at;
     const moving = dragKey;
-    const made = paletteItem;
+    const item = paletteItem as Component | null;
     end();
     onPaletteDone();
     if (!nodes || !h) return;
-    setError(null);
-    try {
-      if (moving) {
-        const item = findNode(nodes, moving);
-        if (
-          !item ||
-          (h.key && (h.key === moving || findNode(item.children, h.key)))
-        )
-          return;
-        await place(item, removeNode(nodes, moving), h);
-      } else if (made) {
-        // Made at the end first, then moved to where it was dropped.
-        const saved = await addComponent(meta.id, made);
-        if (saved.kind === "toolbar") {
-          // A form's toolbar: its buttons go in the grid's toolbar, wherever it was dropped.
-          await load();
-          onChanged();
-          return;
-        }
-        await place(fromParams([saved.param])[0], nodes, h);
-      }
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : t("Something went wrong. Try again."),
-      );
-      await load().catch(() => undefined);
+    const by = h.key && h.where !== "into" ? findNode(nodes, h.key) : null;
+    const join =
+      group ??
+      (mode === "form" && by?.kind === "param" ? groupOfNode(by) : undefined);
+    const grouped = (n: StudioNode) =>
+      mode === "form" && n.kind === "param" && join !== undefined
+        ? inGroup(n, join)
+        : n;
+    if (moving) {
+      const node = findNode(nodes, moving);
+      if (
+        !node ||
+        (h.key && (h.key === moving || findNode(node.children, h.key)))
+      )
+        return;
+      place(grouped(node), removeNode(nodes, moving), h);
+    } else if (item) {
+      if (item.formId) void addToolbar(item);
+      else place(grouped(made(item)), nodes, h);
     }
+  }
+
+  /** Dropped on a group's heading, tab or step: after the last field of that group. */
+  function dropInGroup(name: string) {
+    if (!nodes) return;
+    const last = nodes
+      .filter(
+        (n) =>
+          n.kind === "param" && n.key !== dragKey && groupOfNode(n) === name,
+      )
+      .at(-1);
+    if (last) return drop({ key: last.key, where: "after" }, name);
+    // Nothing else in that group: a moved field only changes group; a new one goes at the end.
+    const moving = dragKey ? findNode(nodes, dragKey) : null;
+    if (moving) {
+      end();
+      onPaletteDone();
+      edit(moving.key, {
+        json_config: inGroup(moving, name).values.json_config,
+      });
+      return;
+    }
+    drop({ key: null, where: "end" }, name);
   }
 
   const ctx: CanvasCtx = {
     mode,
     selected,
     select: pickPart,
+    picks,
+    toggle: togglePart,
     active: !!dragKey || !!paletteItem,
     draggingKey: dragKey,
     hint,
@@ -324,13 +525,16 @@ export function DesignCanvas({
     over: (key: string | null, where: DropWhere) => {
       if (hint?.key !== key || hint?.where !== where) setHint({ key, where });
     },
-    drop: () => void drop(),
+    drop: () => drop(),
     targetName: (n) => {
       const id =
         n.kind === "param" ? n.values.ref_meta_id : n.values.form_meta_id;
       return id ? (byId.get(id)?.name ?? `#${id}`) : null;
     },
-    remove: (key) => void remove(key),
+    remove: (key) => remove(key),
+    addEnd: textItem ? () => addAtEnd(textItem) : undefined,
+    formLayout,
+    dropInGroup: mode === "form" ? dropInGroup : undefined,
     noButtons: COLUMN_TYPES.includes(meta.type ?? ""),
     canOpen: () => false,
     open: () => undefined,
@@ -338,6 +542,14 @@ export function DesignCanvas({
   };
 
   const picked = selected ? findNode(nodes ?? [], selected) : null;
+  // Several picked: the settings they share, changed on all of them.
+  const pickedMany =
+    picks.length > 1
+      ? picks.flatMap((k) => findNode(nodes ?? [], k) ?? [])
+      : [];
+  const manyParams = pickedMany.filter(
+    (n): n is ParamNode => n.kind === "param",
+  );
   const targets: Target[] = [...byId.values()].map((o) => ({
     value: String(o.id),
     label: o.name,
@@ -361,7 +573,37 @@ export function DesignCanvas({
         </div>
       )}
       <StudioCanvas ctx={ctx} nodes={nodes} title={meta.name} />
+      {pickedMany.length > 1 &&
+        propsHost &&
+        createPortal(
+          <InspectorTabs key={picks.join(",")}>
+            <ManyParamsInspector
+              mode={mode}
+              nodes={manyParams}
+              others={pickedMany.length - manyParams.length}
+              groups={[
+                ...new Set(
+                  paramsOf(nodes).flatMap((p) =>
+                    typeof p.values.json_config?.group === "string" &&
+                    p.values.json_config.group.trim()
+                      ? [p.values.json_config.group.trim()]
+                      : [],
+                  ),
+                ),
+              ]}
+              onChange={(patch) => {
+                for (const n of manyParams)
+                  edit(
+                    n.key,
+                    typeof patch === "function" ? patch(n.values) : patch,
+                  );
+              }}
+            />
+          </InspectorTabs>,
+          propsHost,
+        )}
       {picked &&
+        pickedMany.length <= 1 &&
         propsHost &&
         createPortal(
           <InspectorTabs key={picked.key}>
@@ -400,4 +642,36 @@ export function DesignCanvas({
         )}
     </div>
   );
+}
+
+/** A form field's layout group (json_config.group); '' for none, and for one called General. */
+function groupOfNode(n: StudioNode): string {
+  const g = (n.values as { json_config?: Record<string, unknown> | null })
+    .json_config?.group;
+  const name = typeof g === "string" ? g.trim() : "";
+  return [t("General"), "General"].some(
+    (x) => x.toLowerCase() === name.toLowerCase(),
+  )
+    ? ""
+    : name;
+}
+
+/** The node with its group set ('' takes it out), the rest of its json_config kept. */
+function inGroup(n: StudioNode, name: string): StudioNode {
+  const values = n.values as { json_config?: Record<string, unknown> | null };
+  const next: Record<string, unknown> = { ...(values.json_config ?? {}) };
+  if (name) next.group = name;
+  else delete next.group;
+  return {
+    ...n,
+    values: {
+      ...n.values,
+      json_config: Object.keys(next).length ? next : null,
+    },
+  } as StudioNode;
+}
+
+/** Every node, nested ones included. */
+function allNodes(list: StudioNode[]): StudioNode[] {
+  return list.flatMap((n) => [n, ...allNodes(n.children)]);
 }

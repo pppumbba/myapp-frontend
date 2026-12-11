@@ -39,7 +39,13 @@ import type { AnimatedIconHandle } from '../components/animated-icons/BellIcon';
 import { t } from '@/i18n';
 import { useFormShortcuts, type FormShortcut } from './formShortcuts';
 
-const wide = (f: MetaParam) => f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f);
+/** Whether a field takes the whole row: its width (json_config.width full/half), else what its type needs. */
+const wide = (f: MetaParam) => {
+  const width = (f.json_config as Record<string, unknown> | null | undefined)?.width;
+  if (width === 'full') return true;
+  if (width === 'half') return false;
+  return f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f);
+};
 
 const pulse = 'animate-pulse motion-reduce:animate-none';
 

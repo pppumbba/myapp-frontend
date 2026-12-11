@@ -1,4 +1,4 @@
-import type { DragEvent, ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
@@ -20,6 +20,10 @@ export interface CanvasCtx {
   mode: StudioMode;
   selected: string | null;
   select: (key: string | null) => void;
+  /** All the picked nodes, when several can be (the project manager): shown picked too. */
+  picks?: string[];
+  /** Ctrl/Shift+click: adds the node to the picked ones, or takes it away. */
+  toggle?: (key: string) => void;
   /** Something (a node or a palette item) is being dragged. */
   active: boolean;
   draggingKey: string | null;
@@ -39,13 +43,19 @@ export interface CanvasCtx {
   noButtons?: boolean;
   /** When given, the picked node shows a remove button (the project manager). */
   remove?: (key: string) => void;
+  /** When given, a click on the end slot ("Drop a column") adds a text one there. */
+  addEnd?: () => void;
+  /** A form's layout (json_config.layout: sections, tabs, sidebar, wizard; '' none): its groups are drawn so. */
+  formLayout?: string;
+  /** What is dragged dropped on a group's heading, tab or step: it goes to the end of that group ('' the fields without one). */
+  dropInGroup?: (name: string) => void;
 }
 
 type Axis = 'x' | 'y';
 
 /** One node on the canvas: picked by a click, opened by a double click, dragged, and a drop target before or after it. */
 function Frame({ node, ctx, axis, className, children, label = true }: { node: StudioNode; ctx: CanvasCtx; axis: Axis; className?: string; children: ReactNode; label?: boolean }) {
-  const picked = ctx.selected === node.key;
+  const picked = ctx.selected === node.key || !!ctx.picks?.includes(node.key);
   const hint = ctx.hint?.key === node.key ? ctx.hint.where : null;
 
   return (
@@ -77,7 +87,8 @@ function Frame({ node, ctx, axis, className, children, label = true }: { node: S
       }}
       onClick={(e) => {
         e.stopPropagation();
-        ctx.select(node.key);
+        if (ctx.toggle && (e.ctrlKey || e.metaKey || e.shiftKey)) ctx.toggle(node.key);
+        else ctx.select(node.key);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -199,8 +210,24 @@ export function CanvasRoot({ ctx, children, className }: { ctx: CanvasCtx; child
 
 function EndSlot({ ctx, text, className }: { ctx: CanvasCtx; text: string; className?: string }) {
   const on = ctx.hint?.key === null && ctx.hint.where === 'end';
+  const look = cx('rounded-lg border border-dashed px-4 py-4 text-center text-sm', on ? 'border-brand bg-brand-primary_alt text-brand-secondary' : 'border-primary text-tertiary', className);
+  // Clickable too (the project manager): adds a text column or field at the end.
+  if (ctx.addEnd)
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          ctx.addEnd?.();
+        }}
+        className={cx(look, !on && 'hover:border-brand hover:bg-primary_hover hover:text-secondary', 'outline-focus-ring focus-visible:outline-2')}
+      >
+        <Plus className="mr-1 inline size-4" />
+        {text}
+      </button>
+    );
   return (
-    <div className={cx('rounded-lg border border-dashed px-4 py-4 text-center text-sm', on ? 'border-brand bg-brand-primary_alt text-brand-secondary' : 'border-primary text-tertiary', className)}>
+    <div className={look}>
       <Plus className="mr-1 inline size-4" />
       {text}
     </div>
@@ -360,6 +387,14 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
 
 const WIDE = ['text', 'detail', 'subgrid', 'multifile', 'signature', 'document'];
 
+/** A field across the whole row: its width (json_config.width full/half), else its type's. */
+function wideField(v: { data_type?: string | null; json_config?: unknown }): boolean {
+  const width = (v.json_config as Record<string, unknown> | null | undefined)?.width;
+  if (width === 'full') return true;
+  if (width === 'half') return false;
+  return WIDE.includes(String(v.data_type));
+}
+
 function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
   const v = p.values;
   const box = 'flex h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm text-placeholder shadow-xs ring-1 ring-primary ring-inset';
@@ -405,34 +440,188 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
   }
 }
 
+/** A form's fields by layout group (json_config.group), groups in the order they first come; '' is the fields with none. No groups at all: one list, no heading (name null). */
+function fieldGroups<T extends { values: { json_config?: unknown } }>(fields: T[]): { name: string | null; fields: T[] }[] {
+  const groupOf = (f: T) => {
+    const g = (f.values.json_config as Record<string, unknown> | null | undefined)?.group;
+    return typeof g === 'string' ? g.trim() : '';
+  };
+  if (fields.every((f) => !groupOf(f))) return [{ name: null, fields }];
+  const isGeneral = (name: string) => [t('General'), 'General'].some((n) => n.toLowerCase() === name.toLowerCase());
+  const out: { name: string; fields: T[] }[] = [];
+  if (fields.some((f) => !groupOf(f))) out.push({ name: '', fields: [] });
+  for (const f of fields) {
+    let name = groupOf(f);
+    if (isGeneral(name) && out[0]?.name === '') name = '';
+    const group = out.find((g) => g.name === name);
+    if (group) group.fields.push(f);
+    else out.push({ name, fields: [f] });
+  }
+  return out;
+}
+
 function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]; title: string }) {
+  // Groups folded away (sections), and the group shown (tabs, sidebar, wizard): the canvas's own, not saved.
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const [shownAt, setShownAt] = useState(0);
+  const fold = (name: string) =>
+    setFolded((now) => {
+      const next = new Set(now);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  const groups = fieldGroups(paramsOf(nodes));
+  const layout = ctx.formLayout ?? '';
+  const named = groups[0]?.name !== null;
+  const one = layout === 'tabs' || layout === 'sidebar' || layout === 'wizard';
+  const at = Math.min(shownAt, groups.length - 1);
+  const groupName = (name: string | null) => name || t('General');
+  const pickGroup = (i: number) => (e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    setShownAt(i);
+  };
+  // A group's heading, tab or step takes a drop: the part goes to the end of that group. A tab
+  // or step dragged over shows its group, so a field can also be dropped among its fields.
+  const [overGroup, setOverGroup] = useState<string | null>(null);
+  const groupDrop = (name: string | null, i: number) =>
+    ctx.dropInGroup && ctx.active
+      ? {
+          onDragOver: (e: DragEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (overGroup !== (name ?? '')) setOverGroup(name ?? '');
+            if (one && i !== at) setShownAt(i);
+          },
+          onDragLeave: () => setOverGroup(null),
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOverGroup(null);
+            ctx.dropInGroup?.(name ?? '');
+          },
+        }
+      : {};
+  const dropRing = (name: string | null) => ctx.active && overGroup === (name ?? '') && 'bg-brand-primary ring-2 ring-brand';
+
+  const field = (f: ParamNode) => (
+    <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', wideField(f.values) && 'sm:col-span-2', f.values.is_show === false && 'opacity-50')}>
+      {f.values.data_type !== 'boolean' && (
+        <p className="mb-1.5 flex items-center gap-1 text-sm font-medium text-secondary">
+          {nodeLabel(f)}
+          {f.values.is_required && <span className="text-brand-tertiary">*</span>}
+          {f.values.is_show === false && <EyeOff className="ml-1 size-3.5 text-fg-quaternary" />}
+          {(f.values.data_type === 'singlefile' || f.values.data_type === 'multifile') && <Paperclip className="ml-1 size-3.5 text-fg-quaternary" />}
+        </p>
+      )}
+      <div className="pointer-events-none">
+        <FieldMock p={f} ctx={ctx} />
+      </div>
+    </Frame>
+  );
+  const grid = (fields: ParamNode[], end: boolean) => (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+      {fields.map(field)}
+      {end && <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-2" />}
+    </div>
+  );
+
+  let body: ReactNode;
+  if (!named || !one) {
+    // One page, or sections: each group under its heading, folded with a click.
+    body = (
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        {groups.flatMap(({ name, fields }) => [
+          ...(name === null
+            ? []
+            : [
+                <button
+                  key={`group:${name}`}
+                  type="button"
+                  aria-expanded={!folded.has(name)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fold(name);
+                  }}
+                  {...groupDrop(name, 0)}
+                  className={cx(
+                    'flex items-center gap-2 rounded-md pt-2 text-left outline-focus-ring first:pt-0 focus-visible:outline-2 sm:col-span-2',
+                    dropRing(name),
+                    layout === 'sections' ? 'text-md font-semibold text-primary hover:text-secondary' : 'text-xs font-semibold text-tertiary hover:text-secondary',
+                  )}
+                >
+                  <ChevronDown className={cx('size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none', folded.has(name) && '-rotate-90')} aria-hidden="true" />
+                  {groupName(name)}
+                  {folded.has(name) && <span className="text-xs font-medium text-quaternary">{t('{n} fields', { n: fields.length })}</span>}
+                  <span className="ml-1 h-px flex-1 bg-border-secondary" aria-hidden="true" />
+                </button>,
+              ]),
+          ...(name !== null && folded.has(name) ? [] : fields).map(field),
+        ])}
+        <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-2" />
+      </div>
+    );
+  } else if (layout === 'tabs') {
+    body = (
+      <div className="space-y-5">
+        <div role="tablist" aria-label={title} className="flex flex-wrap gap-1 border-b border-secondary">
+          {groups.map((g, i) => (
+            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'border-brand text-brand-secondary' : 'border-transparent text-quaternary hover:text-secondary', dropRing(g.name))}>
+              {groupName(g.name)}
+            </button>
+          ))}
+        </div>
+        {grid(groups[at].fields, at === groups.length - 1)}
+      </div>
+    );
+  } else if (layout === 'sidebar') {
+    body = (
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-8">
+        <div role="tablist" aria-orientation="vertical" aria-label={title} className="flex w-full shrink-0 flex-col gap-1 sm:w-44">
+          {groups.map((g, i) => (
+            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('rounded-md px-3 py-2 text-left text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'bg-active text-secondary' : 'text-quaternary hover:bg-primary_hover hover:text-secondary', dropRing(g.name))}>
+              {groupName(g.name)}
+            </button>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="mb-4 border-b border-secondary pb-2 text-md font-semibold text-primary">{groupName(groups[at].name)}</h3>
+          {grid(groups[at].fields, at === groups.length - 1)}
+        </div>
+      </div>
+    );
+  } else {
+    // Wizard: the steps, one shown.
+    body = (
+      <div className="space-y-6">
+        <ol className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-label={t('Steps')}>
+          {groups.map((g, i) => (
+            <li key={g.name ?? i} className="flex items-center gap-3">
+              {i > 0 && <span aria-hidden="true" className={cx('h-px w-6 sm:w-10', i <= at ? 'bg-brand-solid' : 'bg-quaternary')} />}
+              <button type="button" aria-current={i === at ? 'step' : undefined} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('flex items-center gap-2 rounded-md text-sm font-semibold outline-focus-ring focus-visible:outline-2', dropRing(g.name))}>
+                <span className={cx('flex size-6 items-center justify-center rounded-full text-xs', i === at ? 'bg-brand-solid text-white' : i < at ? 'bg-brand-secondary text-brand-secondary' : 'bg-secondary text-tertiary')}>{i + 1}</span>
+                <span className={i === at ? 'text-primary' : 'text-tertiary'}>{groupName(g.name)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        {grid(groups[at].fields, at === groups.length - 1)}
+      </div>
+    );
+  }
+
+  const lastStep = layout === 'wizard' && named && at === groups.length - 1;
   return (
     <CanvasRoot ctx={ctx} className="min-h-full p-6">
       <div className="mx-auto max-w-3xl rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
         <div className="border-b border-secondary px-6 py-4">
           <p className="text-lg font-semibold text-primary">{title}</p>
         </div>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-3 p-6 sm:grid-cols-2">
-          {paramsOf(nodes).map((f) => (
-            <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', WIDE.includes(String(f.values.data_type)) && 'sm:col-span-2', f.values.is_show === false && 'opacity-50')}>
-              {f.values.data_type !== 'boolean' && (
-                <p className="mb-1.5 flex items-center gap-1 text-sm font-medium text-secondary">
-                  {nodeLabel(f)}
-                  {f.values.is_required && <span className="text-brand-tertiary">*</span>}
-                  {f.values.is_show === false && <EyeOff className="ml-1 size-3.5 text-fg-quaternary" />}
-                  {(f.values.data_type === 'singlefile' || f.values.data_type === 'multifile') && <Paperclip className="ml-1 size-3.5 text-fg-quaternary" />}
-                </p>
-              )}
-              <div className="pointer-events-none">
-                <FieldMock p={f} ctx={ctx} />
-              </div>
-            </Frame>
-          ))}
-          <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-2" />
-        </div>
+        <div className="p-6">{body}</div>
         <div className="flex justify-end gap-3 border-t border-secondary px-6 py-4 text-sm font-semibold">
           <span className="rounded-lg px-3.5 py-2 text-secondary ring-1 ring-primary">{t('Cancel')}</span>
-          <span className="rounded-lg bg-brand-solid px-3.5 py-2 text-white">{t('Save')}</span>
+          {layout === 'wizard' && named && at > 0 && <span className="rounded-lg px-3.5 py-2 text-secondary ring-1 ring-primary">{t('Back')}</span>}
+          <span className="rounded-lg bg-brand-solid px-3.5 py-2 text-white">{layout === 'wizard' && named && !lastStep ? t('Next') : t('Save')}</span>
         </div>
       </div>
     </CanvasRoot>

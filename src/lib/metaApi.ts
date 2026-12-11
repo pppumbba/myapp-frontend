@@ -1,5 +1,5 @@
-import { api, downloadFile } from './api';
-import type { Widget } from './pageApi';
+import { api, downloadFile } from "./api";
+import type { Widget } from "./pageApi";
 
 export interface MetaType {
   id: number;
@@ -17,17 +17,30 @@ export interface Tag {
 }
 
 /** How a grid can show its records as widgets (json_config.view), and where a column sits on one. */
-export const RECORD_LOOKS = ['cards', 'inline', 'tiles'] as const;
+export const RECORD_LOOKS = ["cards", "inline", "tiles"] as const;
 export type RecordLook = (typeof RECORD_LOOKS)[number];
-export const GRID_VIEWS = ['table', ...RECORD_LOOKS] as const;
+export const GRID_VIEWS = ["table", ...RECORD_LOOKS] as const;
 export type GridViewName = (typeof GRID_VIEWS)[number];
-export const GRID_VIEW_LABELS: Record<GridViewName, string> = { table: 'Table', cards: 'Cards', inline: 'Inline cards', tiles: 'Tiles' };
+export const GRID_VIEW_LABELS: Record<GridViewName, string> = {
+  table: "Table",
+  cards: "Cards",
+  inline: "Inline cards",
+  tiles: "Tiles",
+};
 /** The view a grid opens in (json_config.view). */
-export const gridViewOf = (config?: Record<string, unknown> | null): GridViewName => GRID_VIEWS.find((v) => v === config?.view) ?? 'table';
+export const gridViewOf = (
+  config?: Record<string, unknown> | null,
+): GridViewName => GRID_VIEWS.find((v) => v === config?.view) ?? "table";
 /** What a grid's view buttons offer: its own view and those in json_config.view_buttons; none when that leaves only one. */
-export function gridViewButtons(config?: Record<string, unknown> | null): GridViewName[] {
-  const chosen: unknown[] = Array.isArray(config?.view_buttons) ? config.view_buttons : [];
-  const views = GRID_VIEWS.filter((v) => v === gridViewOf(config) || chosen.includes(v));
+export function gridViewButtons(
+  config?: Record<string, unknown> | null,
+): GridViewName[] {
+  const chosen: unknown[] = Array.isArray(config?.view_buttons)
+    ? config.view_buttons
+    : [];
+  const views = GRID_VIEWS.filter(
+    (v) => v === gridViewOf(config) || chosen.includes(v),
+  );
   return views.length > 1 ? views : [];
 }
 /** Page sizes a builder can offer on a grid (json_config.page_sizes); the backend allows the same. */
@@ -39,16 +52,48 @@ export const NO_PAGES_MAX = 1000;
  * How a grid pages its records: json_config.pagination false lists them all on one page; page_sizes
  * are the choices in its page size picker (one choice: no picker), page_size the one it opens with.
  */
-export function gridPagingOf(config?: Record<string, unknown> | null): { paged: boolean; sizes: number[]; size: number } {
-  const picked = Array.isArray(config?.page_sizes) ? config.page_sizes.filter((n): n is number => (PAGE_SIZE_CHOICES as readonly unknown[]).includes(n)) : [];
-  const sizes = picked.length ? [...picked].sort((a, b) => a - b) : DEFAULT_PAGE_SIZES;
-  const size = sizes.includes(Number(config?.page_size)) ? Number(config?.page_size) : sizes[0];
-  return config?.pagination === false ? { paged: false, sizes: [NO_PAGES_MAX], size: NO_PAGES_MAX } : { paged: true, sizes, size };
+export function gridPagingOf(config?: Record<string, unknown> | null): {
+  paged: boolean;
+  sizes: number[];
+  size: number;
+} {
+  const picked = Array.isArray(config?.page_sizes)
+    ? config.page_sizes.filter((n): n is number =>
+        (PAGE_SIZE_CHOICES as readonly unknown[]).includes(n),
+      )
+    : [];
+  const sizes = picked.length
+    ? [...picked].sort((a, b) => a - b)
+    : DEFAULT_PAGE_SIZES;
+  const size = sizes.includes(Number(config?.page_size))
+    ? Number(config?.page_size)
+    : sizes[0];
+  return config?.pagination === false
+    ? { paged: false, sizes: [NO_PAGES_MAX], size: NO_PAGES_MAX }
+    : { paged: true, sizes, size };
 }
-export const RECORD_SLOTS = ['image', 'title', 'subtitle', 'badge', 'body', 'footer'] as const;
+export const RECORD_SLOTS = [
+  "image",
+  "title",
+  "subtitle",
+  "badge",
+  "body",
+  "footer",
+] as const;
 export type RecordSlot = (typeof RECORD_SLOTS)[number];
 
-export const TAG_COLORS =['gray', 'brand', 'blue', 'indigo', 'purple', 'pink', 'orange', 'warning', 'success', 'error'] as const;
+export const TAG_COLORS = [
+  "gray",
+  "brand",
+  "blue",
+  "indigo",
+  "purple",
+  "pink",
+  "orange",
+  "warning",
+  "success",
+  "error",
+] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
 
 export interface MetaRef {
@@ -104,7 +149,8 @@ export interface Meta {
   /** A widget meta's entry in the widget library. */
   widget_id?: number | null;
   type?: MetaType | null;
-  widget?: Pick<Widget, 'id' | 'code' | 'name' | 'renderer' | 'icon'> & Partial<Widget>;
+  widget?: Pick<Widget, "id" | "code" | "name" | "renderer" | "icon"> &
+    Partial<Widget>;
   ref_meta?: MetaRef | null;
   params_count?: number;
   tags?: Tag[];
@@ -163,7 +209,16 @@ export interface MetaParam {
    * A filter that is neither a lookup nor a list itself: the lookup or list of the same field
    * on the grid's form, which it picks with. Read only.
    */
-  filter_as?: Partial<Pick<MetaParam, 'is_select' | 'ref_meta_id' | 'display_field' | 'display_as' | 'value_field'>> & { options?: string[] };
+  filter_as?: Partial<
+    Pick<
+      MetaParam,
+      | "is_select"
+      | "ref_meta_id"
+      | "display_field"
+      | "display_as"
+      | "value_field"
+    >
+  > & { options?: string[] };
   default_value: string | null;
   min_value: string | null;
   max_value: string | null;
@@ -175,13 +230,22 @@ export interface MetaParam {
   children?: MetaParam[];
 }
 
-export type MetaInput = Partial<Omit<Meta, 'id' | 'type' | 'ref_meta' | 'params_count' | 'widget' | 'tags'>> & {
+export type MetaInput = Partial<
+  Omit<Meta, "id" | "type" | "ref_meta" | "params_count" | "widget" | "tags">
+> & {
   /** The tags to set; left out keeps them. */
   tag_ids?: number[];
+  /** Keys laid over json_config as the server has it now (its other keys kept); instead of json_config. */
+  json_config_patch?: Record<string, unknown>;
 };
-export type MetaParamInput = Partial<Omit<MetaParam, 'id' | 'children' | 'main_meta_id' | 'display_as' | 'filter_as'>>;
+export type MetaParamInput = Partial<
+  Omit<
+    MetaParam,
+    "id" | "children" | "main_meta_id" | "display_as" | "filter_as"
+  >
+>;
 
-export type ImportExisting = 'replace' | 'skip' | 'copy';
+export type ImportExisting = "replace" | "skip" | "copy";
 /** What a patch adds to the database (backend: PatchSchema). */
 export interface SchemaChanges {
   tables: string[];
@@ -195,7 +259,13 @@ export interface SchemaChanges {
 }
 
 export interface ImportResult {
-  metas: { code: string; name: string; type: string | null; action: 'create' | ImportExisting | 'left out'; id: number | null }[];
+  metas: {
+    code: string;
+    name: string;
+    type: string | null;
+    action: "create" | ImportExisting | "left out";
+    id: number | null;
+  }[];
   warnings: string[];
   schema?: SchemaChanges;
 }
@@ -216,70 +286,152 @@ export interface MetaUse {
 }
 
 export const metaApi = {
-  types: () => api<MetaType[]>('/meta-types'),
+  types: () => api<MetaType[]>("/meta-types"),
   /** The places that use one meta; admins. */
   usageOf: (id: number) => api<MetaUse[]>(`/metas/${id}/usage`),
-  options: () => api<MetaOption[]>('/metas/options'),
-  list: () => api<Meta[]>('/metas'),
+  options: () => api<MetaOption[]>("/metas/options"),
+  list: () => api<Meta[]>("/metas"),
   /** translated: names in the user's language, for screens; without it, the originals the builder edits. */
-  get: (id: number, translated = false) => api<Meta>(`/metas/${id}${translated ? '?translated=1' : ''}`),
-  create: (input: MetaInput) => api<Meta>('/metas', { method: 'POST', body: JSON.stringify(input) }),
+  get: (id: number, translated = false) =>
+    api<Meta>(`/metas/${id}${translated ? "?translated=1" : ""}`),
+  /** A project's open tabs and the one in front (json_config.tabs; no version kept). */
+  saveTabs: (id: number, tabs: { open: number[]; active: number | null }) =>
+    api<{ open: number[]; active: number | null }>(`/metas/${id}/tabs`, {
+      method: 'PUT',
+      body: JSON.stringify(tabs),
+      notify: false,
+    }),
+  create: (input: MetaInput, batchRef?: string) =>
+    api<Meta>("/metas", {
+      method: "POST",
+      body: JSON.stringify(input),
+      batchRef,
+    }),
   update: (id: number, input: MetaInput) =>
-    api<Meta>(`/metas/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  remove: (id: number) => api<null>(`/metas/${id}`, { method: 'DELETE' }),
+    api<Meta>(`/metas/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  remove: (id: number) => api<null>(`/metas/${id}`, { method: "DELETE" }),
   /** A new meta with everything this one has (params, buttons, workflow, links, tags…), code given or code_copy. */
-  copy: (id: number, input: { code?: string; name?: string } = {}) => api<Meta>(`/metas/${id}/copy`, { method: 'POST', body: JSON.stringify(input) }),
+  copy: (id: number, input: { code?: string; name?: string } = {}) =>
+    api<Meta>(`/metas/${id}/copy`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   /** Makes the meta the same as another, keeping its id, code and name; its state is kept as a version first. */
   replace: (id: number, sourceMetaId: number) =>
-    api<{ meta: Meta; warnings: string[] }>(`/metas/${id}/replace`, { method: 'POST', body: JSON.stringify({ source_meta_id: sourceMetaId }) }),
+    api<{ meta: Meta; warnings: string[] }>(`/metas/${id}/replace`, {
+      method: "POST",
+      body: JSON.stringify({ source_meta_id: sourceMetaId }),
+    }),
   /** The types a meta can be made into (a form from a grid, a matrix of a grid's rows…). */
-  deriveTargets: (id: number) => api<{ code: string; name: string }[]>(`/metas/${id}/derive`),
-  derive: (id: number, type: string, input: { code?: string; name?: string } = {}) =>
-    api<Meta>(`/metas/${id}/derive`, { method: 'POST', body: JSON.stringify({ type, ...input }) }),
+  deriveTargets: (id: number) =>
+    api<{ code: string; name: string }[]>(`/metas/${id}/derive`),
+  derive: (
+    id: number,
+    type: string,
+    input: { code?: string; name?: string } = {},
+  ) =>
+    api<Meta>(`/metas/${id}/derive`, {
+      method: "POST",
+      body: JSON.stringify({ type, ...input }),
+    }),
   /** Downloads metas with all their parts as a .metas.json file; withUsed adds the metas they use, and theirs. */
   exportFile: (ids: number[], withUsed: boolean) =>
-    downloadFile(`/meta-transfer/export?${new URLSearchParams([...ids.map((id) => ['ids[]', String(id)]), ['with_used', withUsed ? '1' : '0']])}`, 'metas.metas.json'),
+    downloadFile(
+      `/meta-transfer/export?${new URLSearchParams([...ids.map((id) => ["ids[]", String(id)]), ["with_used", withUsed ? "1" : "0"]])}`,
+      "metas.metas.json",
+    ),
   /** Puts a file's metas into this app; a code already here is replaced, skipped or copied. dryRun only says what would happen. */
   importFile: (pkg: unknown, existing: ImportExisting, dryRun: boolean) =>
-    api<ImportResult>('/meta-transfer/import', { method: 'POST', body: JSON.stringify({ package: pkg, existing, dry_run: dryRun }), notify: !dryRun }),
+    api<ImportResult>("/meta-transfer/import", {
+      method: "POST",
+      body: JSON.stringify({ package: pkg, existing, dry_run: dryRun }),
+      notify: !dryRun,
+    }),
 
-  tags: () => api<Tag[]>('/tags'),
+  tags: () => api<Tag[]>("/tags"),
   /** A name already taken gives back that tag. */
-  createTag: (name: string, color?: TagColor | null) => api<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name, color: color ?? null }) }),
-  updateTag: (id: number, input: Partial<Pick<Tag, 'name' | 'color'>>) => api<Tag>(`/tags/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  removeTag: (id: number) => api<null>(`/tags/${id}`, { method: 'DELETE' }),
+  createTag: (name: string, color?: TagColor | null) =>
+    api<Tag>("/tags", {
+      method: "POST",
+      body: JSON.stringify({ name, color: color ?? null }),
+    }),
+  updateTag: (id: number, input: Partial<Pick<Tag, "name" | "color">>) =>
+    api<Tag>(`/tags/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  removeTag: (id: number) => api<null>(`/tags/${id}`, { method: "DELETE" }),
 
   /** effective: what a screen shows with (a grid that reuses another gets the merged params); without it, the meta's own, as the builder edits them. */
   params: (metaId: number, effective = false, translated = false) =>
-    api<MetaParam[]>(`/metas/${metaId}/params${effective || translated ? `?${[effective && 'effective=1', translated && 'translated=1'].filter(Boolean).join('&')}` : ''}`),
-  createParam: (metaId: number, input: MetaParamInput) =>
-    api<MetaParam>(`/metas/${metaId}/params`, { method: 'POST', body: JSON.stringify(input) }),
+    api<MetaParam[]>(
+      `/metas/${metaId}/params${effective || translated ? `?${[effective && "effective=1", translated && "translated=1"].filter(Boolean).join("&")}` : ""}`,
+    ),
+  /** batchRef: see ApiOptions (its id for later writes of the same saveTogether). */
+  createParam: (metaId: number, input: MetaParamInput, batchRef?: string) =>
+    api<MetaParam>(`/metas/${metaId}/params`, {
+      method: "POST",
+      body: JSON.stringify(input),
+      batchRef,
+    }),
   /** Adds a column for each column the query returns that the meta doesn't have yet (admins). */
   paramsFromQuery: (metaId: number, sql: string) =>
-    api<AddedColumns>(`/metas/${metaId}/params/from-query`, { method: 'POST', body: JSON.stringify({ sql }) }),
+    api<AddedColumns>(`/metas/${metaId}/params/from-query`, {
+      method: "POST",
+      body: JSON.stringify({ sql }),
+    }),
   /** Adds a column for each header of the sheet's first row that the meta doesn't have yet. */
   paramsFromExcel: (metaId: number, file: File) => {
     const body = new FormData();
-    body.append('file', file);
-    return api<AddedColumns>(`/metas/${metaId}/params/from-excel`, { method: 'POST', body });
+    body.append("file", file);
+    return api<AddedColumns>(`/metas/${metaId}/params/from-excel`, {
+      method: "POST",
+      body,
+    });
   },
   updateParam: (paramId: number, input: MetaParamInput) =>
-    api<MetaParam>(`/params/${paramId}`, { method: 'PUT', body: JSON.stringify(input) }),
-  removeParam: (paramId: number) => api<null>(`/params/${paramId}`, { method: 'DELETE' }),
+    api<MetaParam>(`/params/${paramId}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  removeParam: (paramId: number) =>
+    api<null>(`/params/${paramId}`, { method: "DELETE" }),
 
   /** effective: the buttons a screen uses (a reusing grid without its own gets its base's). */
   actions: (gridId: number, effective = false, translated = false) =>
-    api<MetaAction[]>(`/metas/${gridId}/actions${effective || translated ? `?${[effective && 'effective=1', translated && 'translated=1'].filter(Boolean).join('&')}` : ''}`),
+    api<MetaAction[]>(
+      `/metas/${gridId}/actions${effective || translated ? `?${[effective && "effective=1", translated && "translated=1"].filter(Boolean).join("&")}` : ""}`,
+    ),
   createAction: (gridId: number, input: MetaActionInput) =>
-    api<MetaAction>(`/metas/${gridId}/actions`, { method: 'POST', body: JSON.stringify(input) }),
+    api<MetaAction>(`/metas/${gridId}/actions`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   updateAction: (actionId: number, input: MetaActionInput) =>
-    api<MetaAction>(`/actions/${actionId}`, { method: 'PUT', body: JSON.stringify(input) }),
-  removeAction: (actionId: number) => api<null>(`/actions/${actionId}`, { method: 'DELETE' }),
+    api<MetaAction>(`/actions/${actionId}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  removeAction: (actionId: number) =>
+    api<null>(`/actions/${actionId}`, { method: "DELETE" }),
 };
 
-export type GroupType = 'group' | 'sum' | 'avg' | 'min' | 'max' | 'count' | 'concat' | 'first' | 'last';
+export type GroupType =
+  | "group"
+  | "sum"
+  | "avg"
+  | "min"
+  | "max"
+  | "count"
+  | "concat"
+  | "first"
+  | "last";
 
-export type ActionKind = 'add' | 'edit' | 'delete' | 'custom' | 'import' | 'stage_query' | 'consolidate';
+export type ActionKind =
+  | "add"
+  | "edit"
+  | "delete"
+  | "custom"
+  | "import"
+  | "stage_query"
+  | "consolidate";
 
 /**
  * One toolbar button of a datagrid (backend: meta_actions). form_meta_id is the form it
@@ -305,4 +457,6 @@ export interface MetaAction {
   get?: MetaRef | null;
 }
 
-export type MetaActionInput = Partial<Omit<MetaAction, 'id' | 'grid_meta_id' | 'form' | 'get'>>;
+export type MetaActionInput = Partial<
+  Omit<MetaAction, "id" | "grid_meta_id" | "form" | "get">
+>;

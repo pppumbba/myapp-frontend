@@ -109,9 +109,12 @@ export function ImportMetasModal({
   run: send = (pkg, existing, dryRun) => metaApi.importFile(pkg, existing, dryRun),
   filePrompt = t('Pick a .metas.json file'),
   actionLabel = t('Import'),
+  onResult,
 }: {
   onClose: () => void;
   onDone: (notice: string) => void;
+  /** What was imported, as soon as it is (before the warnings are read). */
+  onResult?: (result: ImportResult) => void;
   title?: string;
   description?: string;
   /** What importing does; a patch install also says when the same file was installed before. */
@@ -156,6 +159,7 @@ export function ImportMetasModal({
     setError(null);
     try {
       const result = await send(file.pkg, existing, false, file.name);
+      onResult?.(result);
       if (result.warnings.length) setDone(result);
       else finish(result);
     } catch (err) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaInput, type MetaOption, type MetaType, type Tag } from '../../lib/metaApi';
 import { Alert } from '../../components/ui';
@@ -18,6 +18,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/but
 import { SCRIPT_COLUMNS } from '../../render/formScript';
 import { TagPicker } from './MetaTags';
 import { SettingRow } from './SettingRow';
+import { usePendingSave } from './PendingSaves';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { useAuth } from '../../auth/AuthContext';
 import { publicPath } from '../../lib/customerApi';
@@ -222,9 +223,12 @@ export function MetaFormModal({
   title,
   description,
   autoSave = false,
+  onDraft,
 }: {
   /** With inline and a saved meta: each change saves by itself shortly after (no Discard or Save buttons). */
   autoSave?: boolean;
+  /** Held for a Save button: the values as changed, to show elsewhere before they are saved. */
+  onDraft?: (input: MetaInput) => void;
   /** null creates a new meta. */
   meta: Meta | null;
   types: MetaType[];
@@ -291,8 +295,18 @@ export function MetaFormModal({
   const latest = useRef(form);
   latest.current = form;
   const timer = useRef<number | undefined>(undefined);
+  // On the project page: held for its Save button, which sends only what changed here (each tab
+  // is a form of its own, so the others' fields are left as they are).
+  const formJson = JSON.stringify(toInput(form));
+  const held = usePendingSave(useId(), auto && formJson !== lastSaved.current, () => save(latest.current, true), formJson);
+  // Held: shown as changed straight away (the name in lists and tabs), before it is saved.
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
   useEffect(() => {
-    if (!auto || JSON.stringify(toInput(form)) === lastSaved.current) return;
+    if (held && auto && formJson !== lastSaved.current) onDraftRef.current?.(JSON.parse(formJson) as MetaInput);
+  }, [held, auto, formJson]);
+  useEffect(() => {
+    if (!auto || held || JSON.stringify(toInput(form)) === lastSaved.current) return;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       timer.current = undefined;
@@ -308,7 +322,7 @@ export function MetaFormModal({
     [], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  async function save(state: FormState) {
+  async function save(state: FormState, changedOnly = false) {
     if (SERVICE_JSON_COLUMNS.some((c) => jsonError(state.service[c]))) {
       setError(t('Fix the JSON in the external service settings first.'));
       return;
@@ -317,7 +331,12 @@ export function MetaFormModal({
     setError(null);
     setFieldErrors({});
     try {
-      const saved = meta ? await metaApi.update(meta.id, toInput(state)) : await metaApi.create(toInput(state));
+      const input = toInput(state);
+      const before = JSON.parse(lastSaved.current) as Record<string, unknown>;
+      const sent = changedOnly
+        ? (Object.fromEntries(Object.entries(input).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]))) as MetaInput)
+        : input;
+      const saved = meta ? await metaApi.update(meta.id, sent) : await metaApi.create(input);
       lastSaved.current = JSON.stringify(toInput(state));
       onSaved(saved);
     } catch (err) {

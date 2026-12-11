@@ -15,6 +15,7 @@ import { ChartCard, DashboardGrid, HEIGHTS, WIDTHS, cardHeight, chartParams, pla
 import { clearRenderCache } from '../../render/definitions';
 import { MetaFormModal } from './MetaFormModal';
 import { t } from '@/i18n';
+import { useDashboardDraft, type Card } from '../projects/dashboardDraft';
 import { EmptyArt } from '../../components/EmptyArt';
 
 const widthNames: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
@@ -124,49 +125,7 @@ export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta:
     />
   );
 
-  if (narrow)
-    return (
-      <div aria-label={t('Layout')} className="space-y-5">
-        {error && <Alert>{error}</Alert>}
-        {!params ? (
-          <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
-        ) : placed.length ? (
-          <ul className="space-y-4" aria-label={t('Charts on this dashboard')}>
-            {placed.map((p, i) => {
-              const { w, h } = placement(p);
-              return (
-                <li key={p.id} className="space-y-2">
-                  <div className="flex items-center gap-1">
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-secondary">{nameOf(p)}</span>
-                    <ButtonUtility size="xs" color="tertiary" icon={ArrowUp} tooltip={t('Move earlier')} aria-label={t('Move earlier')} isDisabled={busy || i === 0} onPress={() => move(i, -1)} />
-                    <ButtonUtility size="xs" color="tertiary" icon={ArrowDown} tooltip={t('Move later')} aria-label={t('Move later')} isDisabled={busy || i === placed.length - 1} onPress={() => move(i, 1)} />
-                    <ButtonUtility size="xs" color="tertiary" icon={Trash01} tooltip={t('Remove from dashboard')} aria-label={t('Remove from dashboard')} isDisabled={busy} onPress={() => run(() => metaApi.removeParam(p.id))} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <NativeSelect
-                      aria-label={t('Width of {name}', { name: nameOf(p) })}
-                      size="sm"
-                      value={String(w)}
-                      onChange={(e) => resize(p, { w: Number(e.target.value) })}
-                      options={WIDTHS.map((x) => ({ value: String(x), label: t(widthNames[x]) }))}
-                    />
-                    <NativeSelect
-                      aria-label={t('Height of {name}', { name: nameOf(p) })}
-                      size="sm"
-                      value={String(h)}
-                      onChange={(e) => resize(p, { h: Number(e.target.value) })}
-                      options={HEIGHTS.map((x) => ({ value: String(x), label: t(heightNames[x]) }))}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="py-6 text-center text-sm text-tertiary">{t('No charts yet. Drag charts onto the dashboard from the left.')}</p>
-        )}
-      </div>
-    );
+  if (narrow) return <NarrowLayout metaId={meta.id} reloadKey={reloadKey} nameOf={(chart, label) => label || chartOptions.find((o) => o.id === chart)?.name || t('this chart')} />;
 
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="dashboard-designer-title">
@@ -256,5 +215,61 @@ export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta:
 
       {createModal}
     </section>
+  );
+}
+
+/**
+ * The layout in a narrow side panel: the charts as a list to size, order and take off. Shares
+ * the canvas's draft (see dashboardDraft), so changes show on both and wait for Save.
+ */
+function NarrowLayout({ metaId, reloadKey, nameOf }: { metaId: number; reloadKey?: number; nameOf: (chart: number | null, label: string | null) => string }) {
+  const { cards, change } = useDashboardDraft(metaId, reloadKey);
+  const set = (key: string, patch: Partial<Card>) => change((list) => list.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  const move = (i: number, by: -1 | 1) =>
+    change((list) => {
+      const next = [...list];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+  return (
+    <div aria-label={t('Layout')} className="space-y-5">
+      {!cards ? (
+        <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+      ) : cards.length ? (
+        <ul className="space-y-4" aria-label={t('Charts on this dashboard')}>
+          {cards.map((c, i) => {
+            const name = nameOf(c.chart, c.label);
+            return (
+              <li key={c.key} className="space-y-2">
+                <div className="flex items-center gap-1">
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-secondary">{name}</span>
+                  <ButtonUtility size="xs" color="tertiary" icon={ArrowUp} tooltip={t('Move earlier')} aria-label={t('Move earlier')} isDisabled={i === 0} onPress={() => move(i, -1)} />
+                  <ButtonUtility size="xs" color="tertiary" icon={ArrowDown} tooltip={t('Move later')} aria-label={t('Move later')} isDisabled={i === cards.length - 1} onPress={() => move(i, 1)} />
+                  <ButtonUtility size="xs" color="tertiary" icon={Trash01} tooltip={t('Remove from dashboard')} aria-label={t('Remove from dashboard')} onPress={() => change((list) => list.filter((x) => x.key !== c.key))} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <NativeSelect
+                    aria-label={t('Width of {name}', { name })}
+                    size="sm"
+                    value={String(c.w)}
+                    onChange={(e) => set(c.key, { w: Number(e.target.value) })}
+                    options={WIDTHS.map((x) => ({ value: String(x), label: t(widthNames[x]) }))}
+                  />
+                  <NativeSelect
+                    aria-label={t('Height of {name}', { name })}
+                    size="sm"
+                    value={String(c.h)}
+                    onChange={(e) => set(c.key, { h: Number(e.target.value) })}
+                    options={HEIGHTS.map((x) => ({ value: String(x), label: t(heightNames[x]) }))}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="py-6 text-center text-sm text-tertiary">{t('No charts yet. Drag charts onto the dashboard from the left.')}</p>
+      )}
+    </div>
   );
 }

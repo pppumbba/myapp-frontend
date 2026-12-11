@@ -436,6 +436,12 @@ export function ParamInspector({
       {mode === 'form' && (
         <Section title={t('Form layout')}>
           <GroupInput key={node.key} json={json} groups={groups} onChange={setJson} />
+          <NativeSelect
+            label={t('Width')}
+            value={typeof config.width === 'string' ? config.width : ''}
+            onChange={(e) => onChange({ json_config: withWidth(v.json_config, e.target.value) })}
+            options={FIELD_WIDTHS.map(([value, label]) => ({ value, label: t(label) }))}
+          />
         </Section>
       )}
 
@@ -465,6 +471,142 @@ const ICONS = ['', 'plus', 'edit', 'trash', 'copy', 'eye', 'check', 'file', 'upl
 const targetType = (kind: ActionKind) => (kind === 'import' ? 'excel_import' : kind === 'stage_query' ? 'stage_query' : 'form');
 
 /** A datagrid's button: what it does and the form it opens (backend: meta_actions). */
+/** A form field's width: as its type needs (auto), one column, or the whole row. */
+const FIELD_WIDTHS: [string, string][] = [
+  ['', 'Auto'],
+  ['half', 'Half'],
+  ['full', 'Full'],
+];
+
+/** json_config with its width set ('' takes it out), the rest kept. */
+function withWidth(config: ParamValues['json_config'], width: string): ParamValues['json_config'] {
+  const next: Record<string, unknown> = { ...(config ?? {}) };
+  if (width) next.width = width;
+  else delete next.width;
+  return (Object.keys(next).length ? next : null) as ParamValues['json_config'];
+}
+
+/** Several params picked: the settings they share. A setting that differs shows as mixed; changing it sets it on all of them. */
+export function ManyParamsInspector({
+  mode,
+  nodes,
+  others,
+  groups,
+  onChange,
+}: {
+  mode: StudioMode;
+  nodes: ParamNode[];
+  others: number;
+  /** The form's layout groups so far, offered as chips. */
+  groups: string[];
+  /** One change for all, or one made from each param's own values (its json_config kept). */
+  onChange: (patch: Partial<ParamValues> | ((v: ParamValues) => Partial<ParamValues>)) => void;
+}) {
+  const values = nodes.map((n) => n.values);
+  const same = <T,>(get: (v: ParamValues) => T): T | undefined => {
+    const first = values[0] ? get(values[0]) : undefined;
+    return values.every((v) => get(v) === first) ? first : undefined;
+  };
+  const toggle = (label: string, get: (v: ParamValues) => boolean, key: keyof ParamValues, tooltip?: string) => {
+    const now = same(get);
+    return <Toggle end label={now === undefined ? `${label} · ${t('mixed')}` : label} tooltip={tooltip} isSelected={now === true} onChange={(on) => onChange({ [key]: on } as Partial<ParamValues>)} />;
+  };
+  const type = same((v) => String(v.data_type ?? 'string'));
+  const width = same((v) => v.column_width ?? '');
+  const mask = same((v) => v.data_mask ?? '');
+  const widthNow = same((v) => (typeof v.json_config?.width === 'string' ? v.json_config.width : ''));
+  const defaultNow = same((v) => v.default_value ?? '');
+  const minNow = same((v) => v.min_value ?? '');
+  const maxNow = same((v) => v.max_value ?? '');
+  const limited = values.length > 0 && values.every((v) => ['integer', 'decimal', 'date', 'datetime', 'time'].includes(String(v.data_type ?? '')));
+  const groupOf = (v: ParamValues) => (typeof v.json_config?.group === 'string' ? v.json_config.group : '');
+  const group = same(groupOf);
+  // The group goes into each param's own json_config; the rest of it stays.
+  const setGroup = (name: string) =>
+    onChange((v) => {
+      const next: Record<string, unknown> = { ...(v.json_config ?? {}) };
+      if (name.trim()) next.group = name;
+      else delete next.group;
+      return { json_config: (Object.keys(next).length ? next : null) as ParamValues['json_config'] };
+    });
+  return (
+    <Section title={t('Picked')}>
+      <p className="text-sm text-secondary">
+        {t('{n} fields picked', { n: nodes.length })}
+        {others > 0 && <span className="text-tertiary"> · {t('{n} other parts are left as they are', { n: others })}</span>}
+      </p>
+      {nodes.length > 0 && mode === 'form' && (
+        <>
+          <NativeSelect
+            label={t('Data type')}
+            value={type ?? ''}
+            onChange={(e) => e.target.value && onChange({ data_type: e.target.value })}
+            options={[...(type === undefined ? [{ value: '', label: t('Mixed') }] : []), ...DATA_TYPES.map((d) => ({ value: d, label: d }))]}
+          />
+          {toggle(t('Required'), (v) => !!v.is_required, 'is_required')}
+          {toggle(t('Shown'), (v) => v.is_show !== false, 'is_show')}
+          {toggle(t('Unique'), (v) => !!v.is_unique, 'is_unique')}
+          <Input
+            label={t('Group')}
+            size="sm"
+            isOptional
+            value={group ?? ''}
+            placeholder={group === undefined ? t('Mixed') : t('General')}
+            onChange={setGroup}
+            tooltip={t('The section, tab or wizard step they sit in, when the form has a layout (form settings). Same name, same group.')}
+          />
+          {groups.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {groups.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGroup(g)}
+                  className={cx(
+                    'rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset outline-focus-ring focus-visible:outline-2',
+                    g === group ? 'bg-brand-primary text-brand-secondary ring-brand' : 'bg-primary text-secondary ring-secondary hover:bg-primary_hover',
+                  )}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          )}
+          <NativeSelect
+            label={t('Width')}
+            value={widthNow ?? '-'}
+            onChange={(e) => e.target.value !== '-' && onChange((v) => ({ json_config: withWidth(v.json_config, e.target.value) }))}
+            options={[...(widthNow === undefined ? [{ value: '-', label: t('Mixed') }] : []), ...FIELD_WIDTHS.map(([value, label]) => ({ value, label: t(label) }))]}
+          />
+          <Input
+            label={t('Default value')}
+            size="sm"
+            value={defaultNow ?? ''}
+            placeholder={defaultNow === undefined ? t('Mixed') : undefined}
+            onChange={(d) => onChange({ default_value: d || null })}
+            tooltip={t('{today}, {user_id} and session values work here.')}
+          />
+          {limited && (
+            <div className="grid grid-cols-2 gap-3">
+              <Input label={t('Min')} size="sm" value={minNow ?? ''} placeholder={minNow === undefined ? t('Mixed') : undefined} onChange={(m) => onChange({ min_value: m || null })} />
+              <Input label={t('Max')} size="sm" value={maxNow ?? ''} placeholder={maxNow === undefined ? t('Mixed') : undefined} onChange={(m) => onChange({ max_value: m || null })} />
+            </div>
+          )}
+        </>
+      )}
+      {nodes.length > 0 && mode === 'datagrid' && (
+        <>
+          {toggle(t('Shown'), (v) => v.is_show !== false, 'is_show')}
+          {toggle(t('Filter by it'), (v) => !!v.is_criteria, 'is_criteria')}
+          <Input label={t('Width (px)')} size="sm" type="number" placeholder={width === undefined ? t('Mixed') : undefined} value={width === undefined ? '' : String(width)} onChange={(w) => onChange({ column_width: w || null } as Partial<ParamValues>)} />
+          <Input label={t('Format')} size="sm" placeholder={mask === undefined ? t('Mixed') : undefined} value={mask ?? ''} onChange={(m) => onChange({ data_mask: m || null })} tooltip={t('e.g. #,##0.00')} />
+        </>
+      )}
+      <p className="text-xs text-tertiary">{t('Ctrl or Shift + click a part to add it or take it away.')}</p>
+    </Section>
+  );
+}
+
 export function ActionInspector({
   node,
   targets,

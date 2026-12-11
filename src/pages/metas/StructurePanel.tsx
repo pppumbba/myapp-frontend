@@ -31,7 +31,17 @@ const KIND: Record<StructureChange['kind'], { label: string; color: 'success' | 
  * create or change, each column's length and uniqueness, and applies it (backend: Structure).
  * A column is never dropped: removing its param leaves it and its data.
  */
-export function StructurePanel({ meta, onTableChanged }: { meta: Meta; /** The table name was changed here: the page reloads the meta. */ onTableChanged?: () => void }) {
+export function StructurePanel({
+  meta,
+  onTableChanged,
+  onScreensMade,
+}: {
+  meta: Meta;
+  /** The table name was changed here: the page reloads the meta. */
+  onTableChanged?: () => void;
+  /** The grid and form made with the table (Also make a grid and a form): a project adds them. */
+  onScreensMade?: (metaIds: number[]) => void;
+}) {
   const narrowPanel = useContext(NarrowSettings);
   // Narrow panel: find a column, and show all, those to apply or those up to date.
   const [find, setFind] = useState('');
@@ -317,6 +327,8 @@ export function StructurePanel({ meta, onTableChanged }: { meta: Meta; /** The t
           plan={plan}
           onClose={() => setApplying(false)}
           onDone={(result) => {
+            const made = [result.grid_id, result.form_id].filter((id): id is number => !!id);
+            if (made.length) onScreensMade?.(made);
             setDone(result);
             setPlan(result.plan);
             setApplying(false);
