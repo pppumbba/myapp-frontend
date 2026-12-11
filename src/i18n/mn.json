@@ -3580,5 +3580,6 @@
   "Ctrl or Shift + click a part to add it or take it away.": "Хэсгийг нэмэх эсвэл хасахын тулд Ctrl эсвэл Shift дарж товшино уу.",
   "The section, tab or wizard step they sit in, when the form has a layout (form settings). Same name, same group.": "Маягт байршилтай үед тэдгээрийн байрлах хэсэг, таб эсвэл алхам (маягтын тохиргоо). Ижил нэр — ижил бүлэг.",
   "Full": "Бүтэн",
-  "{n} fields": "{n} талбар"
+  "{n} fields": "{n} талбар",
+  "Double-click to rename": "Нэрийг өөрчлөхийн тулд давхар дарна уу"
 }

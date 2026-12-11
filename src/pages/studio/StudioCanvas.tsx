@@ -49,6 +49,10 @@ export interface CanvasCtx {
   formLayout?: string;
   /** What is dragged dropped on a group's heading, tab or step: it goes to the end of that group ('' the fields without one). */
   dropInGroup?: (name: string) => void;
+  /** Moves a group's fields, as one block, before or after another group's ('' the fields without one: always first). */
+  moveGroup?: (name: string, target: string, where: 'before' | 'after') => void;
+  /** Gives a group's fields another group name ('' none: General; an existing name merges them). */
+  renameGroup?: (name: string, next: string) => void;
 }
 
 type Axis = 'x' | 'y';
@@ -481,28 +485,88 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
     e.stopPropagation();
     setShownAt(i);
   };
-  // A group's heading, tab or step takes a drop: the part goes to the end of that group. A tab
-  // or step dragged over shows its group, so a field can also be dropped among its fields.
-  const [overGroup, setOverGroup] = useState<string | null>(null);
-  const groupDrop = (name: string | null, i: number) =>
-    ctx.dropInGroup && ctx.active
-      ? {
-          onDragOver: (e: DragEvent) => {
-            e.preventDefault();
+  // A group's heading, tab or step takes a drop: the part goes to the end of that group. A tab or
+  // step dragged over shows its group, so the part can be dropped among its fields too. Every
+  // group's fields stay on the page (the others hidden): the field dragged must not leave it, or
+  // the browser drops the drag.
+const [overGroup, setOverGroup] = useState<string | null>(null);
+  // A group dragged by its heading, tab or step (not General, which always comes first), and where it would go.
+  const [dragGroup, setDragGroup] = useState<string | null>(null);
+  const [groupHint, setGroupHint] = useState<{ name: string; where: 'before' | 'after'; axis: 'x' | 'y' } | null>(null);
+  const groupDrop = (name: string | null, i: number, axis: 'x' | 'y' = 'x') => {
+    const key = name ?? '';
+    const movable = !!ctx.moveGroup && !!key && groups.length > 1;
+    if (!(ctx.dropInGroup && ctx.active) && !movable && dragGroup === null) return {};
+    return {
+      draggable: movable || undefined,
+      onDragStart: movable
+        ? (e: DragEvent) => {
             e.stopPropagation();
-            if (overGroup !== (name ?? '')) setOverGroup(name ?? '');
-            if (one && i !== at) setShownAt(i);
-          },
-          onDragLeave: () => setOverGroup(null),
-          onDrop: (e: DragEvent) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setOverGroup(null);
-            ctx.dropInGroup?.(name ?? '');
-          },
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', `group:${key}`);
+            setDragGroup(key);
+          }
+        : undefined,
+      onDragEnd: movable
+        ? () => {
+            setDragGroup(null);
+            setGroupHint(null);
+          }
+        : undefined,
+      onDragOver: (e: DragEvent) => {
+        if (dragGroup !== null) {
+          if (key === dragGroup) return setGroupHint(null);
+          e.preventDefault();
+          e.stopPropagation();
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          const first = axis === 'x' ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
+          // Nothing goes before General.
+          const where = first && key !== '' ? 'before' : 'after';
+          if (groupHint?.name !== key || groupHint.where !== where) setGroupHint({ name: key, where, axis });
+          return;
         }
-      : {};
-  const dropRing = (name: string | null) => ctx.active && overGroup === (name ?? '') && 'bg-brand-primary ring-2 ring-brand';
+        if (!(ctx.dropInGroup && ctx.active)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (overGroup !== key) setOverGroup(key);
+        if (one && i !== at) setShownAt(i);
+      },
+      onDragLeave: () => {
+        setOverGroup(null);
+        setGroupHint(null);
+      },
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOverGroup(null);
+        if (dragGroup !== null) {
+          const hint = groupHint;
+          setDragGroup(null);
+          setGroupHint(null);
+          if (!hint || hint.name === dragGroup) return;
+          ctx.moveGroup?.(dragGroup, hint.name, hint.where);
+          // The group moved stays shown, at its new place.
+          const names = groups.map((g) => g.name ?? '').filter((n) => n !== dragGroup);
+          names.splice(names.indexOf(hint.name) + (hint.where === 'after' ? 1 : 0), 0, dragGroup);
+          if (one) setShownAt(names.indexOf(dragGroup));
+          return;
+        }
+        ctx.dropInGroup?.(key);
+        if (one) setShownAt(i);
+      },
+    };
+  };
+  const dropRing = (name: string | null) => {
+    const key = name ?? '';
+    const line =
+      groupHint?.name === key &&
+      cx(
+        'relative before:absolute before:rounded-full before:bg-brand-solid',
+        groupHint.axis === 'x' ? 'before:inset-y-1 before:w-0.5' : 'before:inset-x-0 before:h-0.5',
+        groupHint.axis === 'x' ? (groupHint.where === 'before' ? 'before:-left-0.5' : 'before:-right-0.5') : groupHint.where === 'before' ? 'before:-top-0.5' : 'before:-bottom-0.5',
+      );
+    return cx(ctx.active && overGroup === key && 'bg-brand-primary ring-2 ring-brand', dragGroup === key && 'opacity-40', line);
+  };
 
   const field = (f: ParamNode) => (
     <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', wideField(f.values) && 'sm:col-span-2', f.values.is_show === false && 'opacity-50')}>
@@ -526,6 +590,49 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
     </div>
   );
 
+  // A group being renamed (double click on its heading, tab or step): a box takes the label's place.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const rename = (key: string) =>
+    ctx.renameGroup
+      ? {
+          onDoubleClick: (e: { stopPropagation: () => void }) => {
+            e.stopPropagation();
+            setRenaming(key);
+          },
+          title: t('Double-click to rename'),
+        }
+      : {};
+  const nameBox = (key: string, className: string) => (
+    <input
+      key={`rename:${key}`}
+      autoFocus
+      aria-label={t('Group name')}
+      defaultValue={groupName(key)}
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          e.currentTarget.value = groupName(key);
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={(e) => {
+        const next = e.currentTarget.value.trim();
+        setRenaming(null);
+        if (next !== groupName(key)) ctx.renameGroup?.(key, next);
+      }}
+      className={cx('rounded-md bg-primary px-2 py-1 text-sm font-semibold text-primary shadow-xs ring-1 ring-brand outline-none', className)}
+    />
+  );
+  // Tabs, sidebar, wizard: every group's fields, only the shown one visible.
+  const panels = groups.map((g, i) => (
+    <div key={g.name ?? i} hidden={i !== at}>
+      {grid(g.fields, i === groups.length - 1)}
+    </div>
+  ));
   let body: ReactNode;
   if (!named || !one) {
     // One page, or sections: each group under its heading, folded with a click.
@@ -535,15 +642,21 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
           ...(name === null
             ? []
             : [
+                renaming === name ? (
+                  <div key={`group:${name}`} className="flex items-center gap-2 pt-2 first:pt-0 sm:col-span-2">
+                    {nameBox(name, 'w-64')}
+                  </div>
+                ) : (
                 <button
                   key={`group:${name}`}
                   type="button"
+                  {...rename(name)}
                   aria-expanded={!folded.has(name)}
                   onClick={(e) => {
                     e.stopPropagation();
                     fold(name);
                   }}
-                  {...groupDrop(name, 0)}
+                  {...groupDrop(name, 0, 'y')}
                   className={cx(
                     'flex items-center gap-2 rounded-md pt-2 text-left outline-focus-ring first:pt-0 focus-visible:outline-2 sm:col-span-2',
                     dropRing(name),
@@ -554,7 +667,8 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
                   {groupName(name)}
                   {folded.has(name) && <span className="text-xs font-medium text-quaternary">{t('{n} fields', { n: fields.length })}</span>}
                   <span className="ml-1 h-px flex-1 bg-border-secondary" aria-hidden="true" />
-                </button>,
+                </button>
+                ),
               ]),
           ...(name !== null && folded.has(name) ? [] : fields).map(field),
         ])}
@@ -565,28 +679,28 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
     body = (
       <div className="space-y-5">
         <div role="tablist" aria-label={title} className="flex flex-wrap gap-1 border-b border-secondary">
-          {groups.map((g, i) => (
-            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'border-brand text-brand-secondary' : 'border-transparent text-quaternary hover:text-secondary', dropRing(g.name))}>
+          {groups.map((g, i) => renaming === (g.name ?? '') ? nameBox(g.name ?? '', 'mb-1 w-40') : (
+            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...rename(g.name ?? '')} {...groupDrop(g.name, i)} className={cx('-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'border-brand text-brand-secondary' : 'border-transparent text-quaternary hover:text-secondary', dropRing(g.name))}>
               {groupName(g.name)}
             </button>
           ))}
         </div>
-        {grid(groups[at].fields, at === groups.length - 1)}
+        {panels}
       </div>
     );
   } else if (layout === 'sidebar') {
     body = (
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-8">
         <div role="tablist" aria-orientation="vertical" aria-label={title} className="flex w-full shrink-0 flex-col gap-1 sm:w-44">
-          {groups.map((g, i) => (
-            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('rounded-md px-3 py-2 text-left text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'bg-active text-secondary' : 'text-quaternary hover:bg-primary_hover hover:text-secondary', dropRing(g.name))}>
+          {groups.map((g, i) => renaming === (g.name ?? '') ? nameBox(g.name ?? '', 'w-full') : (
+            <button key={g.name ?? i} type="button" role="tab" aria-selected={i === at} onClick={pickGroup(i)} {...rename(g.name ?? '')} {...groupDrop(g.name, i, 'y')} className={cx('rounded-md px-3 py-2 text-left text-sm font-semibold outline-focus-ring focus-visible:outline-2', i === at ? 'bg-active text-secondary' : 'text-quaternary hover:bg-primary_hover hover:text-secondary', dropRing(g.name))}>
               {groupName(g.name)}
             </button>
           ))}
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="mb-4 border-b border-secondary pb-2 text-md font-semibold text-primary">{groupName(groups[at].name)}</h3>
-          {grid(groups[at].fields, at === groups.length - 1)}
+          {panels}
         </div>
       </div>
     );
@@ -598,14 +712,16 @@ function FormCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
           {groups.map((g, i) => (
             <li key={g.name ?? i} className="flex items-center gap-3">
               {i > 0 && <span aria-hidden="true" className={cx('h-px w-6 sm:w-10', i <= at ? 'bg-brand-solid' : 'bg-quaternary')} />}
-              <button type="button" aria-current={i === at ? 'step' : undefined} onClick={pickGroup(i)} {...groupDrop(g.name, i)} className={cx('flex items-center gap-2 rounded-md text-sm font-semibold outline-focus-ring focus-visible:outline-2', dropRing(g.name))}>
+              {renaming === (g.name ?? '') ? nameBox(g.name ?? '', 'w-40') : (
+              <button type="button" aria-current={i === at ? 'step' : undefined} onClick={pickGroup(i)} {...rename(g.name ?? '')} {...groupDrop(g.name, i)} className={cx('flex items-center gap-2 rounded-md text-sm font-semibold outline-focus-ring focus-visible:outline-2', dropRing(g.name))}>
                 <span className={cx('flex size-6 items-center justify-center rounded-full text-xs', i === at ? 'bg-brand-solid text-white' : i < at ? 'bg-brand-secondary text-brand-secondary' : 'bg-secondary text-tertiary')}>{i + 1}</span>
                 <span className={i === at ? 'text-primary' : 'text-tertiary'}>{groupName(g.name)}</span>
               </button>
+              )}
             </li>
           ))}
         </ol>
-        {grid(groups[at].fields, at === groups.length - 1)}
+        {panels}
       </div>
     );
   }

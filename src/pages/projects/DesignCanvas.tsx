@@ -489,6 +489,35 @@ export function DesignCanvas({
   }
 
   /** Dropped on a group's heading, tab or step: after the last field of that group. */
+  /** Moves a group's fields, as one block, before or after another group's fields. */
+  function moveGroup(name: string, target: string, where: "before" | "after") {
+    if (!nodes || name === target || !name) return;
+    const inGroupNamed = (n: StudioNode, g: string) =>
+      n.kind === "param" && groupOfNode(n) === g;
+    const block = nodes.filter((n) => inGroupNamed(n, name));
+    const rest = nodes.filter((n) => !inGroupNamed(n, name));
+    const spots = rest.flatMap((n, i) => (inGroupNamed(n, target) ? [i] : []));
+    if (!block.length || !spots.length) return;
+    const at =
+      where === "before" && target ? spots[0] : spots[spots.length - 1] + 1;
+    setError(null);
+    setNodes([...rest.slice(0, at), ...block, ...rest.slice(at)]);
+    changed();
+  }
+
+  /** Gives every field of a group another group name (the rest of each json_config kept). */
+  function renameGroup(name: string, next: string) {
+    if (!nodes) return;
+    setNodes(
+      nodes.map((n) =>
+        n.kind === "param" && groupOfNode(n) === name
+          ? inGroup(n, next.trim())
+          : n,
+      ),
+    );
+    changed();
+  }
+
   function dropInGroup(name: string) {
     if (!nodes) return;
     const last = nodes
@@ -535,6 +564,8 @@ export function DesignCanvas({
     addEnd: textItem ? () => addAtEnd(textItem) : undefined,
     formLayout,
     dropInGroup: mode === "form" ? dropInGroup : undefined,
+    moveGroup: mode === "form" ? moveGroup : undefined,
+    renameGroup: mode === "form" ? renameGroup : undefined,
     noButtons: COLUMN_TYPES.includes(meta.type ?? ""),
     canOpen: () => false,
     open: () => undefined,
