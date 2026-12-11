@@ -18,6 +18,7 @@ import { IconPicker } from '../../components/IconPicker';
 import { HEIGHTS, WIDTHS } from '../../render/DashboardView';
 import { buttonValues, linkedType, type ActionNode, type ActionValues, type ParamNode, type ParamValues, type ScreenMeta, type StudioMode } from './tree';
 import { t } from '@/i18n';
+import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
 
 const WIDTH_NAMES: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const HEIGHT_NAMES: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
@@ -627,6 +628,13 @@ export function ActionInspector({
   const form = targetValue(v.form_meta_id, node.formKey);
   const formName = targets.find((x) => x.value === form)?.label ?? null;
   const type = targetType(v.action);
+  // json_config.when: the rows the button is there for (render/actionWhen); empty drops the key.
+  const when = typeof v.json_config?.when === 'string' ? v.json_config.when : '';
+  const setWhen = (next: string) => {
+    const { when: _old, ...rest } = v.json_config ?? {};
+    const json_config = next ? { ...rest, when: next } : rest;
+    onChange({ json_config: Object.keys(json_config).length ? json_config : null });
+  };
 
   function setKind(action: ActionKind) {
     const usual = KINDS.find((k) => k.value === v.action)?.label;
@@ -673,12 +681,25 @@ export function ActionInspector({
         <Toggle end label={t('Needs a picked row')} isSelected={v.needs_row} onChange={(needs_row) => onChange({ needs_row })} />
         <Toggle end label={t('Show in the toolbar')} isSelected={v.show_in_toolbar} onChange={(show_in_toolbar) => onChange({ show_in_toolbar })} />
         <Toggle end label={t('Show on each row')} isSelected={v.show_in_row} onChange={(show_in_row) => onChange({ show_in_row })} />
+        {(v.needs_row || v.action === 'consolidate') && (
+          <Input
+            label={t('Show when')}
+            size="sm"
+            isOptional
+            labelTooltip={t(BUTTON_WHEN_TIP)}
+            value={when}
+            onChange={setWhen}
+            inputClassName="font-mono"
+            placeholder="type_id == 1"
+            hint={t('Empty: every row.')}
+          />
+        )}
       </Section>
 
       {v.action !== 'import' && (
         <Section title={t('Advanced')}>
           <JsonField
-            key={`${node.key}-${v.action}`}
+            key={`${node.key}-${v.action}-${when}`}
             label={t('Settings (JSON)')}
             hint={t('params: which field of the picked row fills each :parameter. For edit and delete, "id" is the record.')}
             value={v.json_config}

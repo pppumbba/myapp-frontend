@@ -438,7 +438,7 @@ export type ActionKind =
  * opens (for delete, the form whose table loses the row; for import, the excel_import meta
  * that loads the file); get_meta_id decides the values
  * that form opens with. json_config.params maps the get's named parameters to fields of
- * the selected row.
+ * the selected row; json_config.when, the rows the button is there for.
  */
 export interface MetaAction {
   id: number;
@@ -452,7 +452,8 @@ export interface MetaAction {
   show_in_toolbar: boolean;
   show_in_row: boolean;
   order_number: number;
-  json_config: { params?: Record<string, string> } | null;
+  /** params: see above; when: criteria on the row's fields, the button is there only for rows that meet it (render/actionWhen). */
+  json_config: { params?: Record<string, string>; when?: string | null } | null;
   form?: MetaRef | null;
   get?: MetaRef | null;
 }

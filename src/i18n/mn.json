@@ -3438,7 +3438,7 @@
   "Right panel": "Баруун самбар",
   "Pick a part on the canvas": "Зураг дээрээс хэсэг сонгоно уу",
   "Remove (Del)": "Хасах (Del)",
-  "Drop one to make the grid's toolbar: Add, Edit and Delete open it.": "Нэгийг нь тавьж хүснэгтийн товчны мөрийг үүсгэнэ: Нэмэх, Засах, Устгах үүнийг нээнэ.",
+  "Drop one to make the grid's toolbar: Add, Edit and Delete open it. Drop another for one more Add button.": "Нэгийг нь тавьж хүснэгтийн товчны мөрийг үүсгэнэ: Нэмэх, Засах, Устгах үүнийг нээнэ. Өөр нэгийг тавибал нэмэх товч дахин нэмэгдэнэ.",
   "{n} more; search to find one.": "Өөр {n}; хайж олно уу.",
   "No form matches.": "Тохирох маягт алга.",
   "No forms yet.": "Одоогоор маягт алга.",
@@ -3590,5 +3590,8 @@
   "An app can open a page straight away instead of its menu.": "Апп цэсийнхээ оронд шууд нэг хуудас нээж болно.",
   "Link": "Холбоос",
   "A page of this app, like /projects. Empty: the app opens its menu.": "Энэ системийн хуудас, жишээ нь /projects. Хоосон бол апп цэсээ нээнэ.",
-  "Start it with /, like /projects.": "/-ээр эхлүүлнэ үү, жишээ нь /projects."
+  "Start it with /, like /projects.": "/-ээр эхлүүлнэ үү, жишээ нь /projects.",
+  "Show when": "Харагдах нөхцөл",
+  "Empty: every row.": "Хоосон: бүх мөрөнд.",
+  "A condition on the row's fields: the button is there only for rows that meet it, e.g. type_id == 1, status == 'draft', created_by == sessionUserId. With several Edit buttons, opening a row takes the first whose condition holds.": "Мөрийн талбаруудын нөхцөл: товч зөвхөн нөхцөлийг хангасан мөрөнд харагдана, жишээ нь type_id == 1, status == 'draft', created_by == sessionUserId. Засах товч хэд байвал мөрийг нээхэд нөхцөл нь таарсан эхнийх нь нээгдэнэ."
 }

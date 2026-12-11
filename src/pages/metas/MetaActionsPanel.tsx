@@ -16,6 +16,7 @@ import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 import { IconPicker } from '../../components/IconPicker';
 import { actionIcons } from '../../render/GridView';
+import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
 
 const KINDS: { value: ActionKind; label: string; hint: string }[] = [
   { value: 'add', label: 'Add', hint: 'Opens the form empty (or filled by the get) to add a record.' },
@@ -42,6 +43,8 @@ interface ActionForm {
   order_number: string;
   /** json_config.params as text: { "get parameter": "row field" }. */
   params: string;
+  /** json_config.when: criteria on the row's fields; the button is there only for rows that meet it. */
+  when: string;
 }
 
 function toForm(a: MetaAction | null, next: number): ActionForm {
@@ -56,6 +59,7 @@ function toForm(a: MetaAction | null, next: number): ActionForm {
     show_in_row: a?.show_in_row ?? false,
     order_number: String(a?.order_number ?? next),
     params: a?.json_config?.params ? JSON.stringify(a.json_config.params, null, 2) : '',
+    when: a?.json_config?.when ?? '',
   };
 }
 
@@ -135,6 +139,8 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
       setFieldErrors({ params: [t('This is not valid JSON.')] });
       return;
     }
+    // Only a button on a row has a row to check.
+    const when = form.action === 'consolidate' || form.needs_row ? form.when.trim() : '';
     const input: MetaActionInput = {
       action: form.action,
       label: form.label.trim(),
@@ -145,7 +151,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
       show_in_toolbar: form.show_in_toolbar,
       show_in_row: form.show_in_row,
       order_number: Number(form.order_number) || 1,
-      json_config: params ? { params } : null,
+      json_config: params || when ? { ...(params && { params }), ...(when && { when }) } : null,
     };
     setSaving(true);
     setFieldErrors({});
@@ -347,6 +353,21 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
                 <Toggle label={t('Show in the toolbar')} hint={t('A button above the grid.')} isSelected={form.show_in_toolbar} onChange={(v) => set('show_in_toolbar', v)} />
                 <Toggle label={t('Show on each row')} hint={t('An icon at the end of every row.')} isSelected={form.show_in_row} onChange={(v) => set('show_in_row', v)} />
               </div>
+              {(form.action === 'consolidate' || form.needs_row) && (
+                <div className="mt-4">
+                  <Input
+                    label={t('Show when')}
+                    isOptional
+                    labelTooltip={t(BUTTON_WHEN_TIP)}
+                    value={form.when}
+                    onChange={(v) => set('when', v)}
+                    inputClassName="font-mono"
+                    placeholder="type_id == 1"
+                    isInvalid={!!fe('json_config.when')}
+                    hint={fe('json_config.when') ?? t('Empty: every row.')}
+                  />
+                </div>
+              )}
             </Section>
 
             </div>

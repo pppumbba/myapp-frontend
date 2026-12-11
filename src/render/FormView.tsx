@@ -32,6 +32,7 @@ import { isFileParam } from '../lib/contentApi';
 import { useAuth } from '../auth/AuthContext';
 import { useAppMetaId } from './appContext';
 import { criteriaPasses, type CriteriaVars } from './criteria';
+import { useUserVars } from './useUserVars';
 import type { DetailNode } from './definitions';
 import { BlurWords, wordCount } from '../components/motion';
 import { CheckIcon } from '../components/animated-icons/CheckIcon';
@@ -146,23 +147,9 @@ export function FormView({
   const { tree, error: lineDefError } = useDetailTree(def);
   const details = useMemo(() => (tree ?? []).map((n) => n.detail), [tree]);
   // What a detail's criteria can use besides the form's values, as the server gives it (Criteria::userVars).
-  const { user, access, session } = useAuth();
+  const { user } = useAuth();
   const appMetaId = useAppMetaId();
-  const userVars = useMemo((): CriteriaVars => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    return {
-      ...session,
-      sessionUserId: user?.id ?? null,
-      sessionUserName: user?.name ?? null,
-      sessionUserEmail: user?.email ?? null,
-      roleId: (access?.roles ?? []).map((r) => r.id),
-      today,
-      now: `${today} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
-      appMetaId,
-    };
-  }, [session, user, access, appMetaId]);
+  const userVars = useUserVars();
 
   const [values, setValues] = useState<Values | null>(null);
   const [lines, setLines] = useState<Record<string, Line[]>>({});

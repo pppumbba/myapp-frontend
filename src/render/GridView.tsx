@@ -41,6 +41,8 @@ import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria
 import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { actionFits } from "./actionWhen";
+import { useUserVars } from "./useUserVars";
 import type { Ability } from "../lib/accessApi";
 import { ApiError } from "../lib/api";
 import { dataApi, type DataRow, type Page } from "../lib/dataApi";
@@ -755,6 +757,9 @@ export function GridView({
     [actions, can],
   );
   const rowActions = toolbar.filter((a) => a.show_in_row);
+  // A button with a condition (json_config.when) is there only for the rows that meet it.
+  const userVars = useUserVars();
+  const fits = (a: MetaAction, row?: DataRow | null) => actionFits(a, row, userVars);
   // The toolbar shows Add and the next two buttons by order (on a narrow screen only the first);
   // the rest, Export and Change status wait in its ⋯ menu.
   const wide = useBreakpoint("md");
@@ -766,6 +771,8 @@ export function GridView({
     ].slice(0, wide ? 3 : 1);
   }, [toolbar, wide]);
   const editAction = toolbar.find((a) => a.action === "edit");
+  /** The Edit that opens this row: the first whose condition it meets. */
+  const editActionFor = (row: DataRow) => toolbar.find((a) => a.action === "edit" && fits(a, row));
   // A drilldown on the grid opens from each row's button; one on a column, from its values.
   const drill = useDrilldown();
   const rowDrill = drill ? drilldownOf(meta.json_config) : null;
@@ -1135,6 +1142,7 @@ export function GridView({
     row && !picked.has(String(row[key])) ? [String(row[key])] : picked.size ? [...picked] : row ? [String(row[key])] : [];
 
   function run(action: MetaAction, row = selectedRow) {
+    if (row && !fits(action, row)) return;
     if (action.action === "consolidate") {
       const ids = pickedFor(row);
       if (ids.length) setRunning({ action, ids });
@@ -1153,7 +1161,7 @@ export function GridView({
     const action =
       kind === "add"
         ? (toolbar.find((a) => a.action === "add" && a.show_in_toolbar) ?? toolbar.find((a) => a.action === "add"))
-        : selectedRow && toolbar.find((a) => a.action === "delete");
+        : selectedRow && toolbar.find((a) => a.action === "delete" && fits(a, selectedRow));
     if (!action) return false;
     run(action);
     return true;
@@ -1209,7 +1217,7 @@ export function GridView({
    */
   function menuEntries(row?: DataRow, field?: string, more?: boolean, texts?: Record<string, string>): MenuEntry[] {
     const usable = toolbar.filter(
-      (a) => (row || more || !a.needs_row) && !(more && toolbarButtons.includes(a)),
+      (a) => (row || more || !a.needs_row) && !(more && toolbarButtons.includes(a)) && fits(a, row ?? (more ? selectedRow : null)),
     );
     const entry = (a: MetaAction): MenuEntry => ({
       key: `a${a.id}`,
@@ -1275,7 +1283,10 @@ export function GridView({
   const canOpenRow = !!rowDrill || !!editAction;
   const openRow = (row: DataRow) => {
     if (rowDrill) drill!({ metaId: rowDrill.meta_id, params: drillParams(rowDrill, row), open: rowDrill.open_in, label: rowName(row) || title(meta) });
-    else if (editAction) run(editAction, row);
+    else {
+      const edit = editActionFor(row);
+      if (edit) run(edit, row);
+    }
   };
 
   // A record shared in a chat links to /run/{grid}?row={id}: pick that row and open it.
@@ -1377,7 +1388,7 @@ export function GridView({
           }
         />
       )}
-      {rowActions.map((a) => (
+      {rowActions.filter((a) => fits(a, row)).map((a) => (
         <IconAction
           key={a.id}
           icon={iconOf(a)}
@@ -1554,7 +1565,7 @@ export function GridView({
                       }
                       iconLeading={iconOf(a)}
                       isDisabled={
-                        (a.action === "consolidate" ? !pickedFor(selectedRow).length : a.needs_row && !selectedRow) || !a.form_meta_id
+                        (a.action === "consolidate" ? !pickedFor(selectedRow).length : a.needs_row && !selectedRow) || !a.form_meta_id || !fits(a, selectedRow)
                       }
                       onPress={() => run(a)}
                     >
@@ -1790,6 +1801,7 @@ export function GridView({
                   multi,
                   columns,
                   rowActions,
+                  userVars,
                   rowDrill,
                   rowStyles,
                   firstNumber,

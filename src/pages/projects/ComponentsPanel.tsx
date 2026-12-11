@@ -150,7 +150,10 @@ export function metaComponent(
   };
 }
 
-/** A form as a component: dropped on a grid, it makes the Add, Edit and Delete buttons. */
+/**
+ * A form as a component: dropped on a grid, it makes the Add, Edit and Delete buttons. On a grid
+ * that has them already it adds one more Add, for this form: a grid can add several kinds of record.
+ */
 const formComponent = (o: MetaOption): Component => ({
   id: `form-${o.id}`,
   group: t("Forms"),
@@ -165,7 +168,8 @@ const formComponent = (o: MetaOption): Component => ({
 
 /**
  * Saves a component on the meta: a param (column, field, tab, menu item), or for a form the
- * grid's toolbar (the kinds of button it has already are left alone).
+ * grid's toolbar. Every form adds an Add button (named after the form when the grid has an Add
+ * already); Edit and Delete are made only when the grid has none.
  */
 export async function addComponent(
   metaId: number,
@@ -177,10 +181,16 @@ export async function addComponent(
   if (item.formId) {
     const have = new Set((await metaApi.actions(metaId)).map((a) => a.action));
     const actions: MetaAction[] = [];
-    for (const b of TOOLBAR.filter((x) => !have.has(x.action))) {
+    for (const b of TOOLBAR.filter(
+      (x) => x.action === "add" || !have.has(x.action),
+    )) {
+      const label =
+        b.action === "add" && have.has("add")
+          ? t("Add {name}", { name: item.label })
+          : t(b.label);
       actions.push(
         await metaApi.createAction(metaId, {
-          ...buttonValues(b.action, t(b.label), item.formId),
+          ...buttonValues(b.action, label, item.formId),
           icon_cls: b.icon,
         }),
       );
@@ -327,7 +337,7 @@ export function ComponentsPanel({
           </p>
           <p className="mb-1.5 text-xs text-tertiary">
             {t(
-              "Drop one to make the grid's toolbar: Add, Edit and Delete open it.",
+              "Drop one to make the grid's toolbar: Add, Edit and Delete open it. Drop another for one more Add button.",
             )}
           </p>
           <ul className="space-y-1">
