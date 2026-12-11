@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
@@ -8,7 +8,10 @@ import { DrilldownHost } from '../../render/DrilldownHost';
 import { MetaView } from '../../render/MetaView';
 import { actionsOf, isContainer, nodeLabel, paramsOf, type ActionNode, type ParamNode, type StudioMode, type StudioNode } from './tree';
 import { t } from '@/i18n';
-import { formSpan } from '../../render/fieldWidth';
+import { formSpan, lineColumnWidth } from '../../render/fieldWidth';
+import { lineTypeWidth } from '../../render/DetailLines';
+import { visibleParams } from '../../render/definitions';
+import { metaApi, type MetaParam } from '../../lib/metaApi';
 
 export type DropWhere = 'before' | 'after' | 'into' | 'end';
 export interface DropHint {
@@ -426,7 +429,11 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
       return (
         <div className="overflow-hidden rounded-lg ring-1 ring-secondary">
           <div className="flex items-center gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-tertiary"><Columns03 className="size-4" />{ctx.targetName(p) ?? t('Pick the line form in Properties')}</div>
-          <div className="px-3 py-2 text-xs text-quaternary">{t('Lines are added here')}</div>
+          {v.data_type === 'detail' && typeof v.ref_meta_id === 'number' && v.ref_meta_id > 0 ? (
+            <LinesMock formId={v.ref_meta_id} foreignKey={(v.json_config as { foreign_key?: unknown } | null)?.foreign_key} />
+          ) : (
+            <div className="px-3 py-2 text-xs text-quaternary">{t('Lines are added here')}</div>
+          )}
         </div>
       );
     default:
@@ -440,6 +447,47 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
       }
       return <div className={box}>{v.default_value || (v.data_type === 'integer' || v.data_type === 'decimal' ? '0' : '')}</div>;
   }
+}
+
+/** A detail's lines as the form shows them: the line form's columns, each as wide as its Width (or its type) makes it. */
+function LinesMock({ formId, foreignKey }: { formId: number; foreignKey?: unknown }) {
+  const [columns, setColumns] = useState<MetaParam[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    metaApi.params(formId).then(
+      (params) => live && setColumns(visibleParams(params).filter((c) => c.field_path !== foreignKey)),
+      () => live && setColumns([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [formId, foreignKey]);
+  if (!columns?.length) return <div className="px-3 py-2 text-xs text-quaternary">{t('Lines are added here')}</div>;
+  const numeric = (c: MetaParam) => c.data_type === 'integer' || c.data_type === 'decimal';
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[44rem] text-sm">
+        <thead>
+          <tr className="border-b border-secondary text-left text-xs text-tertiary">
+            <th className="w-14 py-2 pl-3 font-medium">#</th>
+            {columns.map((c) => (
+              <th key={c.field_path} className={cx('px-2 py-2 font-medium', lineColumnWidth(c), numeric(c) && 'text-right')}>{c.label_name || c.field_path}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="py-1.5 pl-3 text-xs text-quaternary">1</td>
+            {columns.map((c) => (
+              <td key={c.field_path} className={cx('px-1.5 py-1.5', lineTypeWidth(c), lineColumnWidth(c))}>
+                <div className="h-9 rounded-lg bg-primary shadow-xs ring-1 ring-primary ring-inset" />
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /** A form's fields by layout group (json_config.group), groups in the order they first come; '' is the fields with none. No groups at all: one list, no heading (name null). */

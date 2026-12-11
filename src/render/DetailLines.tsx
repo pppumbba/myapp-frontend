@@ -109,7 +109,7 @@ const numeric = (f: MetaParam) => (f.data_type === 'integer' || f.data_type === 
 const choice = (f: MetaParam) => (f.is_select && !!f.ref_meta_id) || Array.isArray(f.json_config?.options);
 
 /** Column widths, so names and prices aren't cut off. */
-const width = (f: MetaParam) => (choice(f) ? 'min-w-56' : f.data_type === 'datetime' ? 'min-w-60' : f.data_type === 'date' ? 'min-w-44' : f.data_type === 'time' ? 'min-w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'min-w-40');
+export const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'min-w-56' : f.data_type === 'datetime' ? 'min-w-60' : f.data_type === 'date' ? 'min-w-44' : f.data_type === 'time' ? 'min-w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'min-w-40');
 
 /**
  * A detail as an editable table: one row per line, one column per visible param of the line
@@ -253,7 +253,7 @@ export function DetailLines({
                     {columns.map((c) => {
                       const sum = subTotals.get(c.field_path);
                       return (
-                        <td key={c.field_path} className={cx('px-1.5 py-1.5', width(c), lineColumnWidth(c))}>
+                        <td key={c.field_path} className={cx('px-1.5 py-1.5', lineTypeWidth(c), lineColumnWidth(c))}>
                           {sum ? (
                             <p className="px-1 py-2 text-right font-medium text-primary tabular-nums" title={t('Adds up its {lines}', { lines: sum.detail.label_name || t('lines') })}>
                               {formatNumber((sub[sum.detail.field_path] ?? []).reduce((s, l) => s + (lineAmount(sum.detail, l) ?? 0), 0))}

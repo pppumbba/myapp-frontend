@@ -29,15 +29,19 @@ export function formSpan(p: { json_config?: unknown }, wide: boolean): string {
   }
 }
 
-/** A line column's width in a lines table, or '' to size by its type. */
+/**
+ * A line column's width in a lines table, or '' to size by its type. Real sizes, not shares of
+ * the table: a lines table is often wider than the screen and scrolls, and then the browser
+ * squeezes percentage columns to nothing. A min-width also beats the type's own width.
+ */
 export function lineColumnWidth(p: { json_config?: unknown }): string {
   switch (widthOf(p)) {
     case 'quarter':
-      return 'w-1/4';
+      return 'min-w-48';
     case 'half':
-      return 'w-1/2';
+      return 'min-w-72';
     case 'full':
-      return 'w-full';
+      return 'min-w-96';
     default:
       return '';
   }
