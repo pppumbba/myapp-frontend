@@ -20,6 +20,7 @@ import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { FORM_ROW, lineColumnWidth } from './fieldWidth';
+import { ColumnResizer, lineWidthsKey, readColumnWidths, saveColumnWidths } from './columnWidths';
 
 /** Where a line keeps its own lines, by sub-detail field. A symbol, so it never mixes with field values. */
 export const SUBLINES: unique symbol = Symbol('sublines');
@@ -109,7 +110,13 @@ const numeric = (f: MetaParam) => (f.data_type === 'integer' || f.data_type === 
 const choice = (f: MetaParam) => (f.is_select && !!f.ref_meta_id) || Array.isArray(f.json_config?.options);
 
 /** Column widths, so names and prices aren't cut off. */
-export const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'min-w-56' : f.data_type === 'datetime' ? 'min-w-60' : f.data_type === 'date' ? 'min-w-44' : f.data_type === 'time' ? 'min-w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'min-w-40');
+const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'w-56' : f.data_type === 'datetime' ? 'w-60' : f.data_type === 'date' ? 'w-44' : f.data_type === 'time' ? 'w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'w-40');
+
+/**
+ * A line column's width: its Width setting, else what its type needs. The same on the header
+ * and the cells of a fixed-layout table, so the columns stay put whether there are lines or not.
+ */
+export const lineCellWidth = (f: MetaParam) => lineColumnWidth(f) || lineTypeWidth(f);
 
 /**
  * A detail as an editable table: one row per line, one column per visible param of the line
@@ -142,6 +149,9 @@ export function DetailLines({
   const name = detail.label_name || title(def.meta);
   const listError = errors[`${prefix}${detail.field_path}`]?.[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Column widths this person dragged on these lines (by line form), in this browser; they win over the builder's.
+  const widthsKey = lineWidthsKey(def.meta.id);
+  const [dragged, setDragged] = useState(() => readColumnWidths(widthsKey));
   // Lines ticked (by _key): Remove above takes them away.
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const tickedAt = lines.flatMap((l, j) => (ticked.has(l._key) ? [j] : []));
@@ -206,7 +216,7 @@ export function DetailLines({
       </div>
 
       <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
-        <table className="w-full min-w-[44rem] text-sm">
+        <table className="w-full min-w-[44rem] table-fixed text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
             <tr>
               <th className="w-14 py-2 pl-3 font-medium">
@@ -223,13 +233,27 @@ export function DetailLines({
                 </span>
               </th>
               {columns.map((c) => (
-                <th key={c.field_path} className={cx('px-2 py-2 font-medium', lineColumnWidth(c), (numeric(c) || subTotals.has(c.field_path)) && 'text-right')}>
+                <th
+                  key={c.field_path}
+                  title={t('Drag to resize, double-click to reset')}
+                  style={dragged[c.field_path] ? { width: dragged[c.field_path] } : undefined}
+                  className={cx('relative px-2 py-2 font-medium', lineCellWidth(c), (numeric(c) || subTotals.has(c.field_path)) && 'text-right')}
+                >
                   {c.label_name || c.param_name}
                   {c.is_required && !subTotals.has(c.field_path) && <span className="text-brand-tertiary"> *</span>}
+                  <ColumnResizer
+                    onResize={(w) => setDragged((d) => ({ ...d, [c.field_path]: w }))}
+                    onDone={(w) => saveColumnWidths(widthsKey, { ...dragged, [c.field_path]: w })}
+                    onReset={() => {
+                      const { [c.field_path]: _, ...rest } = dragged;
+                      setDragged(rest);
+                      saveColumnWidths(widthsKey, rest);
+                    }}
+                  />
                 </th>
               ))}
-              {hasAmount && <th className="px-2 py-2 text-right font-medium">{t('Amount')}</th>}
-              {children.length > 0 && <th className="px-2 py-2 font-medium">{children.map((c) => c.detail.label_name || title(c.def.meta)).join(', ')}</th>}
+              {hasAmount && <th className="w-36 px-2 py-2 text-right font-medium">{t('Amount')}</th>}
+              {children.length > 0 && <th className="w-48 px-2 py-2 font-medium">{children.map((c) => c.detail.label_name || title(c.def.meta)).join(', ')}</th>}
               <th className="w-10" aria-label={t('Remove')} />
             </tr>
           </thead>
@@ -253,7 +277,7 @@ export function DetailLines({
                     {columns.map((c) => {
                       const sum = subTotals.get(c.field_path);
                       return (
-                        <td key={c.field_path} className={cx('px-1.5 py-1.5', lineTypeWidth(c), lineColumnWidth(c))}>
+                        <td key={c.field_path} className={cx('px-1.5 py-1.5', lineCellWidth(c))}>
                           {sum ? (
                             <p className="px-1 py-2 text-right font-medium text-primary tabular-nums" title={t('Adds up its {lines}', { lines: sum.detail.label_name || t('lines') })}>
                               {formatNumber((sub[sum.detail.field_path] ?? []).reduce((s, l) => s + (lineAmount(sum.detail, l) ?? 0), 0))}

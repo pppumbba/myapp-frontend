@@ -474,6 +474,7 @@ const targetType = (kind: ActionKind) => (kind === 'import' ? 'excel_import' : k
 /** A form field's width: as its type needs (auto), a quarter or half of the row, or the whole row. In lines, its column's width. */
 const FIELD_WIDTHS: [string, string][] = [
   ['', 'Auto'],
+  ['small', 'Small'],
   ['quarter', 'Quarter'],
   ['half', 'Half'],
   ['full', 'Full'],

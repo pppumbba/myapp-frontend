@@ -8,8 +8,8 @@ import { DrilldownHost } from '../../render/DrilldownHost';
 import { MetaView } from '../../render/MetaView';
 import { actionsOf, isContainer, nodeLabel, paramsOf, type ActionNode, type ParamNode, type StudioMode, type StudioNode } from './tree';
 import { t } from '@/i18n';
-import { formSpan, lineColumnWidth } from '../../render/fieldWidth';
-import { lineTypeWidth } from '../../render/DetailLines';
+import { formSpan } from '../../render/fieldWidth';
+import { lineCellWidth } from '../../render/DetailLines';
 import { visibleParams } from '../../render/definitions';
 import { metaApi, type MetaParam } from '../../lib/metaApi';
 
@@ -466,12 +466,12 @@ function LinesMock({ formId, foreignKey }: { formId: number; foreignKey?: unknow
   const numeric = (c: MetaParam) => c.data_type === 'integer' || c.data_type === 'decimal';
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[44rem] text-sm">
+      <table className="w-full min-w-[44rem] table-fixed text-sm">
         <thead>
           <tr className="border-b border-secondary text-left text-xs text-tertiary">
             <th className="w-14 py-2 pl-3 font-medium">#</th>
             {columns.map((c) => (
-              <th key={c.field_path} className={cx('px-2 py-2 font-medium', lineColumnWidth(c), numeric(c) && 'text-right')}>{c.label_name || c.field_path}</th>
+              <th key={c.field_path} className={cx('px-2 py-2 font-medium', lineCellWidth(c), numeric(c) && 'text-right')}>{c.label_name || c.field_path}</th>
             ))}
           </tr>
         </thead>
@@ -479,7 +479,7 @@ function LinesMock({ formId, foreignKey }: { formId: number; foreignKey?: unknow
           <tr>
             <td className="py-1.5 pl-3 text-xs text-quaternary">1</td>
             {columns.map((c) => (
-              <td key={c.field_path} className={cx('px-1.5 py-1.5', lineTypeWidth(c), lineColumnWidth(c))}>
+              <td key={c.field_path} className={cx('px-1.5 py-1.5', lineCellWidth(c))}>
                 <div className="h-9 rounded-lg bg-primary shadow-xs ring-1 ring-primary ring-inset" />
               </td>
             ))}

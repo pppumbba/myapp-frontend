@@ -47,6 +47,7 @@ import { dataApi, type DataRow, type Page } from "../lib/dataApi";
 import { GRID_VIEWS, GRID_VIEW_LABELS, gridPagingOf, gridViewButtons, gridViewOf, type GridViewName, type MetaAction, type MetaParam } from "../lib/metaApi";
 import { Alert, IconAction } from "../components/ui";
 import { useFillHeight } from "./useFillHeight";
+import { ColumnResizer, gridWidthsKey, readColumnWidths, saveColumnWidths } from "./columnWidths";
 import { ContextMenu, pointOf, type MenuEntry, type MenuPoint } from "../components/ContextMenu";
 import { ConfirmDialog, Modal } from "../components/Modal";
 import { ShareRecord } from "../components/messenger/ShareRecord";
@@ -269,67 +270,6 @@ function saveGridView(metaId: number, view: GridViewName) {
   } catch {
     // Storage can be blocked; the buttons still work for this visit.
   }
-}
-
-const widthsKey = (metaId: number) => `grid_widths_${metaId}`;
-/** The narrowest a column can be dragged to, in px. */
-const MIN_COLUMN_WIDTH = 60;
-
-/** The column widths this person dragged on this grid, in this browser, by field. */
-function readColumnWidths(metaId: number): Record<string, number> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(widthsKey(metaId)) ?? "{}");
-    return saved && typeof saved === "object" ? saved : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveColumnWidths(metaId: number, widths: Record<string, number>) {
-  try {
-    if (Object.keys(widths).length) localStorage.setItem(widthsKey(metaId), JSON.stringify(widths));
-    else localStorage.removeItem(widthsKey(metaId));
-  } catch {
-    // Storage can be blocked; the widths still hold for this visit.
-  }
-}
-
-/**
- * The handle on a column heading's right edge: drag it to change the column's width (onResize
- * while dragging, onDone at the end), double-click it to go back to the builder's width. Pointer
- * only; the builder sets widths for everyone in the column's settings.
- */
-function ColumnResizer({ onResize, onDone, onReset }: { onResize: (width: number) => void; onDone: (width: number) => void; onReset: () => void }) {
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    // Keep the heading from taking it as a press to sort.
-    e.stopPropagation();
-    e.preventDefault();
-    const handle = e.currentTarget;
-    const start = handle.closest("th")!.getBoundingClientRect().width;
-    const x = e.clientX;
-    const widthAt = (ev: PointerEvent) => Math.round(Math.max(MIN_COLUMN_WIDTH, start + ev.clientX - x));
-    const move = (ev: PointerEvent) => onResize(widthAt(ev));
-    const up = (ev: PointerEvent) => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      onDone(widthAt(ev));
-    };
-    handle.setPointerCapture(e.pointerId);
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-  };
-  return (
-    <div
-      aria-hidden="true"
-      onPointerDown={onPointerDown}
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        onReset();
-      }}
-      className="absolute inset-y-0 right-0 z-[1] w-2 cursor-col-resize touch-none after:absolute after:inset-y-2 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full after:bg-transparent after:transition-colors hover:after:bg-brand-solid"
-    />
-  );
 }
 
 const hiddenKey = (metaId: number) => `grid_hidden_${metaId}`;
@@ -707,7 +647,7 @@ export function GridView({
   const viewButtons = tableOnly ? [] : gridViewButtons(meta.json_config);
   const [pickedView, setPickedView] = useState(() => readGridView(meta.id));
   // Widths this person dragged, over the builder's column_width; neither: the column fits its content.
-  const [dragged, setDragged] = useState(() => readColumnWidths(meta.id));
+  const [dragged, setDragged] = useState(() => readColumnWidths(gridWidthsKey(meta.id)));
   const widthOf = (c: MetaParam) => dragged[c.field_path] ?? (Number.parseInt(c.column_width ?? "", 10) > 0 ? Number.parseInt(c.column_width!, 10) : undefined);
   // The heading being dragged to a new place: shaded, with a line where it would land and its name by the pointer.
   const [columnDrag, setColumnDrag] = useState<ColumnDrag | null>(null);
@@ -718,7 +658,7 @@ export function GridView({
     setPinned(null);
     setSort(undefined);
     saveColumnOrder(meta.id, []);
-    saveColumnWidths(meta.id, {});
+    saveColumnWidths(gridWidthsKey(meta.id), {});
     saveHiddenColumns(meta.id, []);
     savePinnedColumns(meta.id, null);
   };
@@ -757,11 +697,11 @@ export function GridView({
   const resizerFor = (c: MetaParam) => (
     <ColumnResizer
       onResize={(w) => setDragged((d) => ({ ...d, [c.field_path]: w }))}
-      onDone={(w) => saveColumnWidths(meta.id, { ...dragged, [c.field_path]: w })}
+      onDone={(w) => saveColumnWidths(gridWidthsKey(meta.id), { ...dragged, [c.field_path]: w })}
       onReset={() => {
         const { [c.field_path]: _, ...rest } = dragged;
         setDragged(rest);
-        saveColumnWidths(meta.id, rest);
+        saveColumnWidths(gridWidthsKey(meta.id), rest);
       }}
     />
   );
