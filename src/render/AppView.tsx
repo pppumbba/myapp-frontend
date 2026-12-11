@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useAppTheme } from '../components/ThemeProvider';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { appLinkOf } from '../lib/appLink';
 
 // icon_cls on a menu item picks one of these: lucide-animated icons, which play once when their row is clicked.
 // Exported for the studio's icon picker.
@@ -280,6 +281,7 @@ export function RunMeta({ metaId, portal = false, frame }: { metaId: number; por
   // Run on its own (not an app, which says so itself): the palette offers to edit it.
   useOpenMetas(def && def.meta.type?.code !== 'app' ? [{ id: metaId, label: title(def.meta) }] : []);
 
+  if (def?.meta.type?.code === 'app' && !portal && appLinkOf(def.meta)) return <Navigate to={appLinkOf(def.meta)!} replace />;
   if (def?.meta.type?.code === 'app') return <AppView def={def} home={portal ? `/portal/${metaId}` : '/'} />;
   // A built-in page lives at its own address.
   if (def?.meta.type?.code === 'screen' && typeof def.meta.json_config?.path === 'string') return <Navigate to={def.meta.json_config.path} replace />;

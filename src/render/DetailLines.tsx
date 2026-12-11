@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, ShoppingCart01, Trash01 } from '@untitledui/icons';
+import { ChevronDown, ChevronRight, Plus, Trash01 } from '@untitledui/icons';
 import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { ComboField } from '../components/ComboField';
@@ -15,10 +15,11 @@ import { Cell, formatNumber } from './Cell';
 import { formulaOf } from './formula';
 import { filledFrom, isOneToOne, lookupFields, optionsOf, primaryKey, title, visibleParams, type DetailNode } from './definitions';
 import { startValues, toPayload } from './formValues';
-import { LookupDialog, LookupField } from './LookupField';
+import { LookupField } from './LookupField';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { FORM_ROW, lineColumnWidth } from './fieldWidth';
 
 /** Where a line keeps its own lines, by sub-detail field. A symbol, so it never mixes with field values. */
 export const SUBLINES: unique symbol = Symbol('sublines');
@@ -141,11 +142,7 @@ export function DetailLines({
   const name = detail.label_name || title(def.meta);
   const listError = errors[`${prefix}${detail.field_path}`]?.[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  // Every lookup column gets a button above the table that fills its basket: records go into the
-  // lines still empty in that field (picking stylists for services already chosen), then new lines.
-  const basketFields = columns.filter((c) => c.is_select && !!c.ref_meta_id);
-  const [choosing, setChoosing] = useState<MetaParam | null>(null);
-  // Lines ticked (by _key): a Choose button above fills these, one record going into all of them.
+  // Lines ticked (by _key): Remove above takes them away.
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const tickedAt = lines.flatMap((l, j) => (ticked.has(l._key) ? [j] : []));
   const tick = (key: string, on: boolean) =>
@@ -156,17 +153,10 @@ export function DetailLines({
       return next;
     });
 
-  /**
-   * A line for each record picked in a lookup's basket. They go into line `at` when given (a
-   * cell's own basket), else into the ticked lines (one record: every ticked line gets it), else
-   * into new lines still empty in that field; the rest are added.
-   */
-  const pickMany = (f: MetaParam, rows: DataRow[], at?: number) => {
-    let values = rows.map((r) => ({ [f.field_path]: String(r[lookupFields(f).value] ?? ''), ...filledFrom(f, r) }));
-    const toTicked = at === undefined && tickedAt.length > 0;
-    if (toTicked && values.length === 1) values = tickedAt.map(() => values[0]);
-    const free = at !== undefined ? [at] : toTicked ? tickedAt : lines.flatMap((l, j) => (!l._id && !l[f.field_path] ? [j] : []));
-    if (toTicked) setTicked(new Set());
+  /** A line for each record picked in a cell's lookup basket: the first goes into line `at`, the rest are added after. */
+  const pickMany = (f: MetaParam, rows: DataRow[], at: number) => {
+    const values = rows.map((r) => ({ [f.field_path]: String(r[lookupFields(f).value] ?? ''), ...filledFrom(f, r) }));
+    const free = [at];
     const kept = lines.map((l, j) => (free.includes(j) && free.indexOf(j) < values.length ? ({ ...l, ...values[free.indexOf(j)] } as Line) : l));
     const added = values.slice(free.length).map((v) => ({ ...blankLine(node), ...v }) as Line);
     onChange([...kept, ...added]);
@@ -192,7 +182,7 @@ export function DetailLines({
     });
 
   return (
-    <section aria-label={name} className="sm:col-span-2">
+    <section aria-label={name} className={FORM_ROW}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-primary">{name}</h3>
         <div className="flex items-center gap-4">
@@ -209,32 +199,11 @@ export function DetailLines({
               {t('Remove {n}', { n: tickedAt.length })}
             </Button>
           )}
-          {basketFields.map((f) => (
-            <Button key={f.field_path} size="sm" color="link-color" iconLeading={ShoppingCart01} onPress={() => setChoosing(f)}>
-              {tickedAt.length
-                ? t('Choose {name} for {n} lines', { name: f.label_name || f.param_name, n: tickedAt.length })
-                : t('Choose {name}', { name: f.label_name || f.param_name })}
-            </Button>
-          ))}
           <Button size="sm" color="link-color" iconLeading={Plus} onPress={() => onChange([...lines, blankLine(node)])}>
             {t('Add line')}
           </Button>
         </div>
       </div>
-      {choosing && (
-        <LookupDialog
-          key={choosing.field_path}
-          refId={choosing.ref_meta_id!}
-          value=""
-          valueField={lookupFields(choosing).value}
-          onPick={() => {}}
-          onPickMany={(rows) => {
-            pickMany(choosing, rows);
-            setChoosing(null);
-          }}
-          onClose={() => setChoosing(null)}
-        />
-      )}
 
       <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
         <table className="w-full min-w-[44rem] text-sm">
@@ -254,7 +223,7 @@ export function DetailLines({
                 </span>
               </th>
               {columns.map((c) => (
-                <th key={c.field_path} className={`px-2 py-2 font-medium ${numeric(c) || subTotals.has(c.field_path) ? 'text-right' : ''}`}>
+                <th key={c.field_path} className={cx('px-2 py-2 font-medium', lineColumnWidth(c), (numeric(c) || subTotals.has(c.field_path)) && 'text-right')}>
                   {c.label_name || c.param_name}
                   {c.is_required && !subTotals.has(c.field_path) && <span className="text-brand-tertiary"> *</span>}
                 </th>
@@ -284,7 +253,7 @@ export function DetailLines({
                     {columns.map((c) => {
                       const sum = subTotals.get(c.field_path);
                       return (
-                        <td key={c.field_path} className={`px-1.5 py-1.5 ${width(c)}`}>
+                        <td key={c.field_path} className={cx('px-1.5 py-1.5', width(c), lineColumnWidth(c))}>
                           {sum ? (
                             <p className="px-1 py-2 text-right font-medium text-primary tabular-nums" title={t('Adds up its {lines}', { lines: sum.detail.label_name || t('lines') })}>
                               {formatNumber((sub[sum.detail.field_path] ?? []).reduce((s, l) => s + (lineAmount(sum.detail, l) ?? 0), 0))}
@@ -388,14 +357,14 @@ function ViewOnlyLines({ node, lines }: { node: DetailNode; lines: Line[] }) {
   const name = detail.label_name || title(def.meta);
 
   return (
-    <section aria-label={name} className="sm:col-span-2">
+    <section aria-label={name} className={FORM_ROW}>
       <h3 className="mb-2 text-sm font-semibold text-primary">{name}</h3>
       <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
         <table className="w-full text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
             <tr>
               {columns.map((c) => (
-                <th key={c.field_path} className={cx('px-3 py-2 font-medium', numeric(c) && 'text-right')}>
+                <th key={c.field_path} className={cx('px-3 py-2 font-medium', lineColumnWidth(c), numeric(c) && 'text-right')}>
                   {c.label_name || c.param_name}
                 </th>
               ))}
@@ -439,7 +408,7 @@ function OneRecord({ node, lines, errors, prefix = '', onChange }: { node: Detai
   const sub = line[SUBLINES] ?? {};
 
   return (
-    <section aria-label={name} className="rounded-xl bg-secondary_alt p-4 ring-1 ring-secondary sm:col-span-2">
+    <section aria-label={name} className={cx('rounded-xl bg-secondary_alt p-4 ring-1 ring-secondary', FORM_ROW)}>
       <h3 className="text-sm font-semibold text-primary">{name}</h3>
       {def.meta.description && <p className="mt-0.5 text-sm text-tertiary">{def.meta.description}</p>}
       <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">

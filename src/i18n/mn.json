@@ -3581,5 +3581,14 @@
   "The section, tab or wizard step they sit in, when the form has a layout (form settings). Same name, same group.": "Маягт байршилтай үед тэдгээрийн байрлах хэсэг, таб эсвэл алхам (маягтын тохиргоо). Ижил нэр — ижил бүлэг.",
   "Full": "Бүтэн",
   "{n} fields": "{n} талбар",
-  "Double-click to rename": "Нэрийг өөрчлөхийн тулд давхар дарна уу"
+  "Double-click to rename": "Нэрийг өөрчлөхийн тулд давхар дарна уу",
+  "Page not found": "Хуудас олдсонгүй",
+  "This page doesn't exist": "Ийм хуудас байхгүй байна",
+  "The link may be old, or the page was moved or removed.": "Холбоос хуучирсан, эсвэл хуудсыг зөөсөн эсвэл устгасан байж магадгүй.",
+  "Go home": "Нүүр хуудас руу",
+  "Sign in": "Нэвтрэх",
+  "An app can open a page straight away instead of its menu.": "Апп цэсийнхээ оронд шууд нэг хуудас нээж болно.",
+  "Link": "Холбоос",
+  "A page of this app, like /projects. Empty: the app opens its menu.": "Энэ системийн хуудас, жишээ нь /projects. Хоосон бол апп цэсээ нээнэ.",
+  "Start it with /, like /projects.": "/-ээр эхлүүлнэ үү, жишээ нь /projects."
 }

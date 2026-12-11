@@ -79,7 +79,7 @@
 }
 .logo-loader rect {
   transform-box: fill-box;
-  animation: 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  animation: 3s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
 }
 .logo-loader .sq-1 { animation-name: logo-sq-1; }
 .logo-loader .sq-2 { animation-name: logo-sq-2; }

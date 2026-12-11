@@ -8,6 +8,7 @@ import { DrilldownHost } from '../../render/DrilldownHost';
 import { MetaView } from '../../render/MetaView';
 import { actionsOf, isContainer, nodeLabel, paramsOf, type ActionNode, type ParamNode, type StudioMode, type StudioNode } from './tree';
 import { t } from '@/i18n';
+import { formSpan } from '../../render/fieldWidth';
 
 export type DropWhere = 'before' | 'after' | 'into' | 'end';
 export interface DropHint {
@@ -391,12 +392,9 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
 
 const WIDE = ['text', 'detail', 'subgrid', 'multifile', 'signature', 'document'];
 
-/** A field across the whole row: its width (json_config.width full/half), else its type's. */
-function wideField(v: { data_type?: string | null; json_config?: unknown }): boolean {
-  const width = (v.json_config as Record<string, unknown> | null | undefined)?.width;
-  if (width === 'full') return true;
-  if (width === 'half') return false;
-  return WIDE.includes(String(v.data_type));
+/** A field's place in the form grid: its width (json_config.width), else the whole row when its type needs it. */
+function fieldSpan(v: { data_type?: string | null; json_config?: unknown }): string {
+  return formSpan(v, WIDE.includes(String(v.data_type)));
 }
 
 function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
@@ -569,7 +567,7 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
   };
 
   const field = (f: ParamNode) => (
-    <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', wideField(f.values) && 'sm:col-span-2', f.values.is_show === false && 'opacity-50')}>
+    <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', fieldSpan(f.values), f.values.is_show === false && 'opacity-50')}>
       {f.values.data_type !== 'boolean' && (
         <p className="mb-1.5 flex items-center gap-1 text-sm font-medium text-secondary">
           {nodeLabel(f)}
@@ -584,9 +582,9 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
     </Frame>
   );
   const grid = (fields: ParamNode[], end: boolean) => (
-    <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-4">
       {fields.map(field)}
-      {end && <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-2" />}
+      {end && <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-4" />}
     </div>
   );
 
@@ -637,13 +635,13 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
   if (!named || !one) {
     // One page, or sections: each group under its heading, folded with a click.
     body = (
-      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-4">
         {groups.flatMap(({ name, fields }) => [
           ...(name === null
             ? []
             : [
                 renaming === name ? (
-                  <div key={`group:${name}`} className="flex items-center gap-2 pt-2 first:pt-0 sm:col-span-2">
+                  <div key={`group:${name}`} className="flex items-center gap-2 pt-2 first:pt-0 sm:col-span-4">
                     {nameBox(name, 'w-64')}
                   </div>
                 ) : (
@@ -658,7 +656,7 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
                   }}
                   {...groupDrop(name, 0, 'y')}
                   className={cx(
-                    'flex items-center gap-2 rounded-md pt-2 text-left outline-focus-ring first:pt-0 focus-visible:outline-2 sm:col-span-2',
+                    'flex items-center gap-2 rounded-md pt-2 text-left outline-focus-ring first:pt-0 focus-visible:outline-2 sm:col-span-4',
                     dropRing(name),
                     layout === 'sections' ? 'text-md font-semibold text-primary hover:text-secondary' : 'text-xs font-semibold text-tertiary hover:text-secondary',
                   )}
@@ -672,7 +670,7 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
               ]),
           ...(name !== null && folded.has(name) ? [] : fields).map(field),
         ])}
-        <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-2" />
+        <EndSlot ctx={ctx} text={t('Drop a field')} className="sm:col-span-4" />
       </div>
     );
   } else if (layout === 'tabs') {

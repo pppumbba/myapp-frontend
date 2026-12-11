@@ -18,7 +18,7 @@ import {
   AppPicturePanel,
   MetaExportPanel,
   WhereUsedPanel,
-  AppSettingsPanel,
+  AppLinkPanel, AppSettingsPanel,
   TabsSettingsPanel,
   CalendarSettingsPanel,
   MobileSettingsPanel,
@@ -397,6 +397,7 @@ function sectionsFor(
   if (code === 'form') add('form', 'Layout and buttons', <FormSettingsPanel meta={meta} options={options} />);
   if (code === 'tabs') add('tab-style', 'Tab style', <TabsSettingsPanel meta={meta} />);
   if (code === 'app') {
+    add('link', 'Opens', <AppLinkPanel meta={meta} />);
     add('menu', 'App menu', <AppSettingsPanel meta={meta} />);
     add('picture', 'Pictures', <AppPicturePanel meta={meta} />);
     add('phone', 'Phone app', <MobileSettingsPanel meta={meta} />);

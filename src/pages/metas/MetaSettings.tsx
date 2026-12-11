@@ -1512,6 +1512,49 @@ function MenuSettingsSketch({ settings, side }: { settings: MenuSettings; side: 
 }
 
 /**
+ * A link app (json_config.path): opening it goes straight to a page of this app, such as
+ * /projects, with no menu of its own. Empty: the app opens its menu as usual.
+ */
+export function AppLinkPanel({ meta }: { meta: Meta }) {
+  const narrow = useContext(NarrowSettings);
+  const start = typeof meta.json_config?.path === 'string' ? meta.json_config.path : '';
+  const [path, setPath] = useState(start);
+  const [saved, setSaved] = useState(start);
+  const { busy, error, run } = useSaving();
+  const value = path.trim();
+  const problem = value && (!value.startsWith('/') || value.startsWith('//')) ? t('Start it with /, like /projects.') : null;
+  const dirty = value !== saved && !problem;
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, { path: value || null });
+      setSaved(value);
+    });
+  useAutoSave(narrow, value, dirty, save);
+
+  return (
+    <Panel
+      bare={narrow}
+      title={t('Opens')}
+      description={t('An app can open a page straight away instead of its menu.')}
+      actions={
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          {dirty ? t('Save settings') : t('Saved')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      <SettingRow title={t('Link')} hint={t('A page of this app, like /projects. Empty: the app opens its menu.')}>
+        <Input aria-label={t('Link')} placeholder="/projects" value={path} onChange={setPath} isInvalid={!!problem} hint={problem ?? undefined} />
+      </SettingRow>
+    </Panel>
+  );
+}
+
+/**
  * An app's menu: a built-in style (json_config.menu_style) or a menu style meta
  * (menu_style_meta_id), and its side (menu_side), saved as soon as they are picked.
  */

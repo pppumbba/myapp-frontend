@@ -38,14 +38,11 @@ import { CheckIcon } from '../components/animated-icons/CheckIcon';
 import type { AnimatedIconHandle } from '../components/animated-icons/BellIcon';
 import { t } from '@/i18n';
 import { useFormShortcuts, type FormShortcut } from './formShortcuts';
+import { FORM_GRID, formSpan } from './fieldWidth';
 
-/** Whether a field takes the whole row: its width (json_config.width full/half), else what its type needs. */
-const wide = (f: MetaParam) => {
-  const width = (f.json_config as Record<string, unknown> | null | undefined)?.width;
-  if (width === 'full') return true;
-  if (width === 'half') return false;
-  return f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f);
-};
+/** A field's place in the form grid: its width (json_config.width), else the whole row when its type needs it. */
+const span = (f: MetaParam) =>
+  formSpan(f, f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f));
 
 const pulse = 'animate-pulse motion-reduce:animate-none';
 
@@ -57,9 +54,9 @@ function FormSkeleton({ fields, details }: { fields: MetaParam[]; details: numbe
   const slots: (MetaParam | null)[] = fields.length ? fields.slice(0, 12) : [null, null, null, null];
   return (
     <div className="space-y-5" aria-busy="true" aria-label={t('Loading')}>
-      <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+      <div className={`grid gap-x-4 gap-y-4 ${FORM_GRID}`}>
         {slots.map((f, i) => (
-          <div key={f?.field_path ?? i} className={f && wide(f) ? 'sm:col-span-2' : undefined}>
+          <div key={f?.field_path ?? i} className={f ? span(f) : 'sm:col-span-2'}>
             <div className={`${pulse} mb-2 h-3 rounded bg-tertiary`} style={{ width: `${30 + ((i * 17) % 35)}%` }} />
             <div className={`${pulse} ${f && (f.render_type === 'textarea' || f.data_type === 'text') ? 'h-20' : 'h-10'} rounded-lg bg-secondary`} />
           </div>
@@ -511,7 +508,7 @@ export function FormView({
     const next = recordId ? undefined : nextNumbers[f.field_path];
     const readOnly = locked.has(f.field_path);
     return (
-      <div key={f.field_path} className={wide(f) ? 'sm:col-span-2' : undefined}>
+      <div key={f.field_path} className={span(f)}>
         {f.data_type === 'document' ? (
           <DocumentCard param={f} value={values[f.field_path]} onOpen={() => setEditing(f)} />
         ) : auto && !auto.editable ? (
@@ -575,9 +572,9 @@ export function FormView({
     );
   };
 
-  /** Fields and details as the form's two-column grid. */
+  /** Fields and details as the form's grid (four columns: fields take a quarter, half or whole row). */
   const fieldGrid = (fs: MetaParam[], nodes: DetailNode[]) => (
-    <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+    <div className={`grid gap-x-4 gap-y-4 ${FORM_GRID}`}>
       {fs.map(renderField)}
       {nodes.map((n) => (
         <DetailSection key={n.detail.field_path} node={n} lines={lines[n.detail.field_path] ?? []} errors={fieldErrors} onChange={(next) => setDetail(n.detail.field_path, next)} />

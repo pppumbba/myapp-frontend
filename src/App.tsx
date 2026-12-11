@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import { AdminRoute, BuilderRoute, GuestRoute, MultiOnlyRoute, ProtectedRoute, SignedInRoute, SignUpRoute } from './auth/routes';
 import SetPassword from './pages/SetPassword';
 import { AppShell } from './components/AppShell';
@@ -20,6 +20,7 @@ import RoleWorkspacePage from './pages/RoleWorkspacePage';
 import SchedulesPage from './pages/SchedulesPage';
 import PatchesPage from './pages/PatchesPage';
 import PortalPage from './pages/PortalPage';
+import NotFoundPage from './pages/NotFoundPage';
 import PlatformCustomersPage from './pages/PlatformCustomersPage';
 import StartPage from './pages/StartPage';
 import SessionValuesPage from './pages/SessionValuesPage';
@@ -152,7 +153,8 @@ export default function App() {
       {/* The same, of a named customer: links made after customers came in carry its code. */}
       <Route path="/c/:customer/portal/:id" element={<PortalPage />} />
       <Route path="/c/:customer/site/:code/*" element={<PublicSitePage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Any other address: a 404 page (inside the sidebar when signed in), not a silent trip home. */}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

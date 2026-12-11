@@ -471,9 +471,10 @@ const ICONS = ['', 'plus', 'edit', 'trash', 'copy', 'eye', 'check', 'file', 'upl
 const targetType = (kind: ActionKind) => (kind === 'import' ? 'excel_import' : kind === 'stage_query' ? 'stage_query' : 'form');
 
 /** A datagrid's button: what it does and the form it opens (backend: meta_actions). */
-/** A form field's width: as its type needs (auto), one column, or the whole row. */
+/** A form field's width: as its type needs (auto), a quarter or half of the row, or the whole row. In lines, its column's width. */
 const FIELD_WIDTHS: [string, string][] = [
   ['', 'Auto'],
+  ['quarter', 'Quarter'],
   ['half', 'Half'],
   ['full', 'Full'],
 ];

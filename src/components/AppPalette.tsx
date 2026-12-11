@@ -17,6 +17,7 @@ import { PaletteContext, type OpenMeta } from './commandPaletteContext';
 import { messagesHref } from '../render/appContext';
 import { ASSISTANT_HREF, askAssistant } from './assistant/AssistantChat';
 import { t } from '@/i18n';
+import { appHref } from '../lib/appLink';
 
 /**
  * The one command palette, for every page: Ctrl/⌘ K opens it anywhere once signed in (with a
@@ -139,7 +140,7 @@ function AppPalette({ openMetas, onOpenChange }: { openMetas: OpenMeta[]; onOpen
         label: app.label_name || app.name,
         supportingText: app.code,
         media: <AppImage app={app} variant="icon" className="size-9 shrink-0 rounded-lg ring-1 ring-black/5" />,
-        href: `/run/${app.id}`,
+        href: appHref(app),
         newTab: true,
         expanded: open,
       };

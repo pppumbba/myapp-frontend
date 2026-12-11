@@ -94,6 +94,7 @@ import { MetaLookupDialog, metaChoices } from "../metas/MetaLookupField";
 import { MetaFormModal, type MetaFormPart } from "../metas/MetaFormModal";
 import {
   AppPicturePanel,
+  AppLinkPanel,
   AppSettingsPanel,
   CalendarSettingsPanel,
   MatrixDesigner,
@@ -4512,6 +4513,7 @@ function MetaSettings({
       : []),
     ...(code === "app"
       ? [
+          panel("link", t("Opens"), <AppLinkPanel meta={meta} />),
           panel("menu", t("App menu"), <AppSettingsPanel meta={meta} />),
           panel("picture", t("Pictures"), <AppPicturePanel meta={meta} />),
           panel("phone", t("Phone app"), <MobileSettingsPanel meta={meta} />),
