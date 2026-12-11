@@ -59,3 +59,33 @@
     }
   }
 }
+
+/* LogoLoader: the favicon's squares rise in one by one from the bottom (small, medium, big),
+   stay a moment, all fade away together, and start again. */
+@keyframes logo-sq-1 {
+  0% { opacity: 0; transform: translateY(40%); }
+  10%, 70% { opacity: 1; transform: none; }
+  82%, 100% { opacity: 0; transform: none; }
+}
+@keyframes logo-sq-2 {
+  0%, 12% { opacity: 0; transform: translateY(40%); }
+  24%, 70% { opacity: 1; transform: none; }
+  82%, 100% { opacity: 0; transform: none; }
+}
+@keyframes logo-sq-3 {
+  0%, 26% { opacity: 0; transform: translateY(40%); }
+  38%, 70% { opacity: 1; transform: none; }
+  82%, 100% { opacity: 0; transform: none; }
+}
+.logo-loader rect {
+  transform-box: fill-box;
+  animation: 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+}
+.logo-loader .sq-1 { animation-name: logo-sq-1; }
+.logo-loader .sq-2 { animation-name: logo-sq-2; }
+.logo-loader .sq-3 { animation-name: logo-sq-3; }
+@keyframes logo-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .logo-loader { animation: logo-pulse 1.6s ease-in-out infinite; }
+  .logo-loader rect { animation: none; }
+}

@@ -91,6 +91,7 @@ import { useGridShortcuts } from "./gridShortcuts";
 import { StatusBadge, StatusDialog } from "./StatusDialog";
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { LogoLoader } from '../components/LogoLoader';
 
 /** Quantities and amounts line up on the right; lookup ids don't count as numbers. */
 const isNumber = (p: MetaParam) =>
@@ -1382,7 +1383,7 @@ export function GridView({
               ? search || activeFilters
                 ? t("No matches")
                 : t("Nothing here yet")
-              : t("Loading…")}
+              : <LogoLoader size={32} className="mx-auto block" />}
           </p>
           {result && (
             <p className="mt-1 text-sm text-tertiary">

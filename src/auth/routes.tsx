@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { useAuthProviders } from '../lib/authProviders';
 import type { Feature } from '../lib/accessApi';
 import { t } from '@/i18n';
+import { FullPageLoader } from "../components/LogoLoader";
 
 const RETURN_KEY = 'return_to';
 
@@ -120,8 +121,6 @@ export function MultiOnlyRoute({ children }: { children: ReactNode }) {
 
 function FullPageSpinner() {
   return (
-    <div className="flex min-h-screen items-center justify-center text-sm text-tertiary">
-      {t("Loading…")}
-    </div>
+    <FullPageLoader />
   );
 }

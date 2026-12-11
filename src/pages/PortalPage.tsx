@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { RunMeta } from '../render/AppView';
 import { clearRenderCache } from '../render/definitions';
 import { t } from '@/i18n';
+import { FullPageLoader } from '../components/LogoLoader';
 
 /** /portal/:id — a public meta (e.g. an app) for anyone, signed in or not. */
 export default function PortalPage() {
@@ -11,6 +12,6 @@ export default function PortalPage() {
   const { loading } = useAuth();
   useState(clearRenderCache);
   // Wait for who the visitor is, so the menu shows what they may open.
-  if (loading) return <div className="flex min-h-screen items-center justify-center text-sm text-tertiary">{t("Loading…")}</div>;
+  if (loading) return <FullPageLoader />;
   return <RunMeta key={id} metaId={Number(id)} portal />;
 }

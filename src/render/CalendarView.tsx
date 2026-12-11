@@ -19,6 +19,7 @@ import { addDays, directColor, parseLocal as parse, swatchFor, ymd, type Swatch 
 import { CalendarTimeGrid, weekStart, type CalGroup } from './CalendarTimeGrid';
 import { SlidingButtonGroup } from '@/components/base/button-group/sliding-button-group';
 import { t } from '@/i18n';
+import { LogoLoader } from '../components/LogoLoader';
 
 type View = 'month' | 'week' | 'day';
 const VIEWS: View[] = ['month', 'week', 'day'];
@@ -638,7 +639,7 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-sm text-tertiary">{rows ? t('Nothing planned.') : t('Loading…')}</p>
+            rows ? <p className="mt-2 text-sm text-tertiary">{t('Nothing planned.')}</p> : <LogoLoader size={24} className="mt-3" />
           )}
         </section>
           </>

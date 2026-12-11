@@ -11,6 +11,7 @@ import { primaryKey, title, useLookup, type MetaDef } from './definitions';
 import { addDays, parseLocal, swatchFor, ymd, type Swatch } from './palette';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { LogoLoader } from '../components/LogoLoader';
 
 const WEEKS = 12;
 const DAYS = WEEKS * 7;
@@ -208,7 +209,7 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
               {!groups.length && (
                 <div className="relative flex">
                   <div className="sticky left-0 w-48 shrink-0 border-r border-secondary bg-primary sm:w-60" />
-                  <div className="flex-1 px-6 py-12 text-center text-sm text-tertiary">{rows ? <><EmptyArt kind="calendar" className="mb-3" />{t("Nothing scheduled in these weeks.")}</> : t("Loading…")}</div>
+                  <div className="flex-1 px-6 py-12 text-center text-sm text-tertiary">{rows ? <><EmptyArt kind="calendar" className="mb-3" />{t("Nothing scheduled in these weeks.")}</> : <LogoLoader size={32} className="mx-auto block" />}</div>
                 </div>
               )}
             </div>
