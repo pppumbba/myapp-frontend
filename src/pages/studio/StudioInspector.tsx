@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { CodeEditor } from '@/components/CodeEditor';
 import { ArrowRight, LinkExternal01, Plus } from '@untitledui/icons';
 import { ComboField } from '../../components/ComboField';
 import { AutonumberEditor } from '../metas/AutonumberEditor';
@@ -161,12 +162,12 @@ function JsonField({ label, hint, value, onChange }: { label: string; hint: stri
   const [text, setText] = useState(() => (value && Object.keys(value as object).length ? JSON.stringify(value, null, 2) : ''));
   const [bad, setBad] = useState(false);
   return (
-    <TextArea
+    <CodeEditor
+      language="json"
       label={label}
       rows={5}
       value={text}
       isInvalid={bad}
-      textAreaClassName="font-mono text-sm"
       hint={bad ? t('This is not valid JSON yet.') : undefined}
       tooltip={hint}
       onChange={(v) => {

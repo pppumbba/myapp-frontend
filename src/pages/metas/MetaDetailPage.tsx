@@ -21,6 +21,7 @@ import {
   AppLinkPanel, AppSettingsPanel,
   TabsSettingsPanel,
   CalendarSettingsPanel,
+  GanttFieldsPanel,
   MobileSettingsPanel,
   ExcelImportDesigner,
   FormSettingsPanel,
@@ -388,6 +389,12 @@ function sectionsFor(
     add('filters', 'Filters', <GridFilterLayoutPanel meta={meta} />);
     add('layout', 'Layout', <GridColumnsPanel meta={meta} />);
     add('styles', 'Styles', <GridStylesPanel meta={meta} />);
+  }
+  if (code === 'gantt') add('timeline', 'Timeline', <GanttFieldsPanel meta={meta} />);
+  // Buttons and a drilldown as a grid's: in the toolbar, and on a record's click and right-click menu.
+  if (code === 'gantt' || code === 'calendar') {
+    add('buttons', 'Buttons', <MetaActionsPanel meta={meta} options={options} />);
+    add('drilldown', 'Drilldown', <GridDrilldownPanel meta={meta} options={options} />);
   }
   // A calendar's filters sit where a grid's can: dropdown, panel or sidebar.
   if (code === 'calendar') {

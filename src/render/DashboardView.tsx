@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BarChart01, Table } from '@untitledui/icons';
+import { BarChart01, FilterLines, Table } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
-import { chartApi, type ChartConfig, type ChartData, type ChartRow, type DateRange } from '../lib/chartApi';
+import { chartApi, type ChartConfig, type ChartData, type ChartFilter, type ChartRow, type DateRange } from '../lib/chartApi';
+import { Input } from '@/components/base/input/input';
 import type { MetaParam } from '../lib/metaApi';
 import { Alert, IconAction } from '../components/ui';
 import { SlidingButtonGroup } from '@/components/base/button-group/sliding-button-group';
@@ -152,12 +153,16 @@ export function ChartCard({
   const [data, setData] = useState<ChartData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asTable, setAsTable] = useState(false);
+  // Filter values the viewer changed (column → value; '' drops that filter), and whether the inputs show.
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [showFilters, setShowFilters] = useState(false);
   const previewKey = preview ? JSON.stringify(preview) : '';
+  const filtersKey = JSON.stringify(filterValues);
 
   useEffect(() => {
     let live = true;
     setError(null);
-    const load = preview ? chartApi.preview(metaId, preview, range) : chartApi.data(metaId, range);
+    const load = preview ? chartApi.preview(metaId, preview, range) : chartApi.data(metaId, range, filterValues);
     load.then(
       (d) => {
         if (!live) return;
@@ -168,7 +173,9 @@ export function ChartCard({
     return () => {
       live = false;
     };
-  }, [metaId, range.from, range.to, previewKey]);
+    // filterValues is in filtersKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metaId, range.from, range.to, previewKey, filtersKey]);
 
   const name = titleOverride || (def ? title(def.meta) : '');
 
@@ -185,6 +192,9 @@ export function ChartCard({
       : undefined;
   const kpi = data?.type === 'kpi';
   const canTable = data && !kpi && data.type !== 'table';
+  // Filters a viewer can set (empty / not empty have no value); previews show the builder's own.
+  const editable = preview ? [] : (data?.filters ?? []).filter((f) => f.op !== 'empty' && f.op !== 'not_empty');
+  const changed = Object.keys(filterValues).length > 0;
 
   return (
     <section
@@ -203,11 +213,20 @@ export function ChartCard({
             </p>
           )}
         </div>
+        {editable.length > 0 && (
+          <span className="relative">
+            <IconAction icon={FilterLines} label={showFilters ? t('Hide filters') : t('Filters')} onPress={() => setShowFilters((on) => !on)} />
+            {changed && <span aria-label={t('Filters changed')} className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-brand-solid" />}
+          </span>
+        )}
         {canTable && (
           <IconAction icon={asTable ? BarChart01 : Table} label={asTable ? t('Show as chart') : t('Show as table')} onPress={() => setAsTable((item) => !item)} />
         )}
         {actions}
       </header>
+      {showFilters && editable.length > 0 && (
+        <ChartFilters filters={editable} values={filterValues} onChange={setFilterValues} />
+      )}
       <div className="min-h-0 flex-1">
         {error ? (
           <Alert>{error}</Alert>
@@ -225,5 +244,59 @@ export function ChartCard({
       </div>
       {data?.truncated && !kpi && <p className="mt-1 text-xs text-quaternary">{t('Some groups are left out; raise the limit to see more.')}</p>}
     </section>
+  );
+}
+
+/**
+ * The inputs for a chart's filters: each starts at the builder's value; a change applies once
+ * typing stops. Empty shows everything; Reset goes back to the builder's values.
+ */
+function ChartFilters({ filters, values, onChange }: { filters: ChartFilter[]; values: Record<string, string>; onChange: (values: Record<string, string>) => void }) {
+  const shownValue = (f: ChartFilter) => (f.column in values ? values[f.column] : f.value === null ? '' : String(f.value));
+  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(filters.map((f) => [f.column, shownValue(f)])));
+  const draftKey = JSON.stringify(draft);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next: Record<string, string> = {};
+      for (const f of filters) {
+        const v = draft[f.column] ?? '';
+        if (v !== (f.value === null ? '' : String(f.value))) next[f.column] = v;
+      }
+      if (JSON.stringify(next) !== JSON.stringify(values)) onChange(next);
+    }, 500);
+    return () => window.clearTimeout(timer);
+    // draft is in draftKey; filters and values come from the last load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+
+  const symbol: Record<string, string> = { '=': '', '!=': '≠', '>': '>', '>=': '≥', '<': '<', '<=': '≤', contains: t('contains') };
+  return (
+    <div className="mb-2 flex flex-wrap items-end gap-2">
+      {filters.map((f) => (
+        <div key={f.column} className="w-40 min-w-0">
+          <Input
+            size="sm"
+            label={symbol[f.op] ? `${f.label} ${symbol[f.op]}` : f.label}
+            type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'}
+            value={draft[f.column] ?? ''}
+            onChange={(v) => setDraft((d) => ({ ...d, [f.column]: v }))}
+            placeholder={t('Any')}
+          />
+        </div>
+      ))}
+      {Object.keys(values).length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(Object.fromEntries(filters.map((f) => [f.column, f.value === null ? '' : String(f.value)])));
+            onChange({});
+          }}
+          className="mb-1.5 cursor-pointer text-xs font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+        >
+          {t('Reset')}
+        </button>
+      )}
+    </div>
   );
 }

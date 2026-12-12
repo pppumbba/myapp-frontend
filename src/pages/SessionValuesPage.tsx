@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Edit01, Play, Plus, Trash01, UserSquare } from '@untitledui/icons';
+import { CodeEditor } from '@/components/CodeEditor';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../lib/api';
 import { sessionApi, type SessionValue } from '../lib/sessionApi';
@@ -223,14 +224,14 @@ function SessionValueModal({
                     : t('The value the query gets as :{param}: userid or email.', { param: param || 'param' }))}
           />
         </div>
-        <TextArea
+        <CodeEditor
+          language="sql"
           label={t("Query")}
           isRequired
           rows={5}
           value={query}
           onChange={setQuery}
           placeholder={"SELECT id FROM employees WHERE user_id = :userid"}
-          textAreaClassName="font-mono text-sm"
           isInvalid={!!fe('query')}
           hint={fe('query') ?? t("A SELECT; the first column of the first row is the value. No row gives an empty value.")}
         />

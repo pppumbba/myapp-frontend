@@ -12,9 +12,6 @@ import { Modal } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
 import { TypeIcon } from '../../components/TypeIcon';
 import { CodeEditor } from '../../components/CodeEditor';
-import { HelpCircle } from '@untitledui/icons';
-import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
-import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { SCRIPT_COLUMNS } from '../../render/formScript';
 import { TagPicker } from './MetaTags';
 import { SettingRow } from './SettingRow';
@@ -199,15 +196,14 @@ export type MetaFormPart = 'type' | 'name' | 'table' | 'query' | 'service' | 'sc
 /** What "Refers to" means for the types that use it; other types have no use for it. */
 const REFERS_TO_HINTS: Record<string, string> = {
   datagrid: 'Its workflow, or another grid to reuse.',
-  calendar: 'The form that opens an event, to see or change it.',
-  gantt: 'The form that opens a task, to see or change it.',
   workspace: 'The form of the record this workspace is about.',
   widget: 'The page this widget is placed on.',
 };
 
 /** Whether a meta of this type has a "Refers to"; one already set keeps showing so it can be cleared. */
 export function usesRefersTo(typeCode: string | undefined, refMetaId?: number | string | null): boolean {
-  return (!!typeCode && typeCode in REFERS_TO_HINTS) || !!refMetaId;
+  // A chart's ref_meta_id is its query meta, picked under Query.
+  return typeCode !== 'chart' && ((!!typeCode && typeCode in REFERS_TO_HINTS) || !!refMetaId);
 }
 
 export function MetaFormModal({
@@ -257,7 +253,6 @@ export function MetaFormModal({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [saving, setSaving] = useState(false);
-  const [script, setScript] = useState<ScriptColumn>('event_expression_string');
   const [tags, setTags] = useState<Tag[]>([]);
   const typeCode = types.find((item) => String(item.id) === form.type_id)?.code;
   // A saved meta keeps its type (the API refuses a change): its parts and records are made for it.
@@ -561,6 +556,24 @@ export function MetaFormModal({
 
           {parts?.includes('table') && group(t('Table'), inline ? tableField : <div className="grid gap-4 sm:grid-cols-2">{tableField}</div>)}
 
+          {has('query') &&
+            typeCode === 'chart' &&
+            group(
+              t('Query'),
+              row(
+                t('Query meta'),
+                t('The query (made in the query builder) the chart reads. Its table or SQL, when set, come first.'),
+                <MetaLookupField
+                  {...named(t('Query meta'))}
+                  isOptional={!inline}
+                  value={form.ref_meta_id}
+                  onChange={(v) => set('ref_meta_id', v)}
+                  hint={hinted(fe('ref_meta_id'), t('The query (made in the query builder) the chart reads. Its table or SQL, when set, come first.'))}
+                  items={metaChoices(options.filter((o) => o.type === 'query'))}
+                />,
+              ),
+            )}
+
           {!isAdmin || !has('query')
             ? null
             : types.find((item) => String(item.id) === form.type_id)?.code === 'stage_query'
@@ -572,7 +585,7 @@ export function MetaFormModal({
                     <CodeEditor
                       language="sql"
                       label={t('SQL that changes data')}
-                      hideLabel
+                      asButton
                       rows={8}
                       value={form.query_string}
                       onChange={(v) => set('query_string', v)}
@@ -594,7 +607,7 @@ export function MetaFormModal({
                     <CodeEditor
                       language="sql"
                       label={t('SQL query')}
-                      hideLabel
+                      asButton
                       rows={6}
                       value={form.query_string}
                       onChange={(v) => set('query_string', v)}
@@ -638,34 +651,34 @@ export function MetaFormModal({
                   </div>
                   {usesService && (
                     <>
-                      <TextArea
+                      <CodeEditor
+                        language="json"
                         label={t('Headers')}
                         rows={3}
                         value={form.service.service_headers}
                         onChange={(v) => setService('service_headers', v)}
                         placeholder={'{ "Authorization": "Bearer {env:SERVICE_SUPPLIER_TOKEN}" }'}
-                        textAreaClassName="font-mono text-sm"
                         isInvalid={!!se('service_headers')}
                         {...tipped(se('service_headers'), t('JSON. Secrets as {env:SERVICE_…}. Admins only.'))}
                       />
-                      <TextArea
+                      <CodeEditor
+                        language="json"
                         label={t('List body')}
                         rows={listsByPost ? 8 : 2}
                         value={form.service.service_list_body}
                         onChange={(v) => setService('service_list_body', v)}
                         placeholder={'{ "request": { "sessionId": "{env:SERVICE_ERP_SESSION}", "command": "…", "parameters": { "from": "{filter.from}" } } }'}
-                        textAreaClassName="font-mono text-sm"
                         isInvalid={!!se('service_list_body')}
                         {...tipped(se('service_list_body'), t('For lists read with a POST: the JSON body. Makes the list read-only.'))}
                       />
                       {!listsByPost && (
-                        <TextArea
+                        <CodeEditor
+                          language="json"
                           label={t('List query')}
                           rows={3}
                           value={form.service.service_query}
                           onChange={(v) => setService('service_query', v)}
                           placeholder={'{ "page": "{page}", "limit": "{per_page}", "q": "{search}", "status": "{filter.status}" }'}
-                          textAreaClassName="font-mono text-sm"
                           isInvalid={!!se('service_query')}
                           {...tipped(se('service_query'), t('JSON query string. Can use {page} {search} {sort} {filter.name}…'))}
                         />
@@ -712,54 +725,18 @@ export function MetaFormModal({
             group(
               t('Scripts'),
               // No name on the left: the section is only this. Its help sits beside the pills.
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <ButtonGroup
-                    size="sm"
-                    selectedKeys={[script]}
-                    onSelectionChange={(keys) => {
-                      const [k] = [...keys];
-                      if (k) setScript(k as ScriptColumn);
-                    }}
-                    disallowEmptySelection
-                    className="w-auto flex-wrap"
-                  >
-                    {SCRIPTS.map((sc) => (
-                      <ButtonGroupItem key={sc.column} id={sc.column}>
-                        {t(sc.label)}
-                        {form.scripts[sc.column].trim() && <span className="ml-1 size-1.5 rounded-full bg-brand-solid" aria-label={t('(has a script)')} />}
-                      </ButtonGroupItem>
-                    ))}
-                  </ButtonGroup>
-                  {inline && (
-                    <Tooltip
-                      title={
-                        <>
-                          {t('Pick when it runs. A dot marks ones with a script.')} {scriptHelp(SCRIPTS.find((sc) => sc.column === script)?.hint ?? '')}
-                        </>
-                      }
-                      placement="top"
-                    >
-                      <TooltipTrigger
-                        aria-label={t('About {name}', { name: t('Scripts') })}
-                        className="cursor-pointer text-fg-quaternary transition duration-200 hover:text-fg-quaternary_hover focus:text-fg-quaternary_hover"
-                      >
-                        <HelpCircle className="size-4" />
-                      </TooltipTrigger>
-                    </Tooltip>
-                  )}
-                </div>
-                {SCRIPTS.filter((sc) => sc.column === script).map((sc) => (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {SCRIPTS.map((sc) => (
                   <CodeEditor
                     key={sc.column}
-                    label={`${t(sc.label)} (JavaScript)`}
-                    hideLabel={inline}
+                    asButton
+                    label={t(sc.label)}
                     value={form.scripts[sc.column]}
                     onChange={(v) => setForm((f) => ({ ...f, scripts: { ...f.scripts, [sc.column]: v } }))}
                     names={SCRIPT_NAMES}
                     placeholder={sc.placeholder}
                     isInvalid={!!fe(sc.column)}
-                    hint={fe(sc.column) ?? (inline ? undefined : scriptHelp(sc.hint))}
+                    hint={fe(sc.column) ?? scriptHelp(sc.hint)}
                   />
                 ))}
               </div>,

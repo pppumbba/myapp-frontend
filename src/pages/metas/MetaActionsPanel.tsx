@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Edit01, Plus, Trash01 } from '@untitledui/icons';
+import { CodeEditor } from '@/components/CodeEditor';
 import { ApiError } from '../../lib/api';
 import { metaApi, type ActionKind, type Meta, type MetaAction, type MetaActionInput, type MetaOption } from '../../lib/metaApi';
 import { Alert, IconAction } from '../../components/ui';
@@ -190,7 +191,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
           <h2 id="toolbar-heading" className="text-lg font-semibold text-primary">
             {t('Toolbar')}
           </h2>
-          <p className="text-sm text-tertiary">{t('Buttons on this grid. Each opens a form; a get decides the values the form opens with.')}</p>
+          <p className="text-sm text-tertiary">{meta.type?.code === 'datagrid' || !meta.type ? t('Buttons on this grid. Each opens a form; a get decides the values the form opens with.') : t('Buttons in its toolbar (those needing no record) and in a record’s right-click menu. Each opens a form; a get decides the values the form opens with.')}</p>
         </div>
         <Button size="sm" iconLeading={Plus} onPress={() => open(null)}>
           {t('Add button')}
@@ -244,7 +245,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
         </ul>
       ) : (
         <p className="rounded-xl bg-primary px-4 py-5 text-sm text-tertiary ring-1 ring-secondary ring-inset">
-          {t('No buttons yet, so this grid is read-only. Add one to open a form from it.')}
+          {meta.type?.code === 'datagrid' || !meta.type ? t('No buttons yet, so this grid is read-only. Add one to open a form from it.') : t('No buttons yet.')}
         </p>
       )}
 
@@ -328,12 +329,12 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
                 )}
               </div>
               {form.action !== 'import' && (
-              <TextArea
+              <CodeEditor
+                language="json"
                 label={t('Parameters')}
                 rows={3}
                 value={form.params}
                 onChange={(v) => set('params', v)}
-                textAreaClassName="font-mono text-sm"
                 placeholder={"{ \"id\": \"id\" }"}
                 isInvalid={!!fe('params') || !!fe('json_config.params')}
                 hint={

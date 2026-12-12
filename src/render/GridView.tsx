@@ -25,13 +25,9 @@ import {
   File06,
   FlipBackward,
   GitBranch01,
-  Grid01,
-  LayoutGrid01,
-  List,
   Plus,
   SearchLg,
   Send01,
-  Table as TableIcon,
   Trash01,
   Upload01,
   Zap,
@@ -46,7 +42,7 @@ import { useUserVars } from "./useUserVars";
 import type { Ability } from "../lib/accessApi";
 import { ApiError } from "../lib/api";
 import { dataApi, type DataRow, type Page } from "../lib/dataApi";
-import { GRID_VIEWS, GRID_VIEW_LABELS, gridPagingOf, gridViewButtons, gridViewOf, type GridViewName, type MetaAction, type MetaParam } from "../lib/metaApi";
+import { gridPagingOf, type MetaAction, type MetaParam } from "../lib/metaApi";
 import { Alert, IconAction } from "../components/ui";
 import { useFillHeight } from "./useFillHeight";
 import { ColumnResizer, gridWidthsKey, readColumnWidths, saveColumnWidths } from "./columnWidths";
@@ -57,7 +53,6 @@ import type { SharedRecord } from "../lib/chatApi";
 import { FILE_TYPES } from "../lib/contentApi";
 import { Table, TableCard } from "@/components/application/table/table";
 import { PaginationCardMinimal } from "@/components/application/pagination/pagination";
-import { ButtonGroup, ButtonGroupItem } from "@/components/base/button-group/button-group";
 import { Button } from "@/components/base/buttons/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { ColumnsList } from "./ColumnsList";
@@ -68,7 +63,6 @@ import { Input } from "@/components/base/input/input";
 import { ColumnValue, formatNumber } from "./Cell";
 import { cx } from "@/utils/cx";
 import { FormView, type Consolidating } from "./FormView";
-import { CardSort, GridCards } from "./GridCards";
 import { GridFilters, type Filters } from "./GridFilters";
 import { FilterIcon, type FilterIconHandle } from "../components/animated-icons/FilterIcon";
 import { GridSidebar, readFiltersFolded, saveFiltersFolded } from "./GridSidebar";
@@ -120,7 +114,7 @@ const kindIcons: Record<MetaAction["action"], FC<{ className?: string }>> = {
   stage_query: Zap,
   consolidate: GitMerge,
 };
-const iconOf = (a: MetaAction) =>
+export const iconOf = (a: MetaAction) =>
   (a.icon_cls && actionIcons[a.icon_cls]) || kindIcons[a.action];
 
 /** The column a workflow adds to its grid when the grid doesn't list status_id itself. */
@@ -141,7 +135,7 @@ const statusColumn = {
  * An action's named parameters from a row: json_config.params maps each to a field of the
  * row. A button that needs a row and names none passes the row's key as :id.
  */
-function actionParams(
+export function actionParams(
   action: MetaAction,
   row: DataRow | undefined,
   key: string,
@@ -252,26 +246,6 @@ function cellTexts(rowElement: HTMLElement): Record<string, string> {
   return Object.fromEntries(
     [...rowElement.querySelectorAll<HTMLElement>("[data-field]")].map((el) => [el.dataset.field!, el.innerText.trim()]),
   );
-}
-
-const VIEW_ICONS: Record<GridViewName, FC<{ className?: string }>> = { table: TableIcon, cards: Grid01, inline: List, tiles: LayoutGrid01 };
-const viewKey = (metaId: number) => `grid_view_${metaId}`;
-
-/** The view this person last picked on this grid, in this browser. */
-function readGridView(metaId: number): GridViewName | undefined {
-  try {
-    return GRID_VIEWS.find((v) => v === localStorage.getItem(viewKey(metaId)));
-  } catch {
-    return undefined;
-  }
-}
-
-function saveGridView(metaId: number, view: GridViewName) {
-  try {
-    localStorage.setItem(viewKey(metaId), view);
-  } catch {
-    // Storage can be blocked; the buttons still work for this visit.
-  }
 }
 
 const hiddenKey = (metaId: number) => `grid_hidden_${metaId}`;
@@ -484,11 +458,18 @@ function CellWidth({ width, children }: { width?: number; children: ReactNode })
 }
 
 /** What a toolbar button is doing right now. */
-type Running = { action: MetaAction; row?: DataRow; /** A consolidate button's picked rows, by key. */ ids?: string[] };
+export type Running = {
+  action: MetaAction;
+  row?: DataRow;
+  /** A consolidate button's picked rows, by key. */
+  ids?: string[];
+  /** What a new record's form starts with (a calendar's picked day or slot). */
+  defaults?: DataRow;
+};
 
 /** What the user must be allowed to do with an action's form to see the button. */
 // Running a stage query needs edit access to it, as the run endpoint does.
-const abilityOf: Record<MetaAction["action"], Ability> = {
+export const abilityOf: Record<MetaAction["action"], Ability> = {
   add: "create",
   custom: "create",
   edit: "edit",
@@ -561,9 +542,6 @@ function GridSearch({ label, onSearch, onMoveIcons }: { label: string; onSearch:
  * A nested subgrid (json_config.display "nested") opens instead under each row's expand arrow.
  * The grid's json_config.row_numbers adds a # column, and frozen_columns keeps that many
  * columns (with # and the arrow) in view when the table scrolls sideways.
- * json_config.view "cards", "inline" or "tiles" shows the records as those widgets instead
- * (GridCards), except for tree grids and grids with nested subgrids, which need the table's rows.
- * json_config.view_buttons adds toolbar buttons to switch view; each person's pick is remembered.
  *
  * fixed: filter values set from outside, e.g. a subgrid's parameters from the parent row.
  * scope: exact values every row has and every new record gets, e.g. a workspace's tender_id;
@@ -645,9 +623,6 @@ export function GridView({
   const nested = useMemo(() => subgrids.filter(isNestedSubgrid), [subgrids]);
   // The field holding each record's parent (is_parent): the records show as a tree.
   const parentParam = useMemo(() => params.find((p) => p.is_parent), [params]);
-  const tableOnly = !!parentParam || nested.length > 0;
-  const viewButtons = tableOnly ? [] : gridViewButtons(meta.json_config);
-  const [pickedView, setPickedView] = useState(() => readGridView(meta.id));
   // Widths this person dragged, over the builder's column_width; neither: the column fits its content.
   const [dragged, setDragged] = useState(() => readColumnWidths(gridWidthsKey(meta.id)));
   const widthOf = (c: MetaParam) => dragged[c.field_path] ?? (Number.parseInt(c.column_width ?? "", 10) > 0 ? Number.parseInt(c.column_width!, 10) : undefined);
@@ -707,12 +682,10 @@ export function GridView({
       }}
     />
   );
-  const view = tableOnly ? "table" : pickedView && viewButtons.includes(pickedView) ? pickedView : gridViewOf(meta.json_config);
-  const cards = view === "table" ? undefined : view;
   const rowNumbers = meta.json_config?.row_numbers === true;
   const actions = useActions(meta.id);
   // A grid with a consolidate button picks several rows, by checkboxes in their own first column.
-  const multi = view === "table" && !!actions?.some((a) => a.action === "consolidate");
+  const multi = !!actions?.some((a) => a.action === "consolidate");
   const picks = multi ? 1 : 0;
   // The checkbox, arrow and # columns come first and freeze with the frozen data columns.
   const lead = picks + (nested.length ? 1 : 0) + (rowNumbers ? 1 : 0);
@@ -1028,7 +1001,7 @@ export function GridView({
     ],
     [result, error, records, key, expanded, nested.length, hasFooter, filler],
   );
-  const { ref: tableRef } = useFrozenOffsets(frozen, [columns, items, nested.length, rowNumbers, view]);
+  const { ref: tableRef } = useFrozenOffsets(frozen, [columns, items, nested.length, rowNumbers]);
 
   // The table compares cell props on every render, so each style object is made once per layout.
   const frozenStyles = useMemo(
@@ -1477,7 +1450,7 @@ export function GridView({
           <TableCard.Header
             className="md:items-center"
             contentLeading={
-              searchable || cards || sidebarLayout || filterParams.length > 0 ? (
+              searchable || sidebarLayout || filterParams.length > 0 ? (
                 <>
                   {searchable && (
                     <GridSearch label={t('Search {name}', { name: title(meta) })} onSearch={setSearch} onMoveIcons={moveFilterIcons} />
@@ -1485,14 +1458,6 @@ export function GridView({
                   {/* The filter sidebar shows and hides from here, right after the search, open or folded. */}
                   {sidebarLayout &&
                     filterButton({ onPress: () => fold(!folded), expanded: !folded, hint: folded ? t("Show filters") : t("Hide filters") })}
-                  {cards && (
-                    <CardSort
-                      columns={columns}
-                      labelOf={(c) => (c === statusColumn ? t("Status") : c.label_name || c.param_name)}
-                      sort={sort}
-                      onSort={setSort}
-                    />
-                  )}
                   {!sidebarLayout && filterParams.length > 0 && (dropdown ? (
                     <DialogTrigger isOpen={showFilters} onOpenChange={setShowFilters}>
                       {filterButton({ expanded: showFilters })}
@@ -1531,27 +1496,6 @@ export function GridView({
             contentTrailing={
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end md:ml-auto">
                 <div className="flex flex-wrap gap-2">
-                  {viewButtons.length > 0 && (
-                    <ButtonGroup
-                      size="sm"
-                      aria-label={t("View")}
-                      selectionMode="single"
-                      disallowEmptySelection
-                      selectedKeys={[view]}
-                      onSelectionChange={(keys) => {
-                        const next = viewButtons.find((v) => keys.has(v));
-                        if (!next) return;
-                        setPickedView(next);
-                        saveGridView(meta.id, next);
-                      }}
-                    >
-                      {viewButtons.map((v) => (
-                        <Tooltip key={v} title={t(GRID_VIEW_LABELS[v])}>
-                          <ButtonGroupItem id={v} aria-label={t(GRID_VIEW_LABELS[v])} iconLeading={VIEW_ICONS[v]} />
-                        </Tooltip>
-                      ))}
-                    </ButtonGroup>
-                  )}
                   {toolbarButtons.map((a) => (
                     <Button
                       key={a.id}
@@ -1646,48 +1590,6 @@ export function GridView({
               setMenu({ at: pointOf(e) });
             }}
           >
-            {cards ? (
-            <GridCards
-              look={cards}
-              label={label ?? title(meta)}
-              columns={columns}
-              records={records}
-              rowKey={key}
-              loading={!result && !error}
-              dimmed={slow && !!result}
-              selected={selected}
-              onSelect={setSelected}
-              onOpen={canOpenRow ? openRow : undefined}
-              onMenu={(e, row) => {
-                if ((e.target as HTMLElement).closest("input,textarea")) return;
-                e.preventDefault();
-                setSelected(String(row[key]));
-                setMenu({
-                  at: pointOf(e),
-                  row,
-                  field: (e.target as HTMLElement).closest<HTMLElement>("[data-field]")?.dataset.field,
-                  texts: cellTexts(e.currentTarget as HTMLElement),
-                });
-              }}
-              labelOf={(c) => (c === statusColumn ? t("Status") : c.label_name || c.param_name)}
-              renderValue={cellValue}
-              renderActions={(row) => (showRowActions ? rowButtons(row) : null)}
-              empty={emptyState}
-              footer={
-                hasFooter ? (
-                  <dl className="flex flex-wrap gap-x-6 gap-y-1 border-t border-secondary bg-secondary px-4 py-2 text-sm">
-                    {columns.filter(aggregateOf).map((c) => (
-                      <div key={c.field_path} className="flex gap-2">
-                        <dt className="text-tertiary">{c.label_name || c.param_name}</dt>
-                        <dd className="font-semibold text-primary tabular-nums">{footerValue(c)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : undefined
-              }
-              style={scrollStyle}
-            />
-            ) : (
             <Table
               aria-label={label ?? title(meta)}
               scrollStyle={scrollStyle}
@@ -1985,7 +1887,6 @@ export function GridView({
                 }
               </Table.Body>
             </Table>
-            )}
           </div>
 
           {/* Always shown, even on one page, so it doesn't jump away when a filter narrows the rows. */}
@@ -2135,7 +2036,7 @@ export function GridView({
 }
 
 /** The form a toolbar button opens, filled by its get meta when it has one. */
-function ActionDialog({
+export function ActionDialog({
   running,
   formId,
   recordId,
@@ -2185,6 +2086,7 @@ function ActionDialog({
         }
         consolidate={consolidate}
         fixed={scope}
+        defaults={running.defaults}
         embedded
         onCancel={onClose}
         onSaved={(_, next) => onSaved(next)}
@@ -2198,7 +2100,7 @@ function ActionDialog({
  * (same-named columns) when the button has one, else straight from the row fields that
  * json_config.params names. Closing after a run refreshes the grid.
  */
-function StageQueryDialog({
+export function StageQueryDialog({
   running,
   queryId,
   params,
@@ -2287,7 +2189,7 @@ function StageQueryDialog({
 }
 
 /** An import button's excel_import meta, in a dialog. Closing after an import refreshes the grid. */
-function ImportDialog({
+export function ImportDialog({
   label,
   importId,
   onClose,

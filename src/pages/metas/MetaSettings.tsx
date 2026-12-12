@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Bold01, CheckCircle, Download01, Italic01, MagicWand01, Plus, Trash01, Underline01, Upload01 } from '@untitledui/icons';
 import { conditionProblem, ruleClasses, STYLE_COLOR_LABELS, STYLE_COLORS, styleRulesOf, type StyleColor, type StyleRule } from '../../render/cellStyles';
 import { ApiError } from '../../lib/api';
-import { GRID_VIEWS, GRID_VIEW_LABELS, gridPagingOf, gridViewOf, metaApi, DEFAULT_PAGE_SIZES, NO_PAGES_MAX, PAGE_SIZE_CHOICES, RECORD_SLOTS, type GridViewName, type Meta, type MetaOption, type MetaParam, type MetaUse, type RecordSlot } from '../../lib/metaApi';
+import { GANTT_POSITIONS, gridPagingOf, metaApi, DEFAULT_PAGE_SIZES, NO_PAGES_MAX, PAGE_SIZE_CHOICES, type FieldPosition, type Meta, type MetaOption, type MetaParam, type MetaUse } from '../../lib/metaApi';
 import { ComboField } from '../../components/ComboField';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { Alert, IconAction } from '../../components/ui';
@@ -14,7 +14,7 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { Toggle } from '@/components/base/toggle/toggle';
-import { clearRenderCache, optionsOf, useMetaDef, visibleParams, type MetaDef } from '../../render/definitions';
+import { clearRenderCache, optionsOf, useActions, useMetaDef, visibleParams, type MetaDef } from '../../render/definitions';
 import { swatchFor } from '../../render/palette';
 import { drilldownOf, type Drilldown } from '../../render/drilldown';
 import { ImportView } from '../../render/ImportView';
@@ -136,7 +136,11 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
   return (
     <Panel
       title={t('Drilldown')}
-      description={t('A row button that opens another meta with the row’s values.')}
+      description={
+        meta.type?.code === 'gantt' || meta.type?.code === 'calendar'
+          ? t('Pressing a record opens another meta with its values, instead of its form; also in its right-click menu.')
+          : t('A row button that opens another meta with the row’s values.')
+      }
       actions={
         <SaveButton
           size="sm"
@@ -733,14 +737,11 @@ export function TabsSettingsPanel({ meta }: { meta: Meta }) {
 }
 
 /** Where a grid's filters sit: a dropdown from the Filters button (the default), a panel above it, or a sidebar beside it (json_config.filter_layout). */
-/** The calendar's colour names (render/palette), in the order offered. */
-const CALENDAR_COLORS = ['blue', 'green', 'amber', 'red', 'purple', 'gray'] as const;
-const CALENDAR_COLOR_LABELS: Record<string, string> = { blue: 'Blue', green: 'Green', amber: 'Amber', red: 'Red', purple: 'Purple', gray: 'Grey' };
 const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
 
 /**
  * A calendar's fields and look, all in json_config: start_field, end_field, duration_field,
- * title_field, color_field + colors, group_field, item_label, default_view, day_start, day_end.
+ * title_field, color_field (its value is the colour), group_field, default_view, day_start, day_end.
  * Left empty, each key falls back the way CalendarView does (first date field, first text field…).
  */
 export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
@@ -752,23 +753,19 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
   const [duration, setDuration] = useState(text('duration_field'));
   const [titleField, setTitleField] = useState(text('title_field'));
   const [colorField, setColorField] = useState(text('color_field'));
-  const [colors, setColors] = useState<Record<string, string>>(() =>
-    config.colors && typeof config.colors === 'object' && !Array.isArray(config.colors) ? { ...(config.colors as Record<string, string>) } : {},
-  );
-  const [newValue, setNewValue] = useState('');
   const [legendField, setLegendField] = useState(text('legend_field'));
   const [group, setGroup] = useState(text('group_field'));
-  const [itemLabel, setItemLabel] = useState(text('item_label'));
   const [defaultView, setDefaultView] = useState(text('default_view'));
   const [dayStart, setDayStart] = useState(hour('day_start'));
   const [dayEnd, setDayEnd] = useState(hour('day_end'));
-  const state = JSON.stringify([start, end, duration, titleField, colorField, colors, legendField, group, itemLabel, defaultView, dayStart, dayEnd]);
+  const state = JSON.stringify([start, end, duration, titleField, colorField, legendField, group, defaultView, dayStart, dayEnd]);
   const [saved, setSaved] = useState(state);
   const { busy, error, run } = useSaving();
   const dirty = state !== saved;
   const params = useParams(meta.id);
-  // Resizing saves through the calendar's form, so its length field is one of the form's.
-  const formParams = useParams(meta.ref_meta_id ?? 0);
+  // Resizing saves through the calendar's Edit button's form, so its length field is one of the form's.
+  const editForm = useActions(meta.id)?.find((a) => a.action === 'edit')?.form_meta_id ?? null;
+  const formParams = useParams(editForm ?? 0);
 
   const fields = (params ?? []).filter((p) => p.data_type !== 'detail' && p.data_type !== 'subgrid');
   const nameOf = (p: MetaParam) => p.label_name || p.field_path;
@@ -783,18 +780,6 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
   const firstDate = dates[0];
   const firstText = fields.find((p) => p.is_show && !p.is_primary && p.data_type === 'string');
 
-  // The colour field's values: its options when it has them, then any already given a colour.
-  const colorParam = fields.find((p) => p.field_path === colorField);
-  const listed = (colorParam && optionsOf(colorParam)) ?? [];
-  const colorRows = [...listed.map((o) => ({ value: o.id, label: o.label })), ...Object.keys(colors).filter((v) => !listed.some((o) => o.id === v)).map((v) => ({ value: v, label: v }))];
-  const setColor = (value: string, color: string) =>
-    setColors((current) => {
-      const next = { ...current };
-      if (color) next[value] = color;
-      else delete next[value];
-      return next;
-    });
-
   const save = () =>
     run(async () => {
       await saveConfig(meta.id, {
@@ -803,10 +788,8 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
         duration_field: duration || null,
         title_field: titleField || null,
         color_field: colorField || null,
-        colors: colorField && Object.keys(colors).length ? colors : null,
         legend_field: colorField && legendField ? legendField : null,
         group_field: group || null,
-        item_label: itemLabel.trim() || null,
         default_view: defaultView || null,
         day_start: dayStart === '' ? null : Number(dayStart),
         day_end: dayEnd === '' ? null : Number(dayEnd),
@@ -850,7 +833,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
             <NativeSelect aria-label={t('Ends')} value={end} onChange={(e) => setEnd(e.target.value)} options={choices(dates.filter((p) => p.field_path !== start), t('None'), end)} />
           </SettingRow>
           <SettingRow title={t('Length in minutes')} hint={t('A number field on the form. Resizing a bar changes it when the form has no end field.')}>
-            <NativeSelect aria-label={t('Length in minutes')} value={duration} onChange={(e) => setDuration(e.target.value)} options={choices(numbers, meta.ref_meta_id ? t('None') : t('None (needs a form under Links & access)'), duration)} />
+            <NativeSelect aria-label={t('Length in minutes')} value={duration} onChange={(e) => setDuration(e.target.value)} options={choices(numbers, editForm ? t('None') : t('None (needs an Edit button)'), duration)} />
           </SettingRow>
           <SettingRow title={t('Bar text')} hint={t('What each bar says.')}>
             <NativeSelect
@@ -860,52 +843,8 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
               options={choices(fields, firstText ? t('Automatic ({field})', { field: nameOf(firstText) }) : t('Automatic'), titleField)}
             />
           </SettingRow>
-          <SettingRow title={t('Colour by')} hint={t('Each value of this field gets a colour; the rest are grey. A value that is a colour itself, like fe9a00 or red (e.g. a CASE … END AS color in the query), is used as it is.')}>
-            <div className="flex flex-col gap-3">
-              <NativeSelect aria-label={t('Colour by')} value={colorField} onChange={(e) => setColorField(e.target.value)} options={choices(fields, t('None (all grey)'), colorField)} />
-              {colorField && (
-                <div className="flex flex-col gap-2">
-                  {colorRows.map((r) => {
-                    const color = colors[r.value] ?? '';
-                    return (
-                      <div key={r.value} className="flex items-center gap-3">
-                        <span style={swatchFor(colors, r.value).style} className={cx('size-3 shrink-0 rounded-full', swatchFor(colors, r.value).dot)} aria-hidden="true" />
-                        <span className={cx('shrink-0 truncate text-sm font-medium text-secondary', narrow ? 'w-20' : 'w-36')}>{r.label}</span>
-                        <NativeSelect
-                          className="min-w-0 flex-1"
-                          aria-label={t('Colour for {value}', { value: r.label })}
-                          value={color}
-                          onChange={(e) => setColor(r.value, e.target.value)}
-                          options={[{ value: '', label: t('Grey') }, ...CALENDAR_COLORS.filter((c) => c !== 'gray').map((c) => ({ value: c, label: t(CALENDAR_COLOR_LABELS[c]) }))]}
-                        />
-                        {/* Takes the value off the list (back to grey); a value from the field's options stays listed. */}
-                        <span className={cx('shrink-0', !(r.value in colors) && 'invisible')}>
-                          <IconAction icon={Trash01} danger label={t('Remove {value}', { value: r.label })} onPress={() => setColor(r.value, '')} />
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {/* A field without a list of values: type one in to give it a colour. */}
-                  <form
-                    className="flex items-end gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const v = newValue.trim();
-                      if (!v) return;
-                      setColor(v, colors[v] ?? 'blue');
-                      setNewValue('');
-                    }}
-                  >
-                    <div className="flex-1">
-                      <Input aria-label={t('Another value')} placeholder={t('Another value')} value={newValue} onChange={setNewValue} />
-                    </div>
-                    <Button type="submit" size="sm" color="secondary" iconLeading={Plus} isDisabled={!newValue.trim()}>
-                      {t('Add')}
-                    </Button>
-                  </form>
-                </div>
-              )}
-            </div>
+          <SettingRow title={t('Colour by')} hint={t('Its value is the colour itself, like red or fe9a00 (e.g. a CASE … END AS color in the query); anything else is grey.')}>
+            <NativeSelect aria-label={t('Colour by')} value={colorField} onChange={(e) => setColorField(e.target.value)} options={choices(fields, t('None (all grey)'), colorField)} />
           </SettingRow>
           {colorField && (
             <SettingRow title={t('Key names from')} hint={t('When the field holds colours itself, the colour key names each colour by this field, e.g. the status.')}>
@@ -914,9 +853,6 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
           )}
           <SettingRow title={t('Day view rows')} hint={t('A row for each value of this field, e.g. a row per stylist. Dragging a bar to another row changes it.')}>
             <NativeSelect aria-label={t('Day view rows')} value={group} onChange={(e) => setGroup(e.target.value)} options={choices(fields, t('None (one row)'), group)} />
-          </SettingRow>
-          <SettingRow title={t('One record is called')} hint={t('Used in “Add {item}” and “3 {item}s”.', { item: itemLabel.trim() || t('event') })}>
-            <Input aria-label={t('One record is called')} placeholder={t('event')} value={itemLabel} onChange={setItemLabel} />
           </SettingRow>
           <SettingRow title={t('Opens on')} hint={t('The first time; after that each person gets the view they used last.')}>
             <NativeSelect
@@ -1092,63 +1028,85 @@ export function GridFilterLayoutPanel({ meta }: { meta: Meta }) {
   );
 }
 
-const SLOT_LABELS: Record<RecordSlot, string> = { image: 'Image', title: 'Title', subtitle: 'Subtitle', badge: 'Badge', body: 'Details', footer: 'Footer' };
+const POSITION_LABELS: Partial<Record<FieldPosition, string>> = {
+  start: 'Start date',
+  end: 'End date',
+  title: 'Bar title',
+  group: 'Row group',
+  detail: 'Detail under the title',
+  color: 'Bar colour',
+  progress: 'Progress (0–100)',
+};
 
-/** Where each of the grid's own columns sits on a record's widget (widget_position); saved as it's chosen. */
-function RecordSlotsEditor({ meta, params }: { meta: Meta; params: MetaParam[] | null }) {
-  const [chosen, setChosen] = useState<Record<number, RecordSlot | null>>({});
+/**
+ * What each of a gantt's fields is on the timeline (meta_params.position): start, end, title…
+ * One field each: picking a position for one takes it from the field that had it. Saved as chosen.
+ */
+export function GanttFieldsPanel({ meta }: { meta: Meta }) {
+  const [params, setParams] = useState<MetaParam[] | null>(null);
   const { busy, error, run } = useSaving();
-  const columns = visibleParams(params ?? []).filter((p) => p.main_meta_id === meta.id);
-  if (!columns.length) return null;
+  useEffect(() => {
+    metaApi.params(meta.id).then(setParams, () => setParams([]));
+  }, [meta.id]);
 
-  const place = (param: MetaParam, slot: RecordSlot | null) =>
+  const fields = (params ?? []).filter((p) => p.main_meta_id === meta.id && !p.parent_id);
+  const place = (param: MetaParam, position: FieldPosition | null) =>
     run(async () => {
-      await metaApi.updateParam(param.id, { widget_position: slot });
-      setChosen((current) => ({ ...current, [param.id]: slot }));
+      await metaApi.updateParam(param.id, { position });
+      setParams((all) => (all ?? []).map((p) => (p.id === param.id ? { ...p, position } : position && p.position === position ? { ...p, position: null } : p)));
       clearRenderCache();
     });
+  const missing = (['start', 'title'] as FieldPosition[]).filter((pos) => !fields.some((p) => p.position === pos));
 
   return (
-    <fieldset className="mb-5 max-w-xl">
-      <legend className="text-sm font-medium text-secondary">{t('Place on the widget')}</legend>
-      <p className="mt-0.5 text-sm text-tertiary">{t('Auto: the first column is the title, the rest are details.')}</p>
+    <div className="max-w-xl">
+      <p className="text-sm text-tertiary">{t('Pick what each field is on the timeline. Each position is one field’s; picking it again moves it.')}</p>
       {error && (
         <div className="mt-3">
           <Alert>{error}</Alert>
         </div>
       )}
-      <ul className="mt-3 divide-y divide-secondary rounded-lg ring-1 ring-secondary">
-        {columns.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-            <span className="min-w-0 flex-1 truncate text-sm text-primary">{p.label_name || p.param_name}</span>
-            <NativeSelect
-              aria-label={t('Place of {field}', { field: p.label_name || p.param_name })}
-              size="sm"
-              className="w-40"
-              disabled={busy}
-              value={(p.id in chosen ? chosen[p.id] : p.widget_position) ?? ''}
-              onChange={(e) => void place(p, (e.target.value || null) as RecordSlot | null)}
-              options={[{ value: '', label: t('Automatic') }, ...RECORD_SLOTS.map((slot) => ({ value: slot, label: t(SLOT_LABELS[slot]) }))]}
-            />
-          </li>
-        ))}
-      </ul>
-    </fieldset>
+      {params && missing.length > 0 && (
+        <div className="mt-3">
+          <Alert>{t('Still to pick: {names}.', { names: missing.map((pos) => t(POSITION_LABELS[pos] ?? pos)).join(', ') })}</Alert>
+        </div>
+      )}
+      {!params ? (
+        <div aria-busy="true" className="mt-3 h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+      ) : fields.length === 0 ? (
+        <p className="mt-3 text-sm text-tertiary">{t('Add its fields first.')}</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-secondary rounded-lg ring-1 ring-secondary">
+          {fields.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-primary">
+                {p.label_name || p.param_name}
+                <span className="ml-2 font-mono text-xs text-quaternary">{p.field_path}</span>
+              </span>
+              <NativeSelect
+                aria-label={t('Position of {field}', { field: p.label_name || p.param_name })}
+                size="sm"
+                className="w-52"
+                disabled={busy}
+                value={p.position ?? ''}
+                onChange={(e) => void place(p, (e.target.value || null) as FieldPosition | null)}
+                options={[{ value: '', label: t('Not on the timeline') }, ...GANTT_POSITIONS.map((pos) => ({ value: pos, label: t(POSITION_LABELS[pos] ?? pos) }))]}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
 /**
  * How a grid's table looks: a # column (json_config.row_numbers), how many leading columns
  * stay in view when it scrolls sideways (json_config.frozen_columns), and a fixed size in px
- * (json_config.height, width) that its rows scroll inside, both ways. json_config.view shows
- * the records as widgets instead of table rows, each column at its widget_position, and
- * json_config.view_buttons are the other views people can switch to from the toolbar.
+ * (json_config.height, width) that its rows scroll inside, both ways.
  */
 export function GridColumnsPanel({ meta }: { meta: Meta }) {
   const config = meta.json_config ?? {};
-  const [view, setView] = useState<GridViewName>(gridViewOf(config));
-  const [ticked, setTicked] = useState<unknown[]>(Array.isArray(config.view_buttons) ? config.view_buttons : []);
-  const otherViews = GRID_VIEWS.filter((v) => v !== view && ticked.includes(v));
   const [rowNumbers, setRowNumbers] = useState(config.row_numbers === true);
   const [rowActions, setRowActions] = useState(config.row_actions === true);
   const [rowHeight, setRowHeight] = useState<RowHeight>(rowHeightOf(config));
@@ -1160,7 +1118,7 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
   const [pageSizes, setPageSizes] = useState<number[]>(() => gridPagingOf({ ...config, pagination: true }).sizes);
   const [pageSize, setPageSize] = useState(() => gridPagingOf({ ...config, pagination: true }).size);
   const openSize = pageSizes.includes(pageSize) ? pageSize : pageSizes[0];
-  const state = JSON.stringify([view, otherViews, rowNumbers, rowActions, rowHeight, frozen, height, width, paged, pageSizes, openSize]);
+  const state = JSON.stringify([rowNumbers, rowActions, rowHeight, frozen, height, width, paged, pageSizes, openSize]);
   const [saved, setSaved] = useState(state);
   const { busy, error, run } = useSaving();
   const dirty = state !== saved;
@@ -1172,8 +1130,6 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
   const save = () =>
     run(async () => {
       await saveConfig(meta.id, {
-        view: view === 'table' ? null : view,
-        view_buttons: otherViews.length ? otherViews : null,
         row_numbers: rowNumbers,
         row_actions: rowActions || null,
         row_height: rowHeight === DEFAULT_ROW_HEIGHT ? null : rowHeight,
@@ -1207,38 +1163,7 @@ export function GridColumnsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
       <div className="divide-y divide-secondary">
-        {/* Not in a narrow side panel. */}
-        {!narrow && (
-          <>
-        <SettingRow title={t('Show records as')} hint={t('Cards and tiles show each record as a widget.')}>
-          <NativeSelect
-            aria-label={t('Show records as')}
-            value={view}
-            onChange={(e) => setView(e.target.value as GridViewName)}
-            options={GRID_VIEWS.map((v) => ({ value: v, label: t(GRID_VIEW_LABELS[v]) }))}
-          />
-        </SettingRow>
-        <SettingRow title={t('View buttons')} hint={t('Buttons above the grid to switch views.')}>
-          <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1">
-            {GRID_VIEWS.map((v) => (
-              <Checkbox
-                key={v}
-                label={t(GRID_VIEW_LABELS[v])}
-                isDisabled={v === view}
-                isSelected={v === view || ticked.includes(v)}
-                onChange={(on) => setTicked((current) => (on ? [...current, v] : current.filter((x) => x !== v)))}
-              />
-            ))}
-          </div>
-        </SettingRow>
-          </>
-        )}
         <LayoutGroup on={narrow}>
-        {(view !== 'table' || otherViews.length > 0) && (
-          <div className="py-5">
-            <RecordSlotsEditor meta={meta} params={params} />
-          </div>
-        )}
         <SettingRow title={t('Row numbers')} hint={t('A # column counting rows.')}>
           <Toggle aria-label={t('Row numbers')} label={rowNumbers ? t('Shown') : t('Hidden')} isSelected={rowNumbers} onChange={setRowNumbers} />
         </SettingRow>

@@ -4,11 +4,11 @@ import { ApiError } from '../lib/api';
 import { GridFilters, type Filters } from './GridFilters';
 import { dataApi, type DataRow } from '../lib/dataApi';
 import { Alert } from '../components/ui';
-import { Modal } from '../components/Modal';
 import { Button } from '@/components/base/buttons/button';
-import { FormView } from './FormView';
 import { primaryKey, title, useLookup, type MetaDef } from './definitions';
 import { addDays, parseLocal, swatchFor, ymd, type Swatch } from './palette';
+import { useRecordActions } from './recordActions';
+import { iconOf } from './GridView';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { LogoLoader } from '../components/LogoLoader';
@@ -19,6 +19,7 @@ const DAY_MS = 86_400_000;
 
 interface Task {
   key: string;
+  row: DataRow;
   name: string;
   detail: string;
   start: Date;
@@ -47,7 +48,8 @@ function place(from: Date, start: Date, end: Date) {
  * A gantt meta as a timeline of bars, WEEKS wide. json_config names the start_field,
  * end_field, title_field, and optionally progress_field (0-100), group_field (rows are
  * grouped by it, through its lookup if it has one), detail_field (shown under the title)
- * and color_field with colors. The meta's ref_meta is the form used to add and edit tasks.
+ * and color_field, whose value is the bar's colour itself (red, fe9a00…; e.g. a CASE … END AS
+ * color in the query; anything else is grey). The meta's ref_meta is the form used to add and edit tasks.
  */
 /** scope: exact values every record has and new ones get; initialFilters: what the filters start at. */
 export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?: Filters; initialFilters?: Filters }) {
@@ -63,9 +65,6 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
   const detailField = field('detail_field');
   const colorField = field('color_field');
   const key = primaryKey(params);
-  const formId = meta.ref_meta_id;
-  // json_config.item_label names one bar, e.g. "course".
-  const item = field('item_label', t('task'))!;
 
   const groupParam = params.find((p) => p.field_path === groupField);
   const groupOptions = useLookup(groupParam);
@@ -77,13 +76,24 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
   const [rows, setRows] = useState<DataRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // undefined: closed, null: adding, otherwise the id being edited.
-  const [editing, setEditing] = useState<string | null | undefined>(undefined);
   // Filters: the params marked is_criteria, picked the way the form picks them.
   const filterParams = useMemo(() => params.filter((p) => p.is_criteria && p.data_type !== 'detail' && p.data_type !== 'subgrid'), [params]);
   const [filters, setFilters] = useState<Filters>(() => initialFilters ?? {});
   const [showFilters, setShowFilters] = useState(() => !!initialFilters);
   const filterKey = JSON.stringify([filters, scope]);
+  // Its buttons (meta_actions) and drilldown, as a grid has them.
+  const actions = useRecordActions({
+    meta,
+    params,
+    scope,
+    nameOf: (row) => (titleField ? String(row[titleField] ?? '') : ''),
+    onChanged: () => setReload((n) => n + 1),
+    onError: setError,
+    // A new task starts today and runs the week.
+    addDefaults: () => (startField ? { [startField]: ymd(today), ...(endField && endField !== startField ? { [endField]: ymd(addDays(today, 4)) } : {}) } : {}),
+  });
+  /** A bar opens its drilldown, else its Edit button's form. */
+  const open = (task: Task) => void actions.openRecord(task.row);
 
   useEffect(() => {
     if (!startField) return;
@@ -113,17 +123,18 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
       const group = map.get(groupValue) ?? { label: labels.get(groupValue) ?? (groupValue || t("No group")), tasks: [] };
       group.tasks.push({
         key: String(row[key]),
+        row,
         name: String(row[titleField!] ?? t('Untitled')),
         detail: detailField && row[detailField] != null ? String(row[detailField]) : '',
         start,
         end: end < start ? start : end,
         progress: Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : null,
-        swatch: swatchFor(config.colors, colorField ? row[colorField] : null),
+        swatch: swatchFor(null, colorField ? row[colorField] : null),
       });
       map.set(groupValue, group);
     }
     return [...map.values()];
-  }, [rows, groupOptions, startField, endField, progressField, groupField, titleField, detailField, colorField, config.colors, key]);
+  }, [rows, groupOptions, startField, endField, progressField, groupField, titleField, detailField, colorField, key]);
 
   if (!startField) return <Alert>{t('"{name}" doesn\'t say which field holds the start date. Set start_field in its config.', { name: meta.name })}</Alert>;
 
@@ -162,11 +173,11 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
                 {Object.keys(filters).length ? t('Filters ({count})', { count: Object.keys(filters).length }) : t("Filters")}
               </Button>
             )}
-            {formId && (
-              <Button size="sm" iconLeading={Plus} onPress={() => setEditing(null)} className="ml-auto sm:ml-2">
-                {t('Add {item}', { item })}
+            {actions.toolbar.map((a) => (
+              <Button key={a.id} size="sm" color={a.action === 'add' ? 'primary' : 'secondary'} iconLeading={a.action === 'add' ? Plus : iconOf(a)} onPress={() => actions.run(a)}>
+                {a.label}
               </Button>
-            )}
+            ))}
           </div>
         </div>
 
@@ -203,7 +214,7 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
               </div>
 
               {groups.map((g) => (
-                <GroupRows key={g.label} group={g} from={from} showHeader={!!groupField} onOpen={formId ? setEditing : undefined} />
+                <GroupRows key={g.label} group={g} from={from} showHeader={!!groupField} onOpen={actions.canOpen ? open : undefined} onMenu={actions.hasMenu ? actions.openMenu : undefined} />
               ))}
 
               {!groups.length && (
@@ -217,28 +228,14 @@ export function GanttView({ def, scope, initialFilters }: { def: MetaDef; scope?
         </div>
       </div>
 
-      {editing !== undefined && formId && (
-        <Modal title={editing ? t('Edit {item}', { item }) : t('New {item}', { item })} onClose={() => setEditing(undefined)} size="lg">
-          <FormView
-            metaId={formId}
-            recordId={editing}
-            fixed={scope}
-            defaults={editing ? undefined : { [startField]: ymd(today), ...(endField && endField !== startField ? { [endField]: ymd(addDays(today, 4)) } : {}) }}
-            embedded
-            onCancel={() => setEditing(undefined)}
-            onSaved={() => {
-              setEditing(undefined);
-              setReload((n) => n + 1);
-            }}
-          />
-        </Modal>
-      )}
+      {actions.element}
+
     </>
   );
 }
 
-/** One group: a header with a summary bar over all its tasks, then a row per task. */
-function GroupRows({ group, from, showHeader, onOpen }: { group: Group; from: Date; showHeader: boolean; onOpen?: (key: string) => void }) {
+/** One group: a header with a summary bar over all its tasks, then a row per task. onMenu: a task's right-click menu. */
+function GroupRows({ group, from, showHeader, onOpen, onMenu }: { group: Group; from: Date; showHeader: boolean; onOpen?: (task: Task) => void; onMenu?: (e: React.MouseEvent, row: DataRow) => void }) {
   const first = new Date(Math.min(...group.tasks.map((entry) => entry.start.getTime())));
   const last = new Date(Math.max(...group.tasks.map((entry) => entry.end.getTime())));
   const summary = place(from, first, last);
@@ -265,8 +262,9 @@ function GroupRows({ group, from, showHeader, onOpen }: { group: Group; from: Da
             <div className="sticky left-0 z-20 flex h-full w-48 shrink-0 items-center border-r border-secondary bg-primary px-4 sm:w-60">
               <button
                 type="button"
-                disabled={!onOpen}
-                onClick={() => onOpen?.(entry.key)}
+                disabled={!onOpen && !onMenu}
+                onClick={() => onOpen?.(entry)}
+                onContextMenu={onMenu ? (e) => onMenu(e, entry.row) : undefined}
                 className="min-w-0 flex-1 rounded-md text-left outline-focus-ring focus-visible:outline-2 enabled:hover:text-brand-secondary"
               >
                 <span className={`block truncate text-sm font-medium text-primary ${showHeader ? 'pl-3' : ''}`}>{entry.name}</span>
@@ -279,8 +277,9 @@ function GroupRows({ group, from, showHeader, onOpen }: { group: Group; from: Da
               {at && (
                 <button
                   type="button"
-                  disabled={!onOpen}
-                  onClick={() => onOpen?.(entry.key)}
+                  disabled={!onOpen && !onMenu}
+                  onClick={() => onOpen?.(entry)}
+                  onContextMenu={onMenu ? (e) => onMenu(e, entry.row) : undefined}
                   title={`${entry.name}: ${when}${done}`}
                   aria-label={`${entry.name}, ${when}${done}`}
                   className={`absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded-md ring-1 ring-inset outline-focus-ring focus-visible:outline-2 ${entry.swatch.track}`}

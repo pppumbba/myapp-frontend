@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
+import { CodeEditor } from '@/components/CodeEditor';
 import { metaApi, type AddedColumns, type Meta, type MetaOption, type MetaParam, type MetaParamInput } from '../../lib/metaApi';
 import { CornerDownRight, Edit01, Grid01, Link01, List, Plus, Trash01 } from '@untitledui/icons';
 import { Alert, IconAction } from '../../components/ui';
@@ -335,12 +336,12 @@ export function FormulaInput({ value, error, onChange }: { value: string; error?
     }
   }
   return (
-    <TextArea
+    <CodeEditor
+      language="js"
       label={t("Formula")}
       rows={2}
       value={value}
       onChange={onChange}
-      textAreaClassName="font-mono text-sm"
       placeholder="quantity * unit_price"
       isInvalid={!!(error || problem)}
       isOptional
@@ -988,7 +989,12 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
                   <Toggle label={t("Primary key")} tooltip={t("Identifies each record.")} isSelected={form.is_primary} onChange={(v) => set('is_primary', v)} />
                 )}
                 {shows('is_label', 'is_label') && (
-                  <Toggle label={t("Names the record")} tooltip={t("Shown for a record in lookups and pickers.")} isSelected={form.is_label} onChange={(v) => set('is_label', v)} />
+                  typeCode === 'excel_import' ? (
+                    // On an import, is_label marks the columns that match the record a row updates.
+                    <Toggle label={t("Matches records")} tooltip={t("When updating, a file row updates the record with the same values in these columns.")} isSelected={form.is_label} onChange={(v) => set('is_label', v)} />
+                  ) : (
+                    <Toggle label={t("Names the record")} tooltip={t("Shown for a record in lookups and pickers.")} isSelected={form.is_label} onChange={(v) => set('is_label', v)} />
+                  )
                 )}
                 {shows('is_parent', 'is_parent') && (
                   <Toggle label={t("Parent of the record")} tooltip={t("Holds the id of the record it sits under, in the same table (e.g. parent_id): grids show the records as a tree.")} isSelected={form.is_parent} onChange={(v) => set('is_parent', v)} />
@@ -1008,14 +1014,14 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
                   />
                 )}
               </div>
-              <TextArea
+              <CodeEditor
+                language="json"
                 label={t("Config (JSON)")}
                 isOptional
                 tooltip={t("Everything without its own box here: list options, a subgrid's params, autonumber rules, layout group, sizes. Must be valid JSON.")}
                 rows={4}
                 value={form.json_config}
                 onChange={(v) => set('json_config', v)}
-                textAreaClassName="font-mono text-sm"
                 placeholder={configHint(form.data_type, meta.type?.code)}
                 isInvalid={!!fe('json_config')}
                 hint={fe('json_config')}

@@ -16,33 +16,6 @@ export interface Tag {
   metas_count?: number;
 }
 
-/** How a grid can show its records as widgets (json_config.view), and where a column sits on one. */
-export const RECORD_LOOKS = ["cards", "inline", "tiles"] as const;
-export type RecordLook = (typeof RECORD_LOOKS)[number];
-export const GRID_VIEWS = ["table", ...RECORD_LOOKS] as const;
-export type GridViewName = (typeof GRID_VIEWS)[number];
-export const GRID_VIEW_LABELS: Record<GridViewName, string> = {
-  table: "Table",
-  cards: "Cards",
-  inline: "Inline cards",
-  tiles: "Tiles",
-};
-/** The view a grid opens in (json_config.view). */
-export const gridViewOf = (
-  config?: Record<string, unknown> | null,
-): GridViewName => GRID_VIEWS.find((v) => v === config?.view) ?? "table";
-/** What a grid's view buttons offer: its own view and those in json_config.view_buttons; none when that leaves only one. */
-export function gridViewButtons(
-  config?: Record<string, unknown> | null,
-): GridViewName[] {
-  const chosen: unknown[] = Array.isArray(config?.view_buttons)
-    ? config.view_buttons
-    : [];
-  const views = GRID_VIEWS.filter(
-    (v) => v === gridViewOf(config) || chosen.includes(v),
-  );
-  return views.length > 1 ? views : [];
-}
 /** Page sizes a builder can offer on a grid (json_config.page_sizes); the backend allows the same. */
 export const PAGE_SIZE_CHOICES = [10, 20, 25, 50, 100, 200, 500] as const;
 export const DEFAULT_PAGE_SIZES = [10, 25, 50, 100];
@@ -72,15 +45,11 @@ export function gridPagingOf(config?: Record<string, unknown> | null): {
     ? { paged: false, sizes: [NO_PAGES_MAX], size: NO_PAGES_MAX }
     : { paged: true, sizes, size };
 }
-export const RECORD_SLOTS = [
-  "image",
-  "title",
-  "subtitle",
-  "badge",
-  "body",
-  "footer",
-] as const;
-export type RecordSlot = (typeof RECORD_SLOTS)[number];
+/** meta_params.position: a gantt's or calendar's fields (backend MetaParam::POSITIONS). */
+export const FIELD_POSITIONS = ['start', 'end', 'title', 'group', 'detail', 'color', 'progress', 'duration', 'legend', 'row', 'column', 'value', 'weight'] as const;
+/** The positions a gantt's fields take (a calendar's are picked in its Calendar settings). */
+export const GANTT_POSITIONS: FieldPosition[] = ['start', 'end', 'title', 'group', 'detail', 'color', 'progress'];
+export type FieldPosition = (typeof FIELD_POSITIONS)[number];
 
 export const TAG_COLORS = [
   "gray",
@@ -198,7 +167,8 @@ export interface MetaParam {
   /** Holds the id of the record's parent in the same table: a grid shows its records as a tree. */
   is_parent?: boolean;
   /** Where this field sits when the grid shows its records as widgets. */
-  widget_position?: RecordSlot | null;
+  /** What the field is to its meta: a gantt's start, end, title… One field each. */
+  position?: FieldPosition | null;
   /** A lookup: the looked-up record's field it shows (empty: that meta's is_label field, else name). */
   display_field: string | null;
   /** A lookup: the looked-up record's field it stores (empty: id). */

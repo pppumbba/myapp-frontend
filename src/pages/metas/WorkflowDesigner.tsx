@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Globe01, HelpCircle, Plus } from '@untitledui/icons';
+import { CodeEditor } from '@/components/CodeEditor';
 import { createPortal } from 'react-dom';
 import { InspectorSection, InspectorTabs } from '../studio/StudioInspector';
 import { ComboField } from '../../components/ComboField';
@@ -1361,12 +1362,12 @@ function TransitionEditor({
       <form onSubmit={onSubmit} className="modal-split space-y-4">
         <div className="modal-scroll space-y-5">
           {(save.error || remove.error) && <Alert>{save.error ?? remove.error}</Alert>}
-          <TextArea
+          <CodeEditor
+            language="js"
             label={t("Criteria")}
             rows={2}
             value={criteria}
             onChange={setCriteria}
-            textAreaClassName="font-mono text-sm"
             placeholder={"totalAmount > 100000 && sessionUserId == createdUserId"}
             isInvalid={!!save.fe('criteria')}
             hint={save.fe('criteria')}
@@ -1547,12 +1548,12 @@ function TransitionPanel({
   return (
     <div className="space-y-5">
       {(save.error || remove.error) && <Alert>{save.error ?? remove.error}</Alert>}
-      <TextArea
+      <CodeEditor
+        language="js"
         label={t('Criteria')}
         rows={3}
         value={criteria}
         onChange={setCriteria}
-        textAreaClassName="font-mono text-sm"
         placeholder={'totalAmount > 100000 && sessionUserId == createdUserId'}
         isInvalid={!!save.fe('criteria')}
         hint={save.fe('criteria')}

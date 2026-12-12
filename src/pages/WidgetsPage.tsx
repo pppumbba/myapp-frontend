@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Copy01, Edit01, LayoutAlt01, Plus, Trash01 } from '@untitledui/icons';
+import { CodeEditor } from '@/components/CodeEditor';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { pageApi, propValues, type Widget, type WidgetInput, type WidgetProp } from '../lib/pageApi';
@@ -284,12 +285,12 @@ function WidgetModal({
               </div>
               {fe('props') && <p className="text-sm text-error-primary">{fe('props')}</p>}
               {asJson || props === null ? (
-                <TextArea
+                <CodeEditor
+                  language="json"
                   label={t("Props")}
                   rows={12}
                   value={form.props}
                   onChange={(v) => set('props', v)}
-                  textAreaClassName="font-mono text-xs"
                   isInvalid={props === null}
                   hint={props === null ? t("Not valid JSON yet.") : t("A list of { key, label, type, default }.")}
                 />

@@ -78,7 +78,7 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
     return () => {
       live = false;
     };
-  }, [meta.id, meta.table_name, meta.query_string]);
+  }, [meta.id, meta.table_name, meta.query_string, meta.ref_meta_id]);
 
   const set = (patch: Partial<ChartConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const type = config.type ?? 'column';
@@ -114,7 +114,7 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
   if (columnsError) {
     return (
       <Panel bare={narrow}>
-        <Alert>{`${columnsError} ${narrow ? t("Set the chart's table or query in Data source.") : t("Set the chart's table or query with Edit above.")}`}</Alert>
+        <Alert>{`${columnsError} ${narrow ? t("Set the chart's table, query or query meta in Data source.") : t("Set the chart's table or query with Edit above.")}`}</Alert>
       </Panel>
     );
   }
@@ -260,7 +260,7 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
                   </Group>
                 )}
 
-                <Group title={t('Only rows where')} hint={t('All of these must hold.')}>
+                <Group title={t('Only rows where')} hint={t('All of these must hold. The value is where it starts: people viewing the chart can change it.')}>
                   {(config.filters ?? []).map((f, i) => {
                     const update = (patch: Partial<typeof f>) => set({ filters: config.filters!.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
                     const noValue = f.op === 'empty' || f.op === 'not_empty';
@@ -276,8 +276,9 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
                         />
                         <IconAction icon={Trash01} danger label={t('Remove filter {n}', { n: i + 1 })} className="mt-1" onPress={() => set({ filters: config.filters!.filter((_, j) => j !== i) })} />
                         {!noValue && (
-                          <div className="col-span-2">
+                          <div className="col-span-2 grid grid-cols-2 gap-2">
                             <Input aria-label={t('Filter {n}: value', { n: i + 1 })} size="sm" placeholder={t('Value')} value={String(f.value ?? '')} onChange={(value) => update({ value })} />
+                            <Input aria-label={t('Filter {n}: label', { n: i + 1 })} size="sm" placeholder={t('Label (shown to people)')} value={f.label ?? ''} onChange={(label) => update({ label: label || null })} />
                           </div>
                         )}
                       </div>

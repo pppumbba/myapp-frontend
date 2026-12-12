@@ -11,7 +11,6 @@ import { dataApi, type DataRow } from '../lib/dataApi';
 import { Alert } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { Button } from '@/components/base/buttons/button';
-import { FormView } from './FormView';
 import { optionsOf, primaryKey, title, useLookup, useMetaDef, visibleParams, type MetaDef } from './definitions';
 import { ColumnValue } from './Cell';
 import type { MetaParam } from '../lib/metaApi';
@@ -20,6 +19,8 @@ import { CalendarTimeGrid, weekStart, type CalGroup } from './CalendarTimeGrid';
 import { SlidingButtonGroup } from '@/components/base/button-group/sliding-button-group';
 import { t } from '@/i18n';
 import { LogoLoader } from '../components/LogoLoader';
+import { useRecordActions } from './recordActions';
+import { iconOf } from './GridView';
 
 type View = 'month' | 'week' | 'day';
 const VIEWS: View[] = ['month', 'week', 'day'];
@@ -49,7 +50,8 @@ const label = (e: CalEvent, day: Date) =>
 
 /**
  * A calendar meta as a month view. json_config names the start_field, end_field, title_field
- * and color_field (with colors: value -> palette name). The meta's ref_meta is the form used
+ * and color_field, whose value is the colour itself (red, fe9a00…; e.g. a CASE … END AS color in
+ * the query; anything else is grey). The meta's ref_meta is the form used
  * to add and edit events; without one the calendar is read-only.
  */
 /** scope: exact values every record has and new ones get; initialFilters: what the filters start at. */
@@ -61,11 +63,7 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
   const endField = field('end_field');
   const titleField = field('title_field', params.find((p) => p.is_show && !p.is_primary && p.data_type === 'string')?.field_path);
   const colorField = field('color_field');
-  const colors = config.colors;
   const key = primaryKey(params);
-  const formId = meta.ref_meta_id;
-  // json_config.item_label names one entry, e.g. "class".
-  const item = field('item_label', t('event'))!;
 
   const today = useMemo(() => new Date(new Date().setHours(0, 0, 0, 0)), []);
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -75,15 +73,29 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
     setView(next);
     localStorage.setItem(viewKey(meta.id), next);
   };
-  // Where a record added from the week or day view starts (a pressed slot).
-  const [addAt, setAddAt] = useState<Date | null>(null);
-  // And whose row it was pressed in (e.g. a stylist), filled in on the new record.
-  const [addGroup, setAddGroup] = useState<string | undefined>(undefined);
   const [rows, setRows] = useState<DataRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // undefined: closed, null: adding, otherwise the id being edited.
-  const [editing, setEditing] = useState<string | null | undefined>(undefined);
+  // Its buttons (meta_actions) and drilldown, as a grid has them.
+  const actions = useRecordActions({
+    meta,
+    params,
+    scope,
+    nameOf: (row) => (titleField ? String(row[titleField] ?? '') : ''),
+    onChanged: () => setReload((n) => n + 1),
+    onError: setError,
+    // A new record starts on the picked day, 9 to 10.
+    addDefaults: () => (startField ? { [startField]: `${ymd(selected)}T09:00`, ...(endField ? { [endField]: `${ymd(selected)}T10:00` } : {}) } : {}),
+  });
+  // Records are changed through the Edit button's form: dragging and resizing save through it.
+  const formId = actions.editForm;
+  /** A record opens its drilldown, else its Edit button's form. */
+  const openEvent = (id: string) => {
+    const row = rows?.find((r) => String(r[key]) === id);
+    if (row) actions.openRecord(row);
+  };
+  const canOpen = actions.canOpen;
+  const menuOf = (row: DataRow) => (actions.hasMenu ? (e: React.MouseEvent) => actions.openMenu(e, row) : undefined);
   // The days whose records are open in a modal, every column shown: one day, or a dragged range.
   const [dayOpen, setDayOpen] = useState<{ from: Date; to: Date } | null>(null);
   // A drag across days: where it started and the day under the pointer now.
@@ -160,7 +172,7 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
         title: String(row[titleField!] ?? t('Untitled')),
         start,
         end,
-        swatch: swatchFor(colors, colorField ? row[colorField] : null),
+        swatch: swatchFor(null, colorField ? row[colorField] : null),
         row,
       };
       const last = end && end > start ? end : start;
@@ -171,38 +183,26 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
       }
     }
     return map;
-  }, [rows, startField, endField, titleField, colorField, colors, key]);
+  }, [rows, startField, endField, titleField, colorField, key]);
 
-  // The colour key: each value json_config.colors gives a colour, named as the field's options name it.
-  // When the field holds colours itself (a CASE … END AS color in the query), each colour on screen
-  // is named by the values of json_config.legend_field it goes with (e.g. the status).
+  // The colour key: each colour on screen (the colour field's values) named by the values of
+  // json_config.legend_field it goes with (e.g. the status).
   const legendField = field('legend_field');
   const legend = useMemo(() => {
-    if (!colorField) return [];
-    const map = colors && typeof colors === 'object' ? (colors as Record<string, unknown>) : {};
-    const namesOf = (path: string) => {
-      const param = params.find((p) => p.field_path === path);
-      const named = new Map((param ? (optionsOf(param) ?? []) : []).map((o) => [o.id, o.label]));
-      return (value: string) => valueLabel(named.get(value) ?? value);
-    };
-    const colorName = namesOf(colorField);
-    const entries = Object.keys(map).map((value) => ({ value, label: colorName(value), swatch: swatchFor(map, value) }));
-    if (legendField) {
-      const legendName = namesOf(legendField);
-      const byColor = new Map<string, Set<string>>();
-      for (const row of rows ?? []) {
-        const value = row[colorField];
-        const color = String(value ?? '') in map ? null : directColor(value);
-        if (!color) continue;
-        const names = byColor.get(color) ?? new Set<string>();
-        const name = row[legendField];
-        if (name !== null && name !== undefined && name !== '') names.add(legendName(String(name)));
-        byColor.set(color, names);
-      }
-      for (const [color, names] of byColor) entries.push({ value: color, label: [...names].join(', ') || color, swatch: swatchFor(null, color) });
+    if (!colorField || !legendField) return [];
+    const param = params.find((p) => p.field_path === legendField);
+    const named = new Map((param ? (optionsOf(param) ?? []) : []).map((o) => [o.id, o.label]));
+    const byColor = new Map<string, Set<string>>();
+    for (const row of rows ?? []) {
+      const color = directColor(row[colorField]);
+      if (!color) continue;
+      const names = byColor.get(color) ?? new Set<string>();
+      const name = row[legendField];
+      if (name !== null && name !== undefined && name !== '') names.add(valueLabel(named.get(String(name)) ?? String(name)));
+      byColor.set(color, names);
     }
-    return entries;
-  }, [colorField, colors, params, legendField, rows]);
+    return [...byColor].map(([color, names]) => ({ value: color, label: [...names].join(', ') || color, swatch: swatchFor(null, color) }));
+  }, [colorField, params, legendField, rows]);
 
   const groups = useMemo<CalGroup[] | undefined>(() => {
     if (!groupField) return undefined;
@@ -242,12 +242,16 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
     setSelected(today);
   };
   const agenda = byDay.get(ymd(selected)) ?? [];
-  /** Opens the form for a new record on the picked day (9 am), not at a slot pressed before. */
-  const addNew = () => {
-    setAddAt(null);
-    setAddGroup(undefined);
-    setEditing(null);
-  };
+  /** Opens the Add button's form for a new record on the picked day (9 am). */
+  const addNew = () => actions.add && actions.run(actions.add);
+  /** Opens the Add button's form for a new record at a pressed slot (an hour long), in its row (e.g. a stylist). */
+  const addAt = (start: Date, group?: string) =>
+    actions.add &&
+    actions.run(actions.add, undefined, {
+      [startField!]: inputStamp(start),
+      ...(endField ? { [endField]: inputStamp(new Date(start.getTime() + 3600000)) } : {}),
+      ...(groupField && group ? { [groupField]: group } : {}),
+    });
   const pick = (from: Date, to: Date = from) => {
     const [a, b] = from <= to ? [from, to] : [to, from];
     setSelected(a);
@@ -318,7 +322,7 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
     };
     const up = (e: PointerEvent) => {
       stop();
-      if (!dragging) return setEditing(event.key);
+      if (!dragging) return openEvent(event.key);
       const to = dayUnder(e.clientX, e.clientY);
       if (to && ymd(to) !== ymd(from)) void moveEvent(event, Math.round((to.getTime() - from.getTime()) / 86400000));
     };
@@ -491,20 +495,11 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
                   {applied ? t('Filters ({count})', { count: applied }) : t('Filters')}
                 </Button>
               ))}
-            {formId && (
-              <Button
-                size="sm"
-                iconLeading={Plus}
-                onPress={() => {
-                  setAddAt(null);
-                  setAddGroup(undefined);
-                  setEditing(null);
-                }}
-                className="ml-auto sm:ml-2"
-              >
-                {t('Add {item}', { item })}
+            {actions.toolbar.map((a) => (
+              <Button key={a.id} size="sm" color={a.action === 'add' ? 'primary' : 'secondary'} iconLeading={a.action === 'add' ? Plus : iconOf(a)} onPress={() => actions.run(a)}>
+                {a.label}
               </Button>
-            )}
+            ))}
           </div>
         </div>
         {legend.length > 0 && (
@@ -574,10 +569,11 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
                     <li key={e.key}>
                       <button style={e.swatch.style}
                         type="button"
-                        disabled={!formId}
+                        disabled={!canOpen && !actions.hasMenu}
                         onPointerDown={(ev) => pressChip(ev, e, day)}
-                        // The keyboard way in; a pointer press is handled above.
-                        onClick={(ev) => ev.detail === 0 && setEditing(e.key)}
+                        // The keyboard way in; a pointer press is handled above (when it can be dragged).
+                        onClick={(ev) => (ev.detail === 0 || !formId) && openEvent(e.key)}
+                        onContextMenu={menuOf(e.row)}
                         title={e.title}
                         className={`group/chip relative block w-full touch-pan-y truncate rounded-md ${resizeBy ? 'pr-2.5' : ''} ${formId ? 'cursor-grab active:cursor-grabbing' : ''} ${moving?.event.key === e.key ? 'opacity-40' : ''} px-1.5 py-0.5 text-left text-xs font-medium ring-1 ring-inset outline-focus-ring focus-visible:outline-2 ${e.swatch.chip}`}
                       >
@@ -615,7 +611,7 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
             <h3 className="text-md font-semibold text-primary">
               {selected.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
             </h3>
-            {formId && (
+            {actions.add && (
               <Button size="sm" color="link-color" iconLeading={Plus} onPress={addNew}>
                 {t('Add on this day')}
               </Button>
@@ -627,8 +623,9 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
                 <li key={e.key}>
                   <button
                     type="button"
-                    disabled={!formId}
-                    onClick={() => setEditing(e.key)}
+                    disabled={!canOpen && !actions.hasMenu}
+                    onClick={() => openEvent(e.key)}
+                    onContextMenu={menuOf(e.row)}
                     className="flex w-full items-center gap-3 rounded-md py-2.5 text-left outline-focus-ring enabled:hover:bg-primary_hover focus-visible:outline-2"
                   >
                     <span style={e.swatch.style} className={`size-2.5 shrink-0 rounded-full ${e.swatch.dot}`} aria-hidden="true" />
@@ -650,12 +647,11 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
             today={today}
             editable={!!formId}
             resizable={!!resizeBy}
-            onOpen={setEditing}
+            onOpen={openEvent}
+            onMenu={actions.hasMenu ? (ev, e) => actions.openMenu(ev, e.row) : undefined}
             onAdd={(start, group) => {
               setSelected(new Date(start.getFullYear(), start.getMonth(), start.getDate()));
-              setAddAt(start);
-              setAddGroup(group || undefined);
-              setEditing(null);
+              addAt(start, group || undefined);
             }}
             onPickDay={(day) => {
               setSelected(day);
@@ -671,6 +667,8 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
         )}
       </div>
       </div>
+
+      {actions.element}
 
       {moving && (
         <div
@@ -694,15 +692,15 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
             events={dayRows}
             loading={!rows}
             onOpen={
-              formId
+              canOpen
                 ? (id) => {
                     setDayOpen(null);
-                    setEditing(id);
+                    openEvent(id);
                   }
                 : undefined
             }
           />
-          {formId && (
+          {actions.add && (
             <div className="mt-4 flex justify-end">
               <Button
                 size="sm"
@@ -719,32 +717,6 @@ export function CalendarView({ def, scope, initialFilters }: { def: MetaDef; sco
         </Modal>
       )}
 
-      {editing !== undefined && formId && (
-        <Modal title={editing ? t('Edit {item}', { item }) : t('New {item}', { item })} onClose={() => setEditing(undefined)} size="lg">
-          <FormView
-            metaId={formId}
-            recordId={editing}
-            fixed={scope}
-            defaults={
-              editing
-                ? undefined
-                : addAt
-                  ? {
-                      [startField]: inputStamp(addAt),
-                      ...(endField ? { [endField]: inputStamp(new Date(addAt.getTime() + 3600000)) } : {}),
-                      ...(groupField && addGroup ? { [groupField]: addGroup } : {}),
-                    }
-                  : { [startField]: `${ymd(selected)}T09:00`, ...(endField ? { [endField]: `${ymd(selected)}T10:00` } : {}) }
-            }
-            embedded
-            onCancel={() => setEditing(undefined)}
-            onSaved={() => {
-              setEditing(undefined);
-              setReload((n) => n + 1);
-            }}
-          />
-        </Modal>
-      )}
     </>
   );
 }

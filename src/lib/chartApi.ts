@@ -16,7 +16,8 @@ export interface ChartConfig {
   measures?: { agg: Aggregate; column?: string | null; label?: string | null }[];
   /** A column whose values become the series. */
   split?: string | null;
-  filters?: { column: string; op: FilterOp; value?: string | number | null }[];
+  /** Whoever views the chart may change a filter's value; this one is the default. */
+  filters?: { column: string; op: FilterOp; value?: string | number | null; label?: string | null }[];
   /** The date column a dashboard's date range applies to. */
   date_field?: string | null;
   sort?: 'value' | 'label' | null;
@@ -46,6 +47,17 @@ export interface ChartData {
   /** Some groups or series were left out (see limit). */
   truncated: boolean;
   kpi?: { value: number | null; previous: number | null };
+  /** The chart's filters: value the default, current what this load used (null: dropped). */
+  filters?: ChartFilter[];
+}
+
+export interface ChartFilter {
+  column: string;
+  label: string;
+  op: FilterOp;
+  value: string | number | null;
+  current: string | number | null;
+  kind: ChartColumn['kind'];
 }
 
 export interface ChartColumn {
@@ -59,14 +71,17 @@ export interface DateRange {
   to?: string;
 }
 
-const range = (r: DateRange) => {
-  const q = new URLSearchParams(Object.entries(r).filter(([, v]) => v) as [string, string][]).toString();
-  return q ? `?${q}` : '';
+/** The query string: the date range, and filter[column]=value for each filter value the viewer changed. */
+const range = (r: DateRange, filters: Record<string, string> = {}) => {
+  const q = new URLSearchParams(Object.entries(r).filter(([, v]) => v) as [string, string][]);
+  for (const [column, value] of Object.entries(filters)) q.append(`filter[${column}]`, value);
+  const s = q.toString();
+  return s ? `?${s}` : '';
 };
 
 /** Chart metas: their numbers, and for the builder previews and columns (backend: ChartController). */
 export const chartApi = {
-  data: (metaId: number, r: DateRange = {}) => api<ChartData>(`/metas/${metaId}/chart${range(r)}`),
+  data: (metaId: number, r: DateRange = {}, filters: Record<string, string> = {}) => api<ChartData>(`/metas/${metaId}/chart${range(r, filters)}`),
   preview: (metaId: number, config: ChartConfig, r: DateRange = {}) =>
     api<ChartData>(`/metas/${metaId}/chart/preview`, { method: 'POST', body: JSON.stringify({ config, ...r }) }),
   columns: (metaId: number) => api<ChartColumn[]>(`/metas/${metaId}/columns`),

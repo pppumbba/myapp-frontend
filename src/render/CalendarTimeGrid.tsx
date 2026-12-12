@@ -112,6 +112,7 @@ export function CalendarTimeGrid({
   editable,
   resizable,
   onOpen,
+  onMenu,
   onAdd,
   onPickDay,
   onMove,
@@ -127,6 +128,8 @@ export function CalendarTimeGrid({
   editable: boolean;
   resizable: boolean;
   onOpen: (key: string) => void;
+  /** A record's right-click menu (its drilldown and buttons). */
+  onMenu?: (ev: React.MouseEvent, event: CalEvent) => void;
   /** group: the row pressed, when the day view has group rows. */
   onAdd: (start: Date, group?: string) => void;
   onPickDay: (day: Date) => void;
@@ -337,6 +340,7 @@ export function CalendarTimeGrid({
                 key={e.key}
                 type="button"
                 onClick={() => onOpen(e.key)}
+                onContextMenu={onMenu ? (ev) => onMenu(ev, e) : undefined}
                 title={e.title}
                 className={`max-w-60 truncate rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset outline-focus-ring focus-visible:outline-2 ${e.swatch.chip}`}
               >
@@ -388,6 +392,7 @@ export function CalendarTimeGrid({
                         tabIndex={0}
                         aria-label={`${clock(e.start)} – ${clock(endOf(e))}, ${e.title}`}
                         onPointerDown={(ev) => pressEvent(ev, e)}
+                        onContextMenu={onMenu ? (ev) => onMenu(ev, e) : undefined}
                         onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onOpen(e.key))}
                         title={e.title}
                         style={{ ...e.swatch.style, ...span(e.start, endOf(e)), top: 4 + (laneOf.get(e.key) ?? 0) * lane, height: lane - 4 }}
@@ -467,6 +472,7 @@ export function CalendarTimeGrid({
                   <button style={e.swatch.style}
                     type="button"
                     onClick={() => onOpen(e.key)}
+                    onContextMenu={onMenu ? (ev) => onMenu(ev, e) : undefined}
                     title={e.title}
                     className={`block w-full truncate rounded-md px-1.5 py-0.5 text-left text-xs font-medium ring-1 ring-inset outline-focus-ring focus-visible:outline-2 ${e.swatch.chip}`}
                   >
@@ -515,6 +521,7 @@ export function CalendarTimeGrid({
                     tabIndex={0}
                     aria-label={`${clock(e.start)} – ${clock(endOf(e))}, ${e.title}`}
                     onPointerDown={(ev) => pressEvent(ev, e)}
+                    onContextMenu={onMenu ? (ev) => onMenu(ev, e) : undefined}
                     onKeyDown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), onOpen(e.key))}
                     title={e.title}
                     style={{ ...e.swatch.style, top, height, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }}
