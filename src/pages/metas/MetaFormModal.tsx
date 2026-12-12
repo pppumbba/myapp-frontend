@@ -14,6 +14,8 @@ import { TypeIcon } from '../../components/TypeIcon';
 import { CodeEditor } from '../../components/CodeEditor';
 import { SCRIPT_COLUMNS } from '../../render/formScript';
 import { TagPicker } from './MetaTags';
+import { scriptCompletions, scriptHelpers, useScriptFields } from './scriptFields';
+import { SCRIPT_NAMES } from '../../render/formScript';
 import { SettingRow } from './SettingRow';
 import { usePendingSave } from './PendingSaves';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
@@ -26,86 +28,36 @@ type ScriptColumn = (typeof SCRIPT_COLUMNS)[keyof typeof SCRIPT_COLUMNS];
 
 const NL = '\n';
 
-/** A form's scripts, in the order they are shown, with what each one is for. */
-/** What the picked script is for, and the helpers it can call. */
-function scriptHelp(hint: string) {
-  return (
-    <>
-      {t(hint)} {t('Helpers:')}{' '}
-      <code className="text-xs">
-        {t(
-          'get(f) set(f, v) values sum(detail, fn|field) lines(detail) setLine(detail, i, f, v) removeLine(detail, i) header.get/set num(v) round(v, digits) today() hide(f) show(f) readonly(f) message(text) error(text) await run(code, params, field?) exec(code, params) fill(code, filter, detail, {lineField: rowField}) await getLookupValue(path, field?) getConfig(code, fallback?) session(path)',
-        )}
-      </code>
-    </>
-  );
-}
-
-const SCRIPTS: { column: ScriptColumn; label: string; hint: string; placeholder: string }[] = [
+/** A form's scripts, in the order they are shown. */
+const SCRIPTS: { column: ScriptColumn; label: string; placeholder: string }[] = [
   {
     column: 'event_expression_string',
     label: 'On change',
-    hint: 'Runs after any field changes. field is the field that changed (empty when a line was added or removed); detail and index say which line, for a field of a line.',
     placeholder: ["if (detail === 'lines') {", "  set('total_amount', round(sum('lines', (l) => num(l.quantity) * num(l.unit_price)), 2));", '}'].join(NL),
   },
   {
     column: 'load_expression_string',
     label: 'On load',
-    hint: 'Runs once the form has its values, before they are shown. mode is "new" or "edit".',
     placeholder: ["if (mode === 'new') set('order_date', today());", "readonly('total_amount');"].join(NL),
   },
   {
     column: 'before_save_expression_string',
     label: 'Before save',
-    hint: "Runs before saving and may change values. error('…') or return false stops the save.",
     placeholder: "if (num(get('total_amount')) <= 0) error('Add at least one line.');",
   },
   {
     column: 'after_save_expression_string',
     label: 'After save',
-    hint: 'Runs after saving; row is the record as saved.',
     placeholder: "message('Saved ' + row.po_number);",
   },
   {
     column: 'var_fnc_expression_string',
     label: 'Variables & functions',
-    hint: 'Shared: every script above can use what is declared here.',
     placeholder: ['const VAT = 0.1;', '', 'function withVat(amount) {', '  return round(num(amount) * (1 + VAT), 2);', '}'].join(NL),
   },
 ];
 
 /** The names a script gets, coloured in the editor. */
-const SCRIPT_NAMES = [
-  'values',
-  'get',
-  'set',
-  'lines',
-  'line',
-  'sum',
-  'setLine',
-  'removeLine',
-  'header',
-  'num',
-  'round',
-  'today',
-  'hide',
-  'show',
-  'readonly',
-  'message',
-  'error',
-  'fill',
-  'session',
-  'run',
-  'exec',
-  'getConfig',
-  'getLookupValue',
-  'field',
-  'value',
-  'detail',
-  'index',
-  'row',
-  'mode',
-];
 
 interface FormState {
   code: string;
@@ -259,6 +211,8 @@ export function MetaFormModal({
   const typeLocked = !!meta?.type_id;
   // SQL, external services, scripts and opening a meta to everyone are for admins only (config/builders.php).
   const { isAdmin, customer } = useAuth();
+  // A form's fields and its lines', listed beside its scripts.
+  const scriptFields = useScriptFields(meta?.id, isAdmin && has('scripts') && typeCode === 'form');
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const fe = (field: string) => fieldErrors[field]?.[0];
@@ -733,10 +687,11 @@ export function MetaFormModal({
                     label={t(sc.label)}
                     value={form.scripts[sc.column]}
                     onChange={(v) => setForm((f) => ({ ...f, scripts: { ...f.scripts, [sc.column]: v } }))}
-                    names={SCRIPT_NAMES}
+                    names={scriptCompletions(SCRIPT_NAMES, sc.column === 'var_fnc_expression_string' ? '' : form.scripts.var_fnc_expression_string)}
+                    fields={scriptFields ? [...scriptFields, scriptHelpers()] : [scriptHelpers()]}
                     placeholder={sc.placeholder}
                     isInvalid={!!fe(sc.column)}
-                    hint={fe(sc.column) ?? scriptHelp(sc.hint)}
+                    hint={fe(sc.column)}
                   />
                 ))}
               </div>,

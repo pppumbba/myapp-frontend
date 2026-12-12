@@ -566,6 +566,7 @@ export function DesignCanvas({
     dropInGroup: mode === "form" ? dropInGroup : undefined,
     moveGroup: mode === "form" ? moveGroup : undefined,
     renameGroup: mode === "form" ? renameGroup : undefined,
+    resize: mode === "form" || mode === "datagrid" ? edit : undefined,
     noButtons: COLUMN_TYPES.includes(meta.type ?? ""),
     canOpen: () => false,
     open: () => undefined,

@@ -23,6 +23,9 @@ import { blankLine, DetailSection, detailPayload, isViewOnly, lineAmount, newLin
 import { applyFormulas, formulaOf } from './formula';
 import { autonumberFields, autonumberOf, detailParams, filledFrom, isOneToOne, optionsOf, primaryKey, title, useDetailTree, useMetaDef, visibleParams } from './definitions';
 import { startValues, toPayload, type Values } from './formValues';
+import { withLookupRows, type LookupRowCache } from './lookupRows';
+import { useDrilldown } from './drilldown';
+import { LookupCriteriaProvider, type LookupCriteria } from './lookupCriteria';
 import { lineChanges, runScript, scriptChanges, scriptsOf, type ScriptContext, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
 import { LookupField } from './LookupField';
 import { FileField } from './FileField';
@@ -174,31 +177,43 @@ export function FormView({
   // Scripts: the form's own, and each line form's (by detail field).
   const scripts = useMemo(() => scriptsOf(def?.meta), [def]);
   const lineScripts = useMemo(() => Object.fromEntries((tree ?? []).map((n) => [n.detail.field_path, scriptsOf(n.def.meta)])), [tree]);
+  // Scripts' call() opens metas as drilldowns do.
+  const drill = useDrilldown();
   // What scripts' fill() and getLookupValue() need: the fields, and how a detail's lines are made from rows.
   const scriptContext = useMemo<ScriptContext>(
     () => ({
       params: def?.params ?? [],
       details: Object.fromEntries((tree ?? []).map((n) => [n.detail.field_path, { params: n.def.params, build: (rows: DataRow[]) => newLines(n, rows) }])),
       record: { key: primaryKey(def?.params ?? []), id: currentId },
+      open: drill ?? undefined,
     }),
-    [def, tree, currentId],
+    [def, tree, currentId, drill],
   );
   // Fields a script hid or made read-only, and what its message() calls said.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [locked, setLocked] = useState<Set<string>>(() => new Set());
   const [notes, setNotes] = useState<string[]>([]);
   // The latest state, for scripts started by an event (state set during it isn't rendered yet).
+  // Fields a script made required or not (required(f, on)), over their settings.
+  const [requiredBy, setRequiredBy] = useState<Record<string, boolean>>({});
+  // What a script keeps lookups to (setLookupCriteria), by path.
+  const [criteria, setCriteria] = useState<LookupCriteria>({});
   const latest = useRef<ScriptState>({ values: {}, lines: {}, hidden, readonly: locked });
   /** The latest event-script run per field, so an older one finishing late is dropped (set). */
   const eventRuns = useRef<Record<string, number>>({});
   /** Fields typed in since their last event script (json_config.event_on 'blur'). */
   const typed = useRef(new Set<string>());
-  latest.current = { values: values ?? {}, lines, hidden, readonly: locked };
+  latest.current = { values: values ?? {}, lines, hidden, readonly: locked, required: requiredBy, lookupCriteria: criteria };
+  /** Whether the form asks for this field: as a script said (required()), else its settings. */
+  const isRequired = (f: MetaParam) => requiredBy[f.field_path] ?? f.is_required;
   const mode: ScriptEvent['mode'] = currentId ? 'edit' : 'new';
   // Ctrl+S saves, Ctrl+Shift+S saves and adds (formShortcuts); what they do is set below, once the form is loaded.
   const formRef = useRef<HTMLFormElement>(null);
   const shortcut = useRef<((kind: FormShortcut) => void) | null>(null);
   useFormShortcuts(formRef, (kind) => shortcut.current?.(kind));
+
+  // Looked-up records asked for so far (getLookupValue's records), each once.
+  const lookupRows = useRef<LookupRowCache>(new Map());
 
   // Why a calculated field's formula failed, by field (shown under it).
   const [formulaErrors, setFormulaErrors] = useState<Record<string, string>>({});
@@ -219,6 +234,8 @@ export function FormView({
     setLines(state.lines);
     setHidden(state.hidden);
     setLocked(state.readonly);
+    setRequiredBy(state.required ?? {});
+    setCriteria((c) => (JSON.stringify(c) === JSON.stringify(state.lookupCriteria ?? {}) ? c : (state.lookupCriteria ?? {})));
   }
 
   /**
@@ -271,9 +288,15 @@ export function FormView({
       : fill ? dataApi.fill(fill.metaId, fill.params) : Promise.resolve({});
     const fail = (err: unknown) => live && setLoadError(err instanceof ApiError ? err.message : t('This record could not be loaded.'));
 
-    // The load script gets the starting values before they are shown.
-    const start = async (values: Values, lines: Record<string, Line[]>) => {
+    // The load script gets the starting values before they are shown; one that reads a lookup's
+    // record (getLookupValue) waits for those records first, the rest come in after (below).
+    const start = async (given: Values, givenLines: Record<string, Line[]>) => {
       setNotes([]);
+      let values = given;
+      let lines = givenLines;
+      if (/\bgetLookupValue\b/.test(`${scripts.var_fnc ?? ''}\n${scripts.load ?? ''}`)) {
+        ({ values, lines } = await withLookupRows(def.params, tree, values, lines, lookupRows.current));
+      }
       const { state } = await script('load', { values, lines, hidden: new Set(), readonly: new Set() }, {});
       if (live) adopt(state);
     };
@@ -299,6 +322,23 @@ export function FormView({
       live = false;
     };
   }, [def, fields, tree, currentId, fillKey, fresh]);
+
+  // Each lookup field's record, for getLookupValue: a picked one comes with the pick; one the form
+  // was opened with, or a script set, is fetched here (once per record) and laid over the form as it is by then.
+  useEffect(() => {
+    if (!def || !tree || !values) return;
+    let live = true;
+    withLookupRows(def.params, tree, values, lines, lookupRows.current).then(async ({ changed }) => {
+      if (!live || !changed) return;
+      // The records are in the cache now: lay them over the latest state, not the one this started from.
+      const now = latest.current;
+      const next = await withLookupRows(def.params, tree, now.values, now.lines, lookupRows.current);
+      if (live && next.changed) adopt({ ...now, values: next.values, lines: next.lines });
+    });
+    return () => {
+      live = false;
+    };
+  }, [values, lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (defError || lineDefError || loadError) return <Alert>{defError ?? lineDefError ?? loadError}</Alert>;
   if (!def || !tree || !values) return <FormSkeleton fields={fields} details={def ? detailParams(def.params).length : 0} />;
@@ -344,10 +384,12 @@ export function FormView({
     adopt(state);
     if (!lineScripts[detail]?.event && !scripts.event) return;
     for (const c of changes) {
-      if (lineScripts[detail]?.event && c.field) {
-        state = (await script('event', state, { field: c.field, value: c.value, detail, line: c.index }, { detail, index: c.index })).state;
+      // A line of a line changed: its detail reads as a path ('lines.deliveries'), at its index at each level.
+      const index = c.at[c.at.length - 1];
+      if (!c.path.length && lineScripts[detail]?.event && c.field) {
+        state = (await script('event', state, { field: c.field, value: c.value, detail, line: index }, { detail, index })).state;
       }
-      if (scripts.event) state = (await script('event', state, { field: c.field, value: c.value, detail, line: c.index })).state;
+      if (scripts.event) state = (await script('event', state, { field: c.field, value: c.value, detail: [detail, ...c.path].join('.'), line: index, at: c.at })).state;
     }
     adopt(state);
   };
@@ -405,7 +447,7 @@ export function FormView({
   function goNext() {
     const missing = groups[active].fields.filter((f) => {
       const v = values![f.field_path];
-      return f.is_required && f.data_type !== 'boolean' && !isFileParam(f) && f.data_type !== 'document' && !autonumberOf(f) && !formulaOf(f) && !totals.has(f.field_path) && !locked.has(f.field_path) && (v === '' || v == null);
+      return isRequired(f) && f.data_type !== 'boolean' && !isFileParam(f) && f.data_type !== 'document' && !autonumberOf(f) && !formulaOf(f) && !totals.has(f.field_path) && !locked.has(f.field_path) && (v === '' || v == null);
     });
     if (missing.length) {
       setFieldErrors(Object.fromEntries(missing.map((f) => [f.field_path, [t('Fill this in before going on.')]])));
@@ -451,6 +493,17 @@ export function FormView({
         return;
       }
       if (before.state !== latest.current) adopt(before.state);
+      // Fields a script made required: the server doesn't know, so the form checks them.
+      const missing = fields.filter((f) => {
+        const v = before.state.values[f.field_path];
+        return before.state.required?.[f.field_path] === true && !before.state.hidden.has(f.field_path) && (v === '' || v == null || v === false);
+      });
+      if (missing.length) {
+        setFieldErrors(Object.fromEntries(missing.map((f) => [f.field_path, [t('Fill this in.')]])));
+        const bad = grouped ? groups.findIndex((g) => g.fields.some((f) => missing.includes(f))) : -1;
+        if (bad >= 0) goTo(bad);
+        return;
+      }
       const body = payload(before.state);
       const row = currentId ? await dataApi.update(def.meta.id, currentId, body) : await dataApi.create(def.meta.id, body);
       if (scripts.after_save) {
@@ -490,7 +543,8 @@ export function FormView({
   };
 
   /** One field of the form, in the grid. */
-  const renderField = (f: MetaParam) => {
+  const renderField = (given: MetaParam) => {
+    const f = requiredBy[given.field_path] === undefined ? given : { ...given, is_required: requiredBy[given.field_path] };
     const auto = autonumberOf(f);
     const next = recordId ? undefined : nextNumbers[f.field_path];
     const readOnly = locked.has(f.field_path);
@@ -571,7 +625,8 @@ export function FormView({
   const groupName = (g: FormGroup) => g.name || t('General');
 
   const form = (
-    // In a modal only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css).
+    <LookupCriteriaProvider value={criteria}>
+    {/* In a modal only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css). */}
     <form ref={formRef} onSubmit={onSubmit} className="modal-split space-y-5 tabular-nums animate-in fade-in duration-200 motion-reduce:animate-none">
       <div className="modal-scroll space-y-5">
         {error && <Alert>{error}</Alert>}
@@ -736,6 +791,7 @@ export function FormView({
         </Modal>
       )}
     </form>
+    </LookupCriteriaProvider>
   );
 
   if (embedded) return form;

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Plus, Trash01 } from '@untitledui/icons';
 import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { ComboField } from '../components/ComboField';
+import { LookupCriteriaScope } from './lookupCriteria';
 import { DatePicker } from '../components/DatePicker';
 import { TimePicker } from '../components/TimePicker';
 import { limitsOf } from './dateLimits';
@@ -368,7 +369,7 @@ export function DetailLines({
 /** A detail in a form: its lines as a table, or a one-to-one's record as a section of fields. */
 export function DetailSection(props: { node: DetailNode; lines: Line[]; errors: Record<string, string[]>; prefix?: string; onChange: (lines: Line[]) => void }) {
   if (isViewOnly(props.node.detail)) return <ViewOnlyLines node={props.node} lines={props.lines} />;
-  return isOneToOne(props.node.detail) ? <OneRecord {...props} /> : <DetailLines {...props} />;
+  return <LookupCriteriaScope detail={props.node.detail.field_path}>{isOneToOne(props.node.detail) ? <OneRecord {...props} /> : <DetailLines {...props} />}</LookupCriteriaScope>;
 }
 
 /** A detail with json_config.view_only: lines a form script puts there to show; never loaded or saved. */

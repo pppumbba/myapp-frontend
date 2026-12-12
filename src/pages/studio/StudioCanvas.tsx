@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
@@ -8,7 +8,7 @@ import { DrilldownHost } from '../../render/DrilldownHost';
 import { MetaView } from '../../render/MetaView';
 import { actionsOf, isContainer, nodeLabel, paramsOf, type ActionNode, type ParamNode, type StudioMode, type StudioNode } from './tree';
 import { t } from '@/i18n';
-import { formSpan } from '../../render/fieldWidth';
+import { formSpan, widthOf, type FieldWidth } from '../../render/fieldWidth';
 import { lineCellWidth } from '../../render/DetailLines';
 import { visibleParams } from '../../render/definitions';
 import { metaApi, type MetaParam } from '../../lib/metaApi';
@@ -57,6 +57,54 @@ export interface CanvasCtx {
   moveGroup?: (name: string, target: string, where: 'before' | 'after') => void;
   /** Gives a group's fields another group name ('' none: General; an existing name merges them). */
   renameGroup?: (name: string, next: string) => void;
+  /** When given, grid columns and form fields get a handle on their right edge to drag their width (the project manager). */
+  resize?: (key: string, patch: Record<string, unknown>) => void;
+}
+
+/** A width handle is being dragged: the frame under it must not start a move. */
+let resizing = false;
+
+/**
+ * The handle on a column's or field's right edge: drag it to change the width (onMove with the
+ * pointer's x while dragging, onDone at the end), double-click it to go back to the default width.
+ */
+function EdgeResizer({ label, onMove, onDone, onReset, className }: { label: string; onMove: (x: number, handle: HTMLElement) => void; onDone: () => void; onReset: () => void; className?: string }) {
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      title={t('Drag to resize, double-click to reset')}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        resizing = true;
+        const handle = e.currentTarget;
+        const move = (ev: PointerEvent) => onMove(ev.clientX, handle);
+        const up = () => {
+          resizing = false;
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', up);
+          handle.removeEventListener('pointercancel', up);
+          onDone();
+        };
+        handle.setPointerCapture(e.pointerId);
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up);
+        handle.addEventListener('pointercancel', up);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onReset();
+      }}
+      className={cx(
+        'absolute inset-y-0 z-20 w-2 cursor-col-resize touch-none after:absolute after:inset-y-1 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full after:bg-transparent after:transition-colors hover:after:bg-brand-solid',
+        className,
+      )}
+    />
+  );
 }
 
 type Axis = 'x' | 'y';
@@ -75,6 +123,10 @@ function Frame({ node, ctx, axis, className, children, label = true }: { node: S
       aria-label={nodeLabel(node)}
       onDragStart={(e) => {
         e.stopPropagation();
+        if (resizing) {
+          e.preventDefault();
+          return;
+        }
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', node.key);
         ctx.startNode(node.key);
@@ -355,6 +407,10 @@ function ButtonChip({ a, ctx }: { a: ActionNode; ctx: CanvasCtx }) {
 function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]; title: string }) {
   const columns = paramsOf(nodes);
   const buttons = actionsOf(nodes);
+  // The width of the column whose edge is being dragged, shown before it is kept.
+  const [live, setLive] = useState<{ key: string; width: number } | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
   return (
     <CanvasRoot ctx={ctx} className="min-h-full p-6">
       <div className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
@@ -368,10 +424,28 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
         </div>
         <div className="flex overflow-x-auto p-3">
           {columns.map((c) => {
-            const width = Number.parseInt(String(c.values.column_width ?? ''), 10);
+            const saved = Number.parseInt(String(c.values.column_width ?? ''), 10);
+            const width = live?.key === c.key ? live.width : saved > 40 ? saved : 160;
             return (
               <Frame key={c.key} node={c} ctx={ctx} axis="x" className={cx('mx-0.5 shrink-0', c.values.is_show === false && 'opacity-50')}>
-                <div style={{ width: width > 40 ? width : 160 }}>
+                {ctx.resize && (
+                  <EdgeResizer
+                    label={t('Resize {name}', { name: nodeLabel(c) })}
+                    className="-right-1.5"
+                    onMove={(x, handle) => {
+                      const left = handle.parentElement!.getBoundingClientRect().left;
+                      setLive({ key: c.key, width: Math.max(MIN_COLUMN, Math.round(x - left)) });
+                    }}
+                    onDone={() => {
+                      const at = liveRef.current;
+                      setLive(null);
+                      if (at && at.width !== saved) ctx.resize?.(c.key, { column_width: String(at.width) });
+                    }}
+                    onReset={() => c.values.column_width && ctx.resize?.(c.key, { column_width: null })}
+                  />
+                )}
+                {live?.key === c.key && <span className="pointer-events-none absolute -top-2.5 right-2 z-20 rounded-md bg-brand-solid px-1.5 text-[11px] leading-5 font-medium text-white tabular-nums">{live.width}px</span>}
+                <div style={{ width }}>
                   <div className="flex items-center gap-1.5 rounded-t-lg bg-secondary px-3 py-2.5 text-xs font-semibold text-tertiary">
                     <span className="min-w-0 flex-1 truncate">{nodeLabel(c)}</span>
                     {c.values.is_criteria && <FilterLines className="size-3.5 shrink-0" aria-label={t('Filter')} />}
@@ -392,6 +466,12 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
 }
 
 // ---- Form: fields in two columns, drawn by type. ----
+
+/** The narrowest a grid column can be dragged to on the canvas, in px. */
+const MIN_COLUMN = 60;
+
+/** What a form field's width is called while its edge is dragged. */
+const WIDTH_NAMES: Record<FieldWidth, string> = { small: 'Small', quarter: 'Quarter', half: 'Half', full: 'Full' };
 
 const WIDE = ['text', 'detail', 'subgrid', 'multifile', 'signature', 'document'];
 
@@ -614,8 +694,51 @@ const [overGroup, setOverGroup] = useState<string | null>(null);
     return cx(ctx.active && overGroup === key && 'bg-brand-primary ring-2 ring-brand', dragGroup === key && 'opacity-40', line);
   };
 
+  // The width a field's edge is being dragged to, shown before it is kept.
+  const [liveWidth, setLiveWidth] = useState<{ key: string; width: FieldWidth } | null>(null);
+  const liveWidthRef = useRef(liveWidth);
+  liveWidthRef.current = liveWidth;
+  const withWidth = (f: ParamNode, width: FieldWidth | null) => {
+    const json = { ...((f.values.json_config as Record<string, unknown> | null) ?? {}) };
+    if (width) json.width = width;
+    else delete json.width;
+    // Nothing left: back to none, as a field without settings is kept.
+    return Object.keys(json).length ? json : null;
+  };
   const field = (f: ParamNode) => (
-    <Frame key={f.key} node={f} ctx={ctx} axis="x" label={false} className={cx('p-2', fieldSpan(f.values), f.values.is_show === false && 'opacity-50')}>
+    <Frame
+      key={f.key}
+      node={f}
+      ctx={ctx}
+      axis="x"
+      label={false}
+      className={cx('p-2', fieldSpan(liveWidth?.key === f.key ? { ...f.values, json_config: withWidth(f, liveWidth.width) } : f.values), f.values.is_show === false && 'opacity-50')}
+    >
+      {ctx.resize && (
+        <EdgeResizer
+          label={t('Resize {name}', { name: nodeLabel(f) })}
+          className="-right-2.5 hidden sm:block"
+          onMove={(x, handle) => {
+            // The form grid has four columns: where the pointer is picks how many the field takes.
+            const cell = handle.parentElement!;
+            const grid = cell.parentElement!.getBoundingClientRect();
+            const gap = 16;
+            const column = (grid.width + gap) / 4;
+            const left = cell.getBoundingClientRect().left;
+            const span = Math.min(4, Math.max(1, Math.round((x - left + gap) / column)));
+            const now = widthOf(f.values);
+            const width: FieldWidth = span === 1 ? (now === 'small' ? 'small' : 'quarter') : span === 2 ? 'half' : 'full';
+            setLiveWidth((at) => (at?.key === f.key && at.width === width ? at : { key: f.key, width }));
+          }}
+          onDone={() => {
+            const at = liveWidthRef.current;
+            setLiveWidth(null);
+            if (at && at.width !== widthOf(f.values)) ctx.resize?.(f.key, { json_config: withWidth(f, at.width) });
+          }}
+          onReset={() => widthOf(f.values) && ctx.resize?.(f.key, { json_config: withWidth(f, null) })}
+        />
+      )}
+      {liveWidth?.key === f.key && <span className="pointer-events-none absolute -top-2.5 right-2 z-20 rounded-md bg-brand-solid px-1.5 text-[11px] leading-5 font-medium text-white">{t(WIDTH_NAMES[liveWidth.width])}</span>}
       {f.values.data_type !== 'boolean' && (
         <p className="mb-1.5 flex items-center gap-1 text-sm font-medium text-secondary">
           {nodeLabel(f)}

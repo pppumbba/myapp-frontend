@@ -7,24 +7,25 @@ import { HighlightStyle, syntaxHighlighting, indentUnit } from '@codemirror/lang
 import { completeFromList, type Completion } from '@codemirror/autocomplete';
 import { indentWithTab } from '@codemirror/commands';
 import { tags } from '@lezer/highlight';
-import type { Extension } from '@codemirror/state';
+import { Prec, type Extension } from '@codemirror/state';
 import { Button as AriaButton } from 'react-aria-components';
-import { Code02, Maximize01, Minimize01 } from '@untitledui/icons';
+import { Code02, LayoutLeft, Maximize01, Minimize01, Settings01 } from '@untitledui/icons';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
 import { Label } from '@/components/base/input/label';
 import { HintText } from '@/components/base/input/hint-text';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { Dialog, Modal, ModalOverlay } from '@/components/application/modals/modal';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
 /** The app's theme colours (light, dark and every theme meta) through its CSS variables. */
 const appTheme = EditorView.theme({
-  '&': { backgroundColor: 'transparent', color: 'var(--color-text-primary)', fontSize: '13px', height: '100%', borderRadius: '8px' },
+  '&': { backgroundColor: 'transparent', color: 'var(--color-text-primary)', fontSize: '13px', height: '100%', borderRadius: '7px' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { borderRadius: '8px', fontFamily: 'var(--font-mono, ui-monospace, monospace)', lineHeight: '20px' },
+  '.cm-scroller': { borderRadius: '7px', fontFamily: 'var(--font-mono, ui-monospace, monospace)', lineHeight: '20px' },
   '.cm-content': { padding: '10px 0', caretColor: 'var(--color-fg-primary)' },
   '.cm-line': { padding: '0 12px' },
-  '.cm-gutters': { borderTopLeftRadius: '8px', borderBottomLeftRadius: '8px', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-quaternary)', borderRight: '1px solid var(--color-border-secondary)' },
+  '.cm-gutters': { borderTopLeftRadius: '7px', borderBottomLeftRadius: '7px', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-quaternary)', borderRight: '1px solid var(--color-border-secondary)' },
   '.cm-gutterElement': { padding: '0 8px 0 10px !important' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--color-bg-secondary) 60%, transparent)' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--color-bg-tertiary)', color: 'var(--color-text-secondary)' },
@@ -37,6 +38,8 @@ const appTheme = EditorView.theme({
   '.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px !important' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--color-bg-brand-solid)', color: 'white' },
   '.cm-completionDetail': { color: 'var(--color-text-tertiary)', fontStyle: 'normal', marginLeft: '8px' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail': { color: 'rgb(255 255 255 / 0.8)' },
+  '.cm-completionInfo': { padding: '6px 10px', maxWidth: '320px', color: 'var(--color-text-secondary)', fontSize: '12px' },
   '.cm-panels': { backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-primary)' },
   '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--color-bg-warning-primary) 80%, transparent)' },
 });
@@ -61,7 +64,27 @@ const LINE_HEIGHT = 20;
 const AppSql = SQLDialect.define({ ...MySQL.spec, specialVar: '@?:' });
 
 /** Words the code can use, offered as you type: a script's helpers, or a query's tables and columns. */
-export type CodeName = string | { label: string; detail?: string; type?: string };
+export type CodeName = string | { label: string; detail?: string; type?: string; /** Said beside the suggestion, e.g. what a helper does. */ info?: string };
+
+/** A field a script can name, listed beside the code in full screen. */
+export interface CodeField {
+  /** What goes in the code: its field_path. */
+  name: string;
+  label?: string;
+  /** Its data type, shown small. */
+  type?: string;
+  hidden?: boolean;
+  /** What a click puts in the code, when not 'name' (e.g. a helper's call). */
+  insert?: string;
+}
+
+/** Fields under one heading: the form's own, or one detail's lines. */
+export interface CodeFieldGroup {
+  title: string;
+  /** Said under the heading, e.g. how lines are reached. */
+  note?: string;
+  fields: CodeField[];
+}
 
 const toCompletion = (n: CodeName): Completion => (typeof n === 'string' ? { label: n, type: 'function' } : { type: 'variable', ...n });
 
@@ -86,7 +109,10 @@ export function CodeEditor({
   asButton = false,
   hideLabel = false,
   language = 'js',
+  fields,
 }: {
+  /** Shown on the left in full screen: a click puts the field's name, quoted, where the cursor is. */
+  fields?: CodeFieldGroup[];
   /** What it colours: JavaScript (scripts, criteria, formulas), SQL (queries) or JSON (settings). */
   language?: 'js' | 'sql' | 'json';
   label: string;
@@ -150,6 +176,16 @@ export function CodeEditor({
         // Full screen closes on Esc from here: open suggestions take Esc first (their keys come before these).
         { key: 'Escape', run: () => (fullRef.current ? (setFullscreen(false), true) : false) },
       ]),
+      // Tab indents here: a dialog around (full screen, a modal) must not also move focus with it.
+      // (First of all: the Tab key's own handler ends the event for the rest.)
+      Prec.highest(
+        EditorView.domEventHandlers({
+          keydown: (e) => {
+            if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) e.stopPropagation();
+            return false;
+          },
+        }),
+      ),
       EditorView.contentAttributes.of({ 'aria-labelledby': labelId, ...(isInvalid ? { 'aria-invalid': 'true' } : {}) }),
     ];
     // setFullscreen only sets state; the rest is all in the key.
@@ -168,9 +204,17 @@ export function CodeEditor({
     </Tooltip>
   );
 
+  const [look, setLook] = useListLook();
+  const insert = (text: string) => {
+    const view = ref.current?.view;
+    if (!view) return;
+    view.dispatch(view.state.replaceSelection(text));
+    view.focus();
+  };
+
   const editor = (
     <div
-      className={cx('flex flex-col gap-1.5', full && 'h-full p-4 sm:p-6')}
+      className={cx('flex flex-col gap-1.5', full && 'h-full min-w-0 flex-1 p-4 sm:p-6', full && fields?.length && 'md:pl-3')}
       // Full screen: Esc anywhere else in it (the corner button) closes it; in the code the editor decides.
       onKeyDown={(e) => {
         if (full && e.key === 'Escape' && !(e.target as HTMLElement).closest('.cm-editor')) setFullscreen(false);
@@ -183,9 +227,10 @@ export function CodeEditor({
         {toggle}
         <div
           className={cx(
-            'rounded-lg bg-primary shadow-xs ring-1 ring-primary ring-inset focus-within:ring-2 focus-within:ring-brand',
+            // p-px: the code sits inside the ring, so the line numbers don't cover its edge.
+            'rounded-lg bg-primary p-px shadow-xs ring-1 ring-primary ring-inset',
             full && 'min-h-0 flex-1',
-            isInvalid && 'ring-error_subtle focus-within:ring-error',
+            isInvalid && 'ring-error_subtle',
             isDisabled && 'bg-disabled_subtle opacity-70',
           )}
         >
@@ -215,8 +260,9 @@ export function CodeEditor({
           />
         </div>
       </div>
-      {hint && (
-        <HintText isInvalid={isInvalid} className="text-sm">
+      {/* Only errors: what the code is for is not repeated under every editor. */}
+      {isInvalid && hint && (
+        <HintText isInvalid className="text-sm">
           {hint}
         </HintText>
       )}
@@ -241,8 +287,28 @@ export function CodeEditor({
       {full && (
       <ModalOverlay isOpen isDismissable isKeyboardDismissDisabled onOpenChange={(open) => !open && setFullscreen(false)}>
         <Modal className="h-[calc(var(--visual-viewport-height)-var(--modal-pt)-var(--modal-pb))] sm:max-w-[min(96rem,100%)]">
-          <Dialog aria-label={label} className="h-full overflow-hidden">
-            {editor}
+          {/* Rounded like the modal, so the side list's corners don't stick out past its edge. */}
+          <Dialog aria-label={label} className="h-full overflow-hidden rounded-xl">
+            <div className="flex h-full w-full">
+              {fields?.length ? (
+                look.sidebar ? (
+                  <FieldList groups={fields} onPick={insert} look={look} onLook={setLook} />
+                ) : (
+                  <div className="hidden shrink-0 border-r border-secondary bg-secondary_subtle px-2 pt-5 md:block">
+                    <Tooltip title={t('Show sidebar')} placement="right">
+                      <TooltipTrigger
+                        aria-label={t('Show sidebar')}
+                        onPress={() => setLook({ ...look, sidebar: true })}
+                        className="flex size-8 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2"
+                      >
+                        <LayoutLeft className="size-4" />
+                      </TooltipTrigger>
+                    </Tooltip>
+                  </div>
+                )
+              ) : null}
+              {editor}
+            </div>
           </Dialog>
         </Modal>
       </ModalOverlay>
@@ -251,29 +317,143 @@ export function CodeEditor({
   );
 }
 
-/** The card a button-mode editor shows: its name and the first lines of its code (or that it has none). */
-function CodeButton({ label, value, placeholder, isInvalid, onPress }: { label: string; value: string; placeholder?: string; isInvalid?: boolean; onPress: () => void }) {
-  const lines = value.split('\n').filter((l) => l.trim()).slice(0, 3);
+/** What the list beside the code shows (its settings menu); kept in this browser for every editor. */
+interface ListLook {
+  labels: boolean;
+  types: boolean;
+  helpers: boolean;
+  fields: boolean;
+  sidebar: boolean;
+}
+const LIST_LOOK_KEY = 'code-editor-list';
+const DEFAULT_LOOK: ListLook = { labels: false, types: false, helpers: true, fields: true, sidebar: true };
+
+function readLook(): ListLook {
+  try {
+    return { ...DEFAULT_LOOK, ...(JSON.parse(localStorage.getItem(LIST_LOOK_KEY) ?? '{}') as Partial<ListLook>) };
+  } catch {
+    return DEFAULT_LOOK;
+  }
+}
+
+function useListLook() {
+  const [look, setLook] = useState<ListLook>(readLook);
+  const change = (next: ListLook) => {
+    setLook(next);
+    localStorage.setItem(LIST_LOOK_KEY, JSON.stringify(next));
+  };
+  return [look, change] as const;
+}
+
+/** A group of helpers (each puts a call in the code) rather than fields. */
+const isHelpers = (g: CodeFieldGroup) => g.fields.length > 0 && g.fields.every((f) => f.insert);
+
+/** The fields beside the code in full screen, with a search; a click puts one in the code. */
+function FieldList({ groups, onPick, look, onLook }: { groups: CodeFieldGroup[]; onPick: (text: string) => void; look: ListLook; onLook: (look: ListLook) => void }) {
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown = groups
+    .filter((g) => (isHelpers(g) ? look.helpers : look.fields))
+    .map((g) => ({ ...g, fields: needle ? g.fields.filter((f) => f.name.toLowerCase().includes(needle) || f.label?.toLowerCase().includes(needle)) : g.fields }))
+    .filter((g) => g.fields.length);
+  return (
+    <aside aria-label={t('Fields')} className="hidden w-72 shrink-0 flex-col border-r border-secondary bg-secondary_subtle md:flex">
+      <div className="flex flex-col gap-2 px-4 pt-6 pb-3">
+        <p className="text-sm font-semibold text-primary">{t('Fields')}</p>
+        <div className="flex items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('Search')}
+            aria-label={t('Search fields')}
+            className="h-8 w-full min-w-0 flex-1 rounded-md bg-primary px-2.5 text-sm text-primary shadow-xs ring-1 ring-primary outline-none ring-inset placeholder:text-placeholder focus:ring-2 focus:ring-brand"
+          />
+          <Dropdown.Root>
+            <Tooltip title={t('List settings')}>
+              <TooltipTrigger
+                aria-label={t('List settings')}
+                className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-fg-quaternary shadow-xs ring-1 ring-primary outline-focus-ring transition duration-100 ease-linear ring-inset hover:text-fg-quaternary_hover focus-visible:outline-2"
+              >
+                <Settings01 className="size-4" />
+              </TooltipTrigger>
+            </Tooltip>
+            <Dropdown.Popover placement="bottom end" className="w-56">
+              <Dropdown.Menu
+                aria-label={t('List settings')}
+                selectionMode="multiple"
+                selectedKeys={(Object.keys(look) as (keyof ListLook)[]).filter((k) => look[k])}
+                onSelectionChange={(keys) => {
+                  // Only the one item clicked flips: the menu going away (Show sidebar off) must not clear the rest.
+                  if (keys === 'all') return;
+                  const on = new Set([...keys].map(String));
+                  const flipped = (Object.keys(look) as (keyof ListLook)[]).filter((k) => look[k] !== on.has(k));
+                  if (flipped.length === 1) onLook({ ...look, [flipped[0]]: !look[flipped[0]] });
+                }}
+              >
+                <Dropdown.Item id="labels" label={t('Show labels')} />
+                <Dropdown.Item id="types" label={t('Show data types')} />
+                <Dropdown.Item id="fields" label={t('Show fields')} />
+                <Dropdown.Item id="helpers" label={t('Show helpers')} />
+                <Dropdown.Item id="sidebar" label={t('Show sidebar')} />
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown.Root>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        {shown.map((g) => (
+          <section key={g.title} className="mb-3">
+            <p className="px-2 pt-1 pb-1 text-xs font-semibold text-tertiary">{g.title}</p>
+            <ul className="grid grid-cols-2 gap-1">
+              {g.fields.map((f) => {
+                // Helpers (f.insert) always show their call, one to a row; fields their name or label, as picked.
+                const byLabel = look.labels && !f.insert && !!f.label;
+                const text = f.insert ?? `'${f.name}'`;
+                // The other name, its type and whether it's hidden (a helper: what it does), in the tooltip.
+                const about = [byLabel ? f.name : f.label !== f.name ? f.label : '', look.types ? '' : f.type, f.hidden ? t('hidden') : ''].filter(Boolean).join(' · ');
+                const type = look.types && !f.insert ? f.type : undefined;
+                return (
+                  <li key={f.name} className={f.insert ? 'col-span-2' : undefined}>
+                    <button
+                      type="button"
+                      title={[t('Put {name} in the code', { name: text }), about].filter(Boolean).join('\n')}
+                      onClick={() => onPick(text)}
+                      className={cx(
+                        'flex w-full min-w-0 items-baseline gap-1 rounded-md px-2 py-1 text-left text-xs text-primary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover focus-visible:outline-2',
+                        f.hidden && 'text-tertiary',
+                      )}
+                    >
+                      <span className={cx('min-w-0 flex-1 truncate', !byLabel && 'font-mono')}>{byLabel ? f.label : f.name}</span>
+                      {type && <span className="shrink-0 text-[10px] text-quaternary">{type}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {!shown.length && <p className="px-2 text-xs text-quaternary">{t('No fields match.')}</p>}
+      </div>
+    </aside>
+  );
+}
+
+/** The button a button-mode editor shows: its name, and a dot when it has code. */
+function CodeButton({ label, value, isInvalid, onPress }: { label: string; value: string; placeholder?: string; isInvalid?: boolean; onPress: () => void }) {
+  const hasCode = value.trim() !== '';
   return (
     <AriaButton
       onPress={onPress}
       aria-label={t('Edit {name}', { name: label })}
       className={cx(
-        'group flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-lg bg-primary p-3 text-left shadow-xs ring-1 ring-secondary outline-focus-ring transition duration-100 ease-linear ring-inset hover:bg-primary_hover focus-visible:outline-2',
+        'flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 text-left text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary outline-focus-ring transition duration-100 ease-linear ring-inset hover:bg-primary_hover hover:text-secondary_hover focus-visible:outline-2',
         isInvalid && 'ring-error_subtle',
       )}
     >
-      <span className="flex items-center gap-2 text-sm font-medium text-secondary">
-        <Code02 className="size-4 shrink-0 text-fg-quaternary" />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {lines.length > 0 && <span className="size-1.5 shrink-0 rounded-full bg-brand-solid" aria-label={t('(has a script)')} />}
-        <Maximize01 className="size-4 shrink-0 text-fg-quaternary group-hover:text-fg-quaternary_hover" />
-      </span>
-      {lines.length ? (
-        <span className="block overflow-hidden font-mono text-xs leading-5 whitespace-pre text-tertiary">{lines.join('\n')}</span>
-      ) : (
-        <span className="text-xs text-placeholder">{placeholder ? t('Empty: press to write it.') : t('Empty')}</span>
-      )}
+      <Code02 className="size-4 shrink-0 text-fg-quaternary" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {hasCode && <span className="size-1.5 shrink-0 rounded-full bg-brand-solid" aria-label={t('(has a script)')} />}
     </AriaButton>
   );
 }

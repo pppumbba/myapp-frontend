@@ -219,22 +219,24 @@ export function useLookupLabels(params: MetaParam[]): Map<string, Map<string, st
 }
 
 /** Choices for a lookup param: up to 100 records from the meta it refers to. */
-export function useLookup(param: MetaParam | undefined) {
+export function useLookup(param: MetaParam | undefined, scope?: Record<string, string>) {
   const refId = param?.is_select ? param.ref_meta_id : null;
   const fieldsKey = param ? JSON.stringify(lookupFields(param)) : '';
+  const scopeKey = scope ? JSON.stringify(scope) : '';
   const [options, setOptions] = useState<LookupOption[] | null>(null);
 
   useEffect(() => {
     if (!refId) return;
     let live = true;
-    lookupRows(refId).then(
+    // With a script's criteria, just the records that have them (not the shared first 100).
+    (scopeKey ? dataApi.list(refId, { scope: JSON.parse(scopeKey) as Record<string, string>, per_page: 100 }).then((page) => page.data) : lookupRows(refId)).then(
       (rows) => live && setOptions(rows.map((r) => lookupOption(r, param!))),
       () => live && setOptions([]),
     );
     return () => {
       live = false;
     };
-  }, [refId, fieldsKey]);
+  }, [refId, fieldsKey, scopeKey]);
 
   return options;
 }
@@ -269,7 +271,29 @@ export function autonumberFields(config: AutonumberConfig): string[] {
 /** The values json_config.fill copies from a picked lookup record ({ field: record's field }). */
 export function filledFrom(param: MetaParam, row: DataRow | undefined): Record<string, string> {
   const fill = (param.json_config?.fill ?? {}) as Record<string, string>;
-  return Object.fromEntries(Object.entries(fill).flatMap(([to, from]) => (row?.[from] != null ? [[to, String(row[from])]] : [])));
+  return {
+    ...Object.fromEntries(Object.entries(fill).flatMap(([to, from]) => (row?.[from] != null ? [[to, String(row[from])]] : []))),
+    // The picked record itself, for scripts' getLookupValue (cleared with the field).
+    [lookupRowKey(param.field_path)]: row ? JSON.stringify(row) : '',
+  };
+}
+
+/**
+ * Where an open form keeps the record a lookup field has picked, as JSON, beside the field
+ * (in its values, or in its line). Never saved: a save sends only the form's fields.
+ */
+export const lookupRowKey = (field: string) => `_lookup_${field}`;
+
+/** The record kept for this lookup field, when it is the one the field's value points at now; else null. */
+export function pickedRow(values: Record<string, unknown> | undefined, param: MetaParam): DataRow | null {
+  const raw = values?.[lookupRowKey(param.field_path)];
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const row = JSON.parse(raw) as DataRow | null;
+    return row && String(row[lookupFields(param).value] ?? '') === String(values?.[param.field_path] ?? '') ? row : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Params that render as fields or columns: visible, not the primary key, not a detail or subgrid, top level only. */

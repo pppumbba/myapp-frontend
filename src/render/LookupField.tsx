@@ -16,6 +16,7 @@ import { cx } from '@/utils/cx';
 import { ColumnValue } from './Cell';
 import { lookupFields, lookupOption, rowLabel, title, useLookup, useMetaDef, visibleParams, type LookupOption } from './definitions';
 import { t } from '@/i18n';
+import { useLookupCriteria } from './lookupCriteria';
 import { EmptyArt } from '../components/EmptyArt';
 
 /**
@@ -55,7 +56,9 @@ export function LookupField({
   const refId = param.ref_meta_id!;
   const fields = lookupFields(param);
   const option = (row: DataRow) => lookupOption(row, param);
-  const first = useLookup(param);
+  // Set by the form's script (setLookupCriteria): only records with these values are offered.
+  const criteria = useLookupCriteria(param.field_path);
+  const first = useLookup(param, criteria);
   const [text, setText] = useState('');
   const search = useDebounced(text);
   const [found, setFound] = useState<LookupOption[] | null>(null);
@@ -73,14 +76,14 @@ export function LookupField({
       return;
     }
     let live = true;
-    dataApi.list(refId, { search, per_page: 50 }).then(
+    dataApi.list(refId, { search, per_page: 50, scope: criteria }).then(
       (page) => live && setFound(page.data.map(option)),
       () => live && setFound([]),
     );
     return () => {
       live = false;
     };
-  }, [refId, search, searching, fields.label, fields.value]);
+  }, [refId, search, searching, fields.label, fields.value, criteria]);
 
   // A saved value beyond the first 100 records: fetch it once to show its name.
   useEffect(() => {
@@ -147,6 +150,7 @@ export function LookupField({
           refId={refId}
           value={value}
           valueField={fields.value}
+          scope={criteria}
           onPick={(row) => {
             pick(row);
             setBrowsing(false);
@@ -176,6 +180,7 @@ export function LookupDialog({
   refId,
   value,
   valueField,
+  scope,
   onPick,
   onPickMany,
   onClose,
@@ -183,6 +188,8 @@ export function LookupDialog({
   refId: number;
   value: string;
   valueField: string;
+  /** Only records with exactly these values (a script's setLookupCriteria). */
+  scope?: Record<string, string>;
   onPick: (row: DataRow) => void;
   onPickMany?: (rows: DataRow[]) => void;
   onClose: () => void;
@@ -213,14 +220,14 @@ export function LookupDialog({
   useEffect(() => {
     let live = true;
     setError(null);
-    dataApi.list(refId, { search, page, per_page: perPage }).then(
+    dataApi.list(refId, { search, page, per_page: perPage, scope }).then(
       (r) => live && setResult(r),
       () => live && setError(t('These records could not be loaded.')),
     );
     return () => {
       live = false;
     };
-  }, [refId, search, page, perPage, reload]);
+  }, [refId, search, page, perPage, reload, scope]);
 
   const name = def ? title(def.meta) : 'records';
   const rows = showBasket ? [...basket.values()] : (result?.data ?? []);

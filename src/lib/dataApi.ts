@@ -188,6 +188,9 @@ export const dataApi = {
   /** A form script's fill(code, filter, …): every row the datagrid with that code shows with exactly these values. */
   rows: async (code: string, filter: Record<string, unknown> = {}) =>
     (await api<{ rows: DataRow[] }>('/run/rows', { method: 'POST', body: JSON.stringify({ code, filter }), notify: false })).rows,
+  /** A form script's call(code, …): the meta with this code, when this user may open it. */
+  metaByCode: (code: string) =>
+    api<{ id: number; name: string; type: string | null }>(`/run/meta?code=${encodeURIComponent(code)}`, { notify: false }),
   /** The signed-in user's settings from the config tables, code => value (their own, else everyone's). */
   configs: () => api<Record<string, string | null>>('/run/config', { notify: false }),
   /** Runs a stage query with these named parameters; a dry run changes nothing (backend: StageQueryController). */
