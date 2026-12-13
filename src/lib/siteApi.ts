@@ -162,6 +162,8 @@ export interface PublicSite {
     items: PageItem[];
     /** Composite widgets' parts, by template meta id. */
     templates: Record<string, PageItem[]>;
+    /** The drawings of drawn widgets on the page, by template meta id. */
+    drawings?: Record<string, unknown>;
   } | null;
 }
 

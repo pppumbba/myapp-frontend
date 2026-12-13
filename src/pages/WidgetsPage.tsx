@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Copy01, Edit01, LayoutAlt01, Plus, Trash01 } from '@untitledui/icons';
+import { Copy01, Edit01, LayoutAlt01, Pencil02, Plus, Trash01 } from '@untitledui/icons';
 import { CodeEditor } from '@/components/CodeEditor';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
@@ -21,13 +21,14 @@ import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
 /** The renderers the frontend draws (backend: Widget::RENDERERS). */
-const RENDERERS = ['section', 'divider', 'spacer', 'heading', 'text', 'image', 'callout', 'button', 'links', 'stat', 'hero', 'list', 'meta', 'chart', 'iframe', 'composite', 'records', 'photo', 'table', 'schedule', 'carousel', 'gallery', 'accordion', 'collapse', 'tabs', 'quote', 'webform', 'social'];
+const RENDERERS = ['section', 'divider', 'spacer', 'heading', 'text', 'image', 'callout', 'button', 'links', 'stat', 'hero', 'list', 'meta', 'chart', 'iframe', 'composite', 'records', 'photo', 'table', 'schedule', 'carousel', 'gallery', 'accordion', 'collapse', 'tabs', 'quote', 'webform', 'social', 'drawing'];
 
 /** What each renderer is for, shown under the choice. */
 const RENDERER_HINTS: Record<string, string> = {
   composite: 'Made of other widgets: after adding it, lay out its parts. {{key}} in a part takes this widget’s setting.',
   records: 'Shows records from a grid; its “lines” setting writes each one with {field} placeholders.',
   meta: 'Embeds the meta picked in its meta_id setting.',
+  drawing: 'Drawn by hand, like in Figma: after adding it, draw it. {{key}} in its text and colours takes this widget’s setting; {field} a record’s value.',
 };
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -152,7 +153,11 @@ export default function WidgetsPage() {
                       {w.description && <p className="mt-1 text-sm text-tertiary">{w.description}</p>}
                     </div>
                     <div className="flex shrink-0 flex-col">
-                      {w.template_meta_id && <IconAction icon={LayoutAlt01} label={t('Lay out the parts of {name}', { name: w.name })} onPress={() => navigate(`/metas/${w.template_meta_id}`)} />}
+                      {w.template_meta_id && (w.renderer === 'drawing' ? (
+                        <IconAction icon={Pencil02} label={t('Draw {name}', { name: w.name })} onPress={() => navigate(`/draw/${w.template_meta_id}`)} />
+                      ) : (
+                        <IconAction icon={LayoutAlt01} label={t('Lay out the parts of {name}', { name: w.name })} onPress={() => navigate(`/metas/${w.template_meta_id}`)} />
+                      ))}
                       <IconAction icon={Edit01} label={t('Edit {name}', { name: w.name })} onPress={() => setEditing({ widget: w })} />
                       <IconAction icon={Copy01} label={t('Duplicate {name}', { name: w.name })} onPress={() => setEditing({ widget: w, copy: true })} />
                       <IconAction icon={Trash01} danger label={t('Remove {name}', { name: w.name })} onPress={() => setDeleting(w)} />
@@ -173,8 +178,8 @@ export default function WidgetsPage() {
           onClose={() => setEditing(undefined)}
           onSaved={async (saved, isNew) => {
             setEditing(undefined);
-            // A new composite has no parts yet: go straight to laying them out.
-            if (isNew && saved.template_meta_id) navigate(`/metas/${saved.template_meta_id}`);
+            // A new composite has no parts yet, a new drawing nothing drawn: go straight to making them.
+            if (isNew && saved.template_meta_id) navigate(saved.renderer === 'drawing' ? `/draw/${saved.template_meta_id}` : `/metas/${saved.template_meta_id}`);
             else await load();
           }}
         />

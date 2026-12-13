@@ -1,10 +1,10 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import CodeMirror, { EditorView, keymap, type ReactCodeMirrorRef } from '@uiw/react-codemirror';
-import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
+import { javascriptLanguage, snippets } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { sql, MySQL, SQLDialect } from '@codemirror/lang-sql';
-import { HighlightStyle, syntaxHighlighting, indentUnit } from '@codemirror/language';
-import { completeFromList, type Completion } from '@codemirror/autocomplete';
+import { HighlightStyle, LanguageSupport, syntaxHighlighting, indentUnit } from '@codemirror/language';
+import { completeFromList, ifNotIn, type Completion } from '@codemirror/autocomplete';
 import { indentWithTab } from '@codemirror/commands';
 import { tags } from '@lezer/highlight';
 import { Prec, type Extension } from '@codemirror/state';
@@ -15,6 +15,8 @@ import { Label } from '@/components/base/input/label';
 import { HintText } from '@/components/base/input/hint-text';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { Dialog, Modal, ModalOverlay } from '@/components/application/modals/modal';
+import { Button } from '@/components/base/buttons/button';
+import { SaveButton } from '@/components/SaveButton';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
@@ -63,6 +65,13 @@ const LINE_HEIGHT = 20;
 /** MySQL, with :named query parameters coloured as parameters. */
 const AppSql = SQLDialect.define({ ...MySQL.spec, specialVar: '@?:' });
 
+/** JavaScript's keywords, offered as you type (as javascript() does). */
+const JS_KEYWORDS: Completion[] = 'break case const continue default delete export extends false finally in instanceof let new return static super switch this throw true typeof var yield'
+  .split(' ')
+  .map((label) => ({ label, type: 'keyword' }));
+/** Where keywords aren't offered: in strings, comments and names being defined. */
+const NO_COMPLETE_IN = ['TemplateString', 'String', 'RegExp', 'LineComment', 'BlockComment', 'VariableDefinition', 'TypeDefinition', 'Label', 'PropertyDefinition', 'PropertyName', 'PrivatePropertyDefinition', 'PrivatePropertyName', '.', '?.'];
+
 /** Words the code can use, offered as you type: a script's helpers, or a query's tables and columns. */
 export type CodeName = string | { label: string; detail?: string; type?: string; /** Said beside the suggestion, e.g. what a helper does. */ info?: string };
 
@@ -91,7 +100,8 @@ const toCompletion = (n: CodeName): Completion => (typeof n === 'string' ? { lab
 /**
  * A code editor (CodeMirror): line numbers, colouring for JavaScript, SQL or JSON, completion of
  * known names, bracket matching, folding, search (Ctrl+F), Tab to indent and undo. The button in its
- * corner (or Ctrl+Shift+F) opens it full screen; Esc closes it again.
+ * corner (or Ctrl+Shift+F) opens it full screen; Esc closes it again. Typing doesn't change the
+ * value: Save (or Ctrl+S) does, Discard goes back to it.
  */
 export function CodeEditor({
   label,
@@ -143,6 +153,37 @@ export function CodeEditor({
   fullRef.current = full;
   // Small fields (a formula, a criteria) stay plain: no line numbers, no full screen button.
   const small = rows <= 3;
+  // Typing changes only a draft here; Save (or Ctrl+S) hands it to the form, Discard drops it.
+  // A new value from outside (the form reset or loaded) replaces the draft unless it has changes.
+  const [draft, setDraft] = useState(value);
+  const [base, setBase] = useState(value);
+  if (value !== base) {
+    setBase(value);
+    if (draft === base) setDraft(value);
+  }
+  const isDirty = draft !== value;
+  const save = () => {
+    if (isDirty) onChange(draft);
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  // CodeMirror rebuilds its whole setup when basicSetup or onChange is a new object/function:
+  // keep both the same so typing doesn't reconfigure the editor.
+  const handleChange = useCallback((v: string) => setDraft(v), []);
+  const basicSetup = useMemo(
+    () => ({
+      lineNumbers: !small,
+      foldGutter: !small,
+      highlightActiveLine: !small,
+      highlightActiveLineGutter: !small,
+      autocompletion: true,
+      bracketMatching: true,
+      closeBrackets: true,
+      searchKeymap: true,
+      tabSize: 2,
+    }),
+    [small],
+  );
 
   const setFullscreen = (on: boolean | ((was: boolean) => boolean)) => {
     setFull(on);
@@ -162,7 +203,11 @@ export function CodeEditor({
           })
         : language === 'json'
           ? json()
-          : [javascript(), known.length ? javascriptLanguage.data.of({ autocomplete: completeFromList(known) }) : []];
+          : // Not javascript(): it also offers every variable the code names, which only got in the way.
+            new LanguageSupport(javascriptLanguage, [
+              javascriptLanguage.data.of({ autocomplete: ifNotIn(NO_COMPLETE_IN, completeFromList([...snippets, ...JS_KEYWORDS])) }),
+              known.length ? javascriptLanguage.data.of({ autocomplete: completeFromList(known) }) : [],
+            ]);
     return [
       lang,
       appTheme,
@@ -173,6 +218,7 @@ export function CodeEditor({
       keymap.of([
         indentWithTab,
         { key: 'Mod-Shift-f', preventDefault: true, run: () => (setFullscreen((on) => !on), true) },
+        { key: 'Mod-s', preventDefault: true, run: () => (saveRef.current(), true) },
         // Full screen closes on Esc from here: open suggestions take Esc first (their keys come before these).
         { key: 'Escape', run: () => (fullRef.current ? (setFullscreen(false), true) : false) },
       ]),
@@ -236,8 +282,8 @@ export function CodeEditor({
         >
           <CodeMirror
             ref={ref}
-            value={value}
-            onChange={onChange}
+            value={draft}
+            onChange={handleChange}
             extensions={extensions}
             placeholder={placeholder}
             editable={!isDisabled}
@@ -246,20 +292,23 @@ export function CodeEditor({
             
             maxHeight={full ? undefined : small ? `${Math.max(rows, 3) * LINE_HEIGHT * 2}px` : '28rem'}
             className={cx(full && 'h-full')}
-            basicSetup={{
-              lineNumbers: !small,
-              foldGutter: !small,
-              highlightActiveLine: !small,
-              highlightActiveLineGutter: !small,
-              autocompletion: true,
-              bracketMatching: true,
-              closeBrackets: true,
-              searchKeymap: true,
-              tabSize: 2,
-            }}
+            basicSetup={basicSetup}
           />
         </div>
       </div>
+      {(isDirty || full) && !isDisabled && (
+        <div className="flex items-center justify-end gap-2">
+          {isDirty && <span className="mr-auto text-xs text-warning-primary">{t('Unsaved changes')}</span>}
+          {isDirty && (
+            <Button size="xs" color="secondary" onPress={() => setDraft(value)}>
+              {t('Discard')}
+            </Button>
+          )}
+          <SaveButton size="xs" isDisabled={!isDirty} onPress={save}>
+            {t('Save')}
+          </SaveButton>
+        </div>
+      )}
       {/* Only errors: what the code is for is not repeated under every editor. */}
       {isInvalid && hint && (
         <HintText isInvalid className="text-sm">
@@ -276,7 +325,7 @@ export function CodeEditor({
     <>
       {asButton ? (
         <div className="flex flex-col gap-1.5">
-          <CodeButton label={label} value={value} placeholder={placeholder} isInvalid={isInvalid} onPress={() => setFullscreen(true)} />
+          <CodeButton label={label} value={value} isDirty={isDirty} placeholder={placeholder} isInvalid={isInvalid} onPress={() => setFullscreen(true)} />
           {isInvalid && hint && <HintText isInvalid>{hint}</HintText>}
         </div>
       ) : (
@@ -440,7 +489,7 @@ function FieldList({ groups, onPick, look, onLook }: { groups: CodeFieldGroup[];
 }
 
 /** The button a button-mode editor shows: its name, and a dot when it has code. */
-function CodeButton({ label, value, isInvalid, onPress }: { label: string; value: string; placeholder?: string; isInvalid?: boolean; onPress: () => void }) {
+function CodeButton({ label, value, isDirty, isInvalid, onPress }: { label: string; value: string; isDirty?: boolean; placeholder?: string; isInvalid?: boolean; onPress: () => void }) {
   const hasCode = value.trim() !== '';
   return (
     <AriaButton
@@ -453,7 +502,11 @@ function CodeButton({ label, value, isInvalid, onPress }: { label: string; value
     >
       <Code02 className="size-4 shrink-0 text-fg-quaternary" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hasCode && <span className="size-1.5 shrink-0 rounded-full bg-brand-solid" aria-label={t('(has a script)')} />}
+      {isDirty ? (
+        <span className="size-1.5 shrink-0 rounded-full bg-warning-solid" title={t('Unsaved changes')} aria-label={t('Unsaved changes')} />
+      ) : (
+        hasCode && <span className="size-1.5 shrink-0 rounded-full bg-brand-solid" aria-label={t('(has a script)')} />
+      )}
     </AriaButton>
   );
 }

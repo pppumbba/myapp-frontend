@@ -25,6 +25,7 @@ import PlatformCustomersPage from './pages/PlatformCustomersPage';
 import StartPage from './pages/StartPage';
 import SessionValuesPage from './pages/SessionValuesPage';
 import PageBuilderPage from './pages/PageBuilderPage';
+import DrawingEditorPage from './pages/drawing/DrawingEditorPage';
 import QueryBuilderPage from './pages/QueryBuilderPage';
 import WidgetsPage from './pages/WidgetsPage';
 import ApprovePage from './pages/market/ApprovePage';
@@ -144,6 +145,7 @@ export default function App() {
       <Route path="/query-builder/:id" element={<AdminRoute><QueryBuilderPage /></AdminRoute>} />
       <Route path="/page-builder" element={<BuilderRoute><PageBuilderPage /></BuilderRoute>} />
       <Route path="/page-builder/:id" element={<BuilderRoute><PageBuilderPage /></BuilderRoute>} />
+      <Route path="/draw/:id" element={<AdminRoute><DrawingEditorPage /></AdminRoute>} />
       <Route path="/site-preview/:id/*" element={<AdminRoute><SitePreviewPage /></AdminRoute>} />
       <Route path="/run/:id" element={<ProtectedRoute><RunPage /></ProtectedRoute>} />
       {/* Public metas, for anyone: no sign-in needed. */}

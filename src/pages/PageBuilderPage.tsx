@@ -29,7 +29,8 @@ export default function PageBuilderPage() {
   useEffect(() => {
     Promise.all([metaApi.list(), metaApi.options()]).then(
       ([metas, o]) => {
-        setPages(metas.filter((m) => DESIGNED.includes(m.type?.code ?? '')).sort((a, b) => a.name.localeCompare(b.name)));
+        // Drawn widgets' templates hold a drawing, not widgets: they open in the drawing editor.
+        setPages(metas.filter((m) => DESIGNED.includes(m.type?.code ?? '') && !m.json_config?.drawing).sort((a, b) => a.name.localeCompare(b.name)));
         setOptions(o);
       },
       (err) => setError(err instanceof ApiError ? err.message : t('The pages could not be loaded.')),

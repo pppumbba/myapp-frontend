@@ -8,6 +8,7 @@ import { useTheme } from '../../components/ThemeProvider';
 import { Alert } from '../../components/ui';
 import { DrilldownHost } from '../../render/DrilldownHost';
 import { LinkBaseContext, seedTemplates } from '../../render/WidgetView';
+import { seedDrawings } from '../../render/DrawingView';
 import { SiteItems } from './SiteBlocks';
 import { href, SiteFooter, SiteHeader } from './SiteChrome';
 import { SiteSocialContext } from './SiteSocial';
@@ -90,7 +91,7 @@ export function SiteView({ data, base, banner }: { data: PublicSite; base: strin
   const look = siteLook(query.get('look') ?? site.look);
   useSiteTheme(data, look.dark);
   useSiteFont(look.font);
-  useMemo(() => page && seedTemplates(page.templates), [page]);
+  useMemo(() => page && (seedTemplates(page.templates), seedDrawings(page.drawings)), [page]);
   useEffect(() => setHead(data), [data]);
 
   const chrome = { site, nav, base, current: page?.path ?? null };

@@ -49,6 +49,7 @@ import { useDrilldown } from './drilldown';
 import { Carousel, Gallery, picturesOf, ratioOf, rowsOf, Tabs } from './widgetParts';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
+import { DrawingBlock } from './DrawingView';
 
 /** A library entry's icon (widgets.icon), for the palette and the library page. */
 const icons: Record<string, FC<{ className?: string }>> = {
@@ -588,6 +589,9 @@ export function WidgetBlock({
     case 'records':
       return <RecordsBlock values={v} />;
 
+    case 'drawing':
+      return <DrawingBlock widget={widget} values={v} />;
+
     case 'schedule':
       return <ScheduleBlock values={v} />;
 
@@ -677,7 +681,7 @@ export function openParams(spec: string, row: DataRow): Record<string, string> {
 }
 
 /** A field of a record as the grid would show it: lookups by name, dates, amounts, yes/no. */
-function shown(param: MetaParam | undefined, value: unknown, labels: Map<string, Map<string, string>>): string {
+export function shown(param: MetaParam | undefined, value: unknown, labels: Map<string, Map<string, string>>): string {
   if (value === null || value === undefined || value === '') return '';
   if (!param) return String(value);
   const label = labels.get(param.field_path)?.get(String(value));

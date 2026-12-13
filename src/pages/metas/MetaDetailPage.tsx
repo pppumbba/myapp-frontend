@@ -152,7 +152,11 @@ export default function MetaDetailPage() {
                 {t('Open in query builder')}
               </Button>
             )}
-            {(meta.type?.code === 'page' || meta.type?.code === 'widget_template') && (
+            {meta.type?.code === 'widget_template' && meta.json_config?.drawing ? (
+              <Button size="sm" color="secondary" iconLeading={Dataflow03} onPress={() => navigate(`/draw/${meta.id}`)}>
+                {t('Open in drawing editor')}
+              </Button>
+            ) : (meta.type?.code === 'page' || meta.type?.code === 'widget_template') && (
               <Button size="sm" color="secondary" iconLeading={Dataflow03} onPress={() => navigate(`/page-builder/${meta.id}`)}>
                 {t('Open in page builder')}
               </Button>
