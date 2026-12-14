@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ApiError } from '../lib/api';
 import { dataApi, type DataRow } from '../lib/dataApi';
 import { pageApi, type Widget } from '../lib/pageApi';
-import { asDrawing, fillPlaceholders, fillShape, layoutForWidth, SHADOWS, type Drawing, type DrawingSource, type Shape } from '../lib/drawing';
+import { asDrawing, fillPlaceholders, fillShape, layoutForWidth, SHADOWS, type Drawing, type DrawingSource, type Shape, type ShapeState } from '../lib/drawing';
 import { Alert } from '../components/ui';
 import { MENU_ICONS } from './AppView';
 import { useLookupLabels, useMetaDef } from './definitions';
@@ -28,6 +28,23 @@ function loadDrawing(metaId: number): Promise<Drawing> {
   return p;
 }
 
+/**
+ * Lets a drawing's input shapes be typed in: value is a setting's value as it is (not as
+ * shown), set changes it. Without one (pages, the editor, cards) an input just shows its value.
+ */
+export interface DrawingInputs {
+  value: (key: string) => string;
+  /** Only settings that may be typed in (mapped to a plain field); others stay as shown. */
+  editable: (key: string) => boolean;
+  set: (key: string, value: string) => void;
+  /**
+   * The setting's own control, when it's mapped to a field: a lookup, date, time, number,
+   * yes/no or list as the field is. Null falls back to a plain text box (or the value).
+   */
+  control?: (key: string) => ReactNode | null;
+}
+export const DrawingInputsContext = createContext<DrawingInputs | null>(null);
+
 /** A colour as CSS: theme tokens and codes as they are. */
 const css = (c: string | undefined) => (c && c.trim() ? c.trim() : undefined);
 
@@ -42,7 +59,7 @@ function shapeStyle(s: Shape): CSSProperties {
     transform: s.rotation ? `rotate(${s.rotation}deg)` : undefined,
     boxSizing: 'border-box',
   };
-  if (s.type === 'rect' || s.type === 'frame' || s.type === 'ellipse' || s.type === 'image') {
+  if (s.type === 'rect' || s.type === 'frame' || s.type === 'ellipse' || s.type === 'image' || s.type === 'input') {
     style.background = css(s.fill);
     style.borderRadius = s.type === 'ellipse' ? '50%' : s.radius ? s.radius : undefined;
     if (s.stroke && s.strokeWidth) style.border = `${s.strokeWidth}px solid ${s.stroke}`;
@@ -53,13 +70,47 @@ function shapeStyle(s: Shape): CSSProperties {
   return style;
 }
 
+/** A CSS class name safe for an id. */
+const stateClass = (id: string) => `dws-${id.replace(/[^\w-]/g, '_')}`;
+
+/** One state's rules for a box: background, border, shadow, opacity, or (text, icons) colour. */
+function stateRules(sel: string, st: ShapeState | undefined, kind: Shape['type'] | 'drawing', strokeWidth?: number): string {
+  if (!st) return '';
+  const own: string[] = [];
+  const inner: string[] = [];
+  const colourOnly = kind === 'text' || kind === 'icon';
+  if (st.fill) (colourOnly ? inner : own).push(`${colourOnly ? 'color' : 'background'}:${st.fill} !important`);
+  if (st.stroke) {
+    if (kind === 'line') inner.push(`border-top-color:${st.stroke} !important`);
+    else own.push(`border:${strokeWidth || 1}px solid ${st.stroke} !important`);
+  }
+  if (st.opacity != null) own.push(`opacity:${st.opacity} !important`);
+  if (st.shadow) own.push(`box-shadow:${st.shadow === 'none' ? 'none' : SHADOWS[st.shadow]} !important`);
+  return (own.length ? `${sel}{${own.join(';')}}` : '') + (inner.length ? `${sel}>*{${inner.join(';')}}` : '');
+}
+
+/** The hover and pressed looks of the shapes (and their children), as CSS. */
+function statesCss(shapes: Shape[]): string {
+  let css = '';
+  for (const s of shapes) {
+    if (s.hover || s.active) {
+      const c = `.${stateClass(s.id)}`;
+      css += `${c}{transition:background-color .15s,color .15s,opacity .15s,box-shadow .15s,border-color .15s;cursor:pointer}`;
+      css += stateRules(`${c}:hover`, s.hover, s.type, s.strokeWidth);
+      css += stateRules(`${c}:active`, s.active, s.type, s.strokeWidth);
+    }
+    if (s.children) css += statesCss(s.children);
+  }
+  return css;
+}
+
 /** The shapes as drawn (placed inside their parent). Hidden ones aren't drawn. */
 export function DrawnShapes({ shapes, editing }: { shapes: Shape[]; editing?: string | null }) {
   return (
     <>
       {shapes.map((s) =>
         s.hidden ? null : (
-          <div key={s.id} data-shape-id={s.id} style={shapeStyle(s)}>
+          <div key={s.id} data-shape-id={s.id} className={s.hover || s.active ? stateClass(s.id) : undefined} style={shapeStyle(s)}>
             <ShapeBody shape={s} editing={editing} />
           </div>
         ),
@@ -112,16 +163,71 @@ function ShapeBody({ shape: s, editing }: { shape: Shape; editing?: string | nul
         </span>
       ) : null;
     }
+    case 'input':
+      return <InputBody shape={s} />;
     default:
       // rect, ellipse: their box is the shape
       return null;
   }
 }
 
+/** An input shape: a real input where the widget is edited, else its value (or placeholder) as text. */
+function InputBody({ shape: s }: { shape: Shape }) {
+  const inputs = useContext(DrawingInputsContext);
+  const style: CSSProperties = {
+    width: '100%',
+    height: '100%',
+    padding: '0 8px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: { left: 'flex-start', center: 'center', right: 'flex-end' }[s.align ?? 'left'],
+    color: css(s.color),
+    fontSize: s.fontSize ?? 14,
+    fontWeight: s.fontWeight ?? 400,
+    textAlign: s.align ?? 'left',
+    background: 'transparent',
+    border: 0,
+    outline: 'none',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  };
+  const control = inputs?.control && s.bind ? inputs.control(s.bind) : null;
+  if (control) {
+    // The field's own control fills the drawn box; the box keeps its look around it.
+    return <div className="flex size-full items-center *:w-full *:min-w-0">{control}</div>;
+  }
+  if (inputs && s.bind && inputs.editable(s.bind)) {
+    return (
+      <input
+        aria-label={s.placeholder || s.name}
+        placeholder={s.placeholder}
+        value={inputs.value(s.bind)}
+        onChange={(e) => inputs.set(s.bind!, e.target.value)}
+        className="rounded-[inherit] focus:ring-2 focus:ring-brand"
+        style={style}
+      />
+    );
+  }
+  const text = s.text ?? (s.bind ? `{{${s.bind}}}` : '');
+  return <div style={{ ...style, opacity: text ? 1 : 0.5 }}>{text || s.placeholder}</div>;
+}
+
 /** The frame itself: its size, background, corners and shadow, holding the shapes. */
 export function DrawingFrame({ drawing, shapes, width, children, editing }: { drawing: Drawing; shapes: Shape[]; width?: number | string; children?: React.ReactNode; editing?: string | null }) {
+  const frameClass = `dwf-${useId().replace(/[^\w-]/g, '_')}`;
+  // Hover and pressed looks are CSS (:hover, :active), over the inline styles.
+  const states = useMemo(() => {
+    let css = statesCss(shapes);
+    if (drawing.hover || drawing.active) {
+      css += `.${frameClass}{transition:background-color .15s,opacity .15s,box-shadow .15s;cursor:pointer}`;
+      css += stateRules(`.${frameClass}:hover`, drawing.hover, 'drawing') + stateRules(`.${frameClass}:active`, drawing.active, 'drawing');
+    }
+    return css;
+  }, [shapes, drawing.hover, drawing.active, frameClass]);
   return (
     <div
+      className={drawing.hover || drawing.active ? frameClass : undefined}
       style={{
         position: 'relative',
         width: width ?? drawing.w,
@@ -132,6 +238,7 @@ export function DrawingFrame({ drawing, shapes, width, children, editing }: { dr
         overflow: drawing.clip === false ? 'visible' : 'hidden',
       }}
     >
+      {states && <style>{states}</style>}
       <DrawnShapes shapes={shapes} editing={editing} />
       {children}
     </div>
@@ -174,6 +281,12 @@ export function useDrawingRecord(source: DrawingSource | undefined, settings: Re
   return { row, field, error, params: def?.params ?? [] };
 }
 
+/** Input shapes show their setting's value (as the widget got it). */
+function withInputValues(s: Shape, settings: Record<string, unknown>): Shape {
+  const out: Shape = s.type === 'input' && s.bind ? { ...s, text: settings[s.bind] == null ? '' : String(settings[s.bind]) } : s;
+  return out.children ? { ...out, children: out.children.map((c) => withInputValues(c, settings)) } : out;
+}
+
 /** The width of a box, kept up to date. */
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -196,7 +309,7 @@ export function DrawingCanvasView({ drawing, settings }: { drawing: Drawing; set
   const shapes = useMemo(() => {
     const laid = layoutForWidth(drawing, width || drawing.w);
     const fill = (text: string) => fillPlaceholders(text, settings, field);
-    return laid.map((s) => fillShape(s, fill));
+    return laid.map((s) => withInputValues(fillShape(s, fill), settings));
   }, [drawing, width, settings, field]);
   return (
     <div ref={ref} className="w-full">

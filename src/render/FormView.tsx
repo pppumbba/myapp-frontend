@@ -26,7 +26,7 @@ import { startValues, toPayload, type Values } from './formValues';
 import { withLookupRows, type LookupRowCache } from './lookupRows';
 import { useDrilldown } from './drilldown';
 import { LookupCriteriaProvider, type LookupCriteria } from './lookupCriteria';
-import { lineChanges, runScript, scriptChanges, scriptsOf, type ScriptContext, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
+import { lineChanges, runScript, scriptChanges, scriptsOf, usesClicks, type ScriptContext, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
 import { LookupField } from './LookupField';
 import { FileField } from './FileField';
 import { DocumentCard, DocumentEditor } from './DocumentEditor';
@@ -73,7 +73,7 @@ function FormSkeleton({ fields, details }: { fields: MetaParam[]; details: numbe
   );
 }
 /** Never changed on a document's page: what the server or the lines work out, and parts that are not values. */
-const NOT_ON_PAGE = ['document', 'detail', 'subgrid', 'signature'];
+const NOT_ON_PAGE = ['document', 'detail', 'subgrid', 'signature', 'button'];
 /** A typed-in number, not a lookup's id or a choice from a list. */
 const isNumber = (f: MetaParam) => (f.data_type === 'integer' || f.data_type === 'decimal') && !f.is_select && !optionsOf(f);
 
@@ -145,7 +145,7 @@ export function FormView({
   const [editing, setEditing] = useState<MetaParam | null>(null);
   const { def: editingDef } = useMetaDef(editing?.ref_meta_id ?? null);
   const [showHistory, setShowHistory] = useState(false);
-  const fields = useMemo(() => (def ? visibleParams(def.params).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
+  const fields = useMemo(() => (def ? visibleParams(def.params, { buttons: true }).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
   // The details, each with its line form and the details of its lines.
   const { tree, error: lineDefError } = useDetailTree(def);
   const details = useMemo(() => (tree ?? []).map((n) => n.detail), [tree]);
@@ -274,6 +274,28 @@ export function FormView({
     };
   }, [def, currentId, autos, autoKey, saved]);
 
+  // An editable autonumber shows its next number in the field itself, following it while it's
+  // left as shown; typing over it keeps what was typed. Left as shown, it's sent blank and the
+  // server numbers it at save (someone else may have taken the shown one meanwhile).
+  const autoShown = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (currentId || !values) return;
+    let next: Values | null = null;
+    for (const f of autos) {
+      const number = nextNumbers[f.field_path];
+      if (!autonumberOf(f)?.editable || !number) continue;
+      const now = String(values[f.field_path] ?? '');
+      if (now !== '' && now !== autoShown.current[f.field_path]) continue;
+      autoShown.current[f.field_path] = number;
+      if (now !== number) (next ??= { ...values })[f.field_path] = number;
+    }
+    if (next) {
+      latest.current = { ...latest.current, values: next };
+      setValues(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when new numbers come in
+  }, [nextNumbers]);
+
   // A new record starts with one empty line per detail.
   const freshLines = () => Object.fromEntries((tree ?? []).map((n) => [n.detail.field_path, [blankLine(n)]]));
 
@@ -361,14 +383,15 @@ export function FormView({
     await runEvent(field, latest.current.values[field] ?? '', latest.current);
   };
 
-  const runEvent = async (field: string, value: string | boolean, state: ScriptState) => {
+  const runEvent = async (field: string, value: string | boolean, state: ScriptState, kind: ScriptEvent['kind'] = 'change') => {
     if (!scripts.event) return;
     // A script that waits on the server (run, fill) may finish after more typing: only its own
     // changes are laid over the form as it is by then, and a newer change of the same field wins.
-    const seq = (eventRuns.current[field] ?? 0) + 1;
-    eventRuns.current[field] = seq;
-    const result = (await script('event', state, { field, value })).state;
-    if (eventRuns.current[field] !== seq) return;
+    const runKey = kind === 'change' ? field : `${kind}:${field}`;
+    const seq = (eventRuns.current[runKey] ?? 0) + 1;
+    eventRuns.current[runKey] = seq;
+    const result = (await script('event', state, { field, value, kind })).state;
+    if (eventRuns.current[runKey] !== seq) return;
     adopt(scriptChanges(state, result, latest.current));
   };
 
@@ -447,7 +470,7 @@ export function FormView({
   function goNext() {
     const missing = groups[active].fields.filter((f) => {
       const v = values![f.field_path];
-      return isRequired(f) && f.data_type !== 'boolean' && !isFileParam(f) && f.data_type !== 'document' && !autonumberOf(f) && !formulaOf(f) && !totals.has(f.field_path) && !locked.has(f.field_path) && (v === '' || v == null);
+      return isRequired(f) && f.data_type !== 'boolean' && f.data_type !== 'button' && !isFileParam(f) && f.data_type !== 'document' && !autonumberOf(f) && !formulaOf(f) && !totals.has(f.field_path) && !locked.has(f.field_path) && (v === '' || v == null);
     });
     if (missing.length) {
       setFieldErrors(Object.fromEntries(missing.map((f) => [f.field_path, [t('Fill this in before going on.')]])));
@@ -459,6 +482,11 @@ export function FormView({
 
   function payload(state: ScriptState): DataRow {
     const out = { ...toPayload(fields, state.values), ...fixed };
+    if (!currentId) {
+      for (const f of autos) {
+        if (autonumberOf(f)?.editable && state.values[f.field_path] === autoShown.current[f.field_path]) out[f.field_path] = '';
+      }
+    }
     totals.forEach((sum, field) => (out[field] = Math.round(sum * 100) / 100));
     // A view-only detail only shows what a script put there; it is never sent.
     applicable(state).nodes.filter((n) => !isViewOnly(n.detail)).forEach((n) => (out[n.detail.field_path] = detailPayload(n, state.lines[n.detail.field_path] ?? [])));
@@ -549,8 +577,21 @@ export function FormView({
     const next = recordId ? undefined : nextNumbers[f.field_path];
     const readOnly = locked.has(f.field_path);
     return (
-      <div key={f.field_path} className={span(f)}>
-        {f.data_type === 'document' ? (
+      <div
+        key={f.field_path}
+        className={span(f)}
+        // click(…) / dblclick(…) in On change: clicks on a field run it (a button field runs click itself, on press).
+        onClick={f.data_type !== 'button' && usesClicks(scripts.event, 'click') ? () => runEvent(f.field_path, latest.current.values[f.field_path] ?? '', latest.current, 'click') : undefined}
+        onDoubleClick={usesClicks(scripts.event, 'dblclick') ? () => runEvent(f.field_path, latest.current.values[f.field_path] ?? '', latest.current, 'dblclick') : undefined}
+      >
+        {f.data_type === 'button' ? (
+          // A button field: no value, nothing saved; pressing it runs the event script with this field.
+          <div className="flex h-full items-end">
+            <Button size="sm" color="secondary" isDisabled={saving || readOnly} onPress={() => runEvent(f.field_path, '', latest.current, 'click')}>
+              {f.label_name || f.param_name}
+            </Button>
+          </div>
+        ) : f.data_type === 'document' ? (
           <DocumentCard param={f} value={values[f.field_path]} onOpen={() => setEditing(f)} />
         ) : auto && !auto.editable ? (
           <Input
@@ -558,7 +599,7 @@ export function FormView({
             value={recordId ? String(values[f.field_path] ?? '') : (next ?? '…')}
             isReadOnly
             isInvalid={!!fe(f.field_path)}
-            hint={fe(f.field_path) ?? (currentId ? t('Numbered when it was added.') : t('Given when saved: this is the next number.'))}
+            hint={fe(f.field_path)}
             wrapperClassName="bg-secondary shadow-none"
             inputClassName="tabular-nums"
           />
@@ -603,7 +644,6 @@ export function FormView({
             value={values[f.field_path]}
             limits={limitsOf(f, values ?? {})}
             error={fe(f.field_path)}
-            hint={auto && next ? t('Leave blank for {next}.', { next }) : undefined}
             optional={!!auto && !recordId}
             onChange={(v, fill, typing) => set(f.field_path, v, fill, typing)}
             onCommit={() => commit(f.field_path)}

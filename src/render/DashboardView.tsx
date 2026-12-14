@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BarChart01, FilterLines, Table } from '@untitledui/icons';
 import { ApiError } from '../lib/api';
-import { chartApi, type ChartConfig, type ChartData, type ChartFilter, type ChartRow, type DateRange } from '../lib/chartApi';
+import { chartApi, type ChartConfig, type ChartData, type ChartFilter, type ChartRow, type DashboardFilters, type DateRange } from '../lib/chartApi';
+import { Dialog, DialogTrigger, Popover } from 'react-aria-components';
+import { Button } from '@/components/base/buttons/button';
+import { GridFilters, type Filters } from './GridFilters';
 import { Input } from '@/components/base/input/input';
 import type { MetaParam } from '../lib/metaApi';
 import { Alert, IconAction } from '../components/ui';
@@ -40,10 +43,13 @@ export function placement(p: MetaParam): { w: number; h: number } {
 export const spanClass = (w: number) => span[w] ?? span[6];
 export const cardHeight = (h: number) => heightPx[h] ?? heightPx[2];
 
-/** A dashboard's params that place a chart, in order. */
+/** A dashboard's params that place a chart, in order (its filters are params too: is_criteria). */
 export function chartParams(params: MetaParam[]): (MetaParam & { ref_meta_id: number })[] {
-  return params.filter((p): p is MetaParam & { ref_meta_id: number } => p.is_show && !!p.ref_meta_id);
+  return params.filter((p): p is MetaParam & { ref_meta_id: number } => p.is_show && !!p.ref_meta_id && !p.is_criteria);
 }
+
+/** A dashboard's own filters: params marked is_criteria, field_path the column every chart is filtered by. */
+export const dashboardFilterParams = (params: MetaParam[]) => params.filter((p) => p.is_criteria);
 
 type Preset = 'all' | '7' | '30' | '90' | 'year';
 const presets: { id: Preset; label: string }[] = [
@@ -72,6 +78,12 @@ export function DashboardView({ def }: { def: MetaDef }) {
   const [preset, setPreset] = useState<Preset>('all');
   const range = useMemo(() => rangeOf(preset), [preset]);
   const dated = defs?.some((d) => typeof d.meta.json_config?.date_field === 'string' && d.meta.json_config.date_field);
+  // The dashboard's filters: one value per column, sent to every chart (each skips a column it hasn't).
+  const filterParams = useMemo(() => dashboardFilterParams(def.params), [def]);
+  const [filters, setFilters] = useState<Filters>({});
+  const [showFilters, setShowFilters] = useState(false);
+  const shared = useMemo<DashboardFilters | undefined>(() => (Object.keys(filters).length ? { id: def.meta.id, values: filters } : undefined), [filters, def.meta.id]);
+  const applied = Object.keys(filters).length;
 
   return (
     <div>
@@ -86,14 +98,47 @@ export function DashboardView({ def }: { def: MetaDef }) {
             </p>
           )}
         </div>
-        {dated && <DateRangePresets value={preset} onChange={setPreset} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {filterParams.length > 0 && (
+            <DialogTrigger isOpen={showFilters} onOpenChange={setShowFilters}>
+              <Button size="sm" color="secondary" iconLeading={FilterLines} className="blur-in">
+                {applied ? t('Filters ({count})', { count: applied }) : t('Filters')}
+              </Button>
+              <Popover
+                placement="bottom end"
+                offset={6}
+                className={({ isEntering, isExiting }) =>
+                  cx(
+                    'max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg outline-hidden will-change-transform dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)]',
+                    filterParams.length > 1 ? 'w-[36rem] max-w-[calc(100vw-2rem)]' : 'w-80',
+                    isEntering && 'duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5',
+                    isExiting && 'duration-100 ease-in animate-out fade-out',
+                  )
+                }
+              >
+                <Dialog aria-label={t('Filters')} className="outline-hidden">
+                  <GridFilters
+                    dropdown
+                    params={filterParams}
+                    applied={filters}
+                    onApply={(next) => {
+                      setFilters(next);
+                      setShowFilters(false);
+                    }}
+                  />
+                </Dialog>
+              </Popover>
+            </DialogTrigger>
+          )}
+          {dated && <DateRangePresets value={preset} onChange={setPreset} />}
+        </div>
       </div>
 
       {params.length ? (
         <DashboardGrid>
           {params.map((p, i) => {
             const { w, h } = placement(p);
-            return <ChartCard key={p.id} metaId={p.ref_meta_id} title={p.label_name} range={range} className={spanClass(w)} height={cardHeight(h)} style={{ '--i': i } as React.CSSProperties} />;
+            return <ChartCard key={p.id} metaId={p.ref_meta_id} title={p.label_name} range={range} shared={shared} className={spanClass(w)} height={cardHeight(h)} style={{ '--i': i } as React.CSSProperties} />;
           })}
         </DashboardGrid>
       ) : (
@@ -138,6 +183,7 @@ export function ChartCard({
   className,
   style,
   actions,
+  shared,
 }: {
   metaId: number;
   title?: string | null;
@@ -148,6 +194,8 @@ export function ChartCard({
   /** E.g. --i, its place in the dashboard's entrance. */
   style?: React.CSSProperties;
   actions?: ReactNode;
+  /** The dashboard's filter values, applied to this chart when its data has the column. */
+  shared?: DashboardFilters;
 }) {
   const { def } = useMetaDef(metaId);
   const [data, setData] = useState<ChartData | null>(null);
@@ -158,11 +206,12 @@ export function ChartCard({
   const [showFilters, setShowFilters] = useState(false);
   const previewKey = preview ? JSON.stringify(preview) : '';
   const filtersKey = JSON.stringify(filterValues);
+  const sharedKey = shared ? JSON.stringify(shared) : '';
 
   useEffect(() => {
     let live = true;
     setError(null);
-    const load = preview ? chartApi.preview(metaId, preview, range) : chartApi.data(metaId, range, filterValues);
+    const load = preview ? chartApi.preview(metaId, preview, range) : chartApi.data(metaId, range, filterValues, shared);
     load.then(
       (d) => {
         if (!live) return;
@@ -173,9 +222,9 @@ export function ChartCard({
     return () => {
       live = false;
     };
-    // filterValues is in filtersKey.
+    // filterValues is in filtersKey, shared in sharedKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metaId, range.from, range.to, previewKey, filtersKey]);
+  }, [metaId, range.from, range.to, previewKey, filtersKey, sharedKey]);
 
   const name = titleOverride || (def ? title(def.meta) : '');
 

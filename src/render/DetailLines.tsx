@@ -1,9 +1,14 @@
-import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Trash01 } from '@untitledui/icons';
+import { Fragment, useEffect, useState } from 'react';
+import { pageApi, type GridWidgetView } from '../lib/pageApi';
+import { GridWidgetRows, useWidgetValues } from './GridWidgetRows';
+import { DrawingInputsContext, type DrawingInputs } from './DrawingView';
+import { WidgetBlock } from './WidgetView';
+import { Modal } from '../components/Modal';
+import { ChevronDown, ChevronRight, Edit01, Grid01, Plus, Trash01 } from '@untitledui/icons';
 import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { ComboField } from '../components/ComboField';
-import { LookupCriteriaScope } from './lookupCriteria';
+import { LookupCriteriaScope, useLookupCriteria } from './lookupCriteria';
 import { DatePicker } from '../components/DatePicker';
 import { TimePicker } from '../components/TimePicker';
 import { limitsOf } from './dateLimits';
@@ -16,7 +21,7 @@ import { Cell, formatNumber } from './Cell';
 import { formulaOf } from './formula';
 import { filledFrom, isOneToOne, lookupFields, optionsOf, primaryKey, title, visibleParams, type DetailNode } from './definitions';
 import { startValues, toPayload } from './formValues';
-import { LookupField } from './LookupField';
+import { LookupDialog, LookupField } from './LookupField';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
@@ -164,14 +169,32 @@ export function DetailLines({
       return next;
     });
 
-  /** A line for each record picked in a cell's lookup basket: the first goes into line `at`, the rest are added after. */
-  const pickMany = (f: MetaParam, rows: DataRow[], at: number) => {
+  // Widget views of the line form (Widget views on it, as a grid's): each line drawn as the widget.
+  const [widgetViews, setWidgetViews] = useState<GridWidgetView[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    pageApi.widgetViews(def.meta.id).then((v) => live && setWidgetViews(v), () => live && setWidgetViews([]));
+    return () => {
+      live = false;
+    };
+  }, [def.meta.id]);
+  // A line form has at most one: with it, the lines always show as it (no switch).
+  const widgetView = widgetViews[0] ?? null;
+  // Edit on a card (or opening it): the card in a modal, its input shapes typed into.
+  const [editing, setEditing] = useState<string | null>(null);
+
+  // Lookup columns: each gets a Fill button, picking several records at once, a line each.
+  const lookups = columns.filter((c) => c.is_select && c.ref_meta_id && !formulaOf(c));
+  /** The picked records go into the lines where that column is still empty, then new lines after. */
+  const fillFrom = (f: MetaParam, rows: DataRow[]) => {
     const values = rows.map((r) => ({ [f.field_path]: String(r[lookupFields(f).value] ?? ''), ...filledFrom(f, r) }));
-    const free = [at];
-    const kept = lines.map((l, j) => (free.includes(j) && free.indexOf(j) < values.length ? ({ ...l, ...values[free.indexOf(j)] } as Line) : l));
-    const added = values.slice(free.length).map((v) => ({ ...blankLine(node), ...v }) as Line);
+    let next = 0;
+    const kept = lines.map((l) => (next < values.length && (l[f.field_path] ?? '') === '' ? ({ ...l, ...values[next++] } as Line) : l));
+    const added = values.slice(next).map((v) => ({ ...blankLine(node), ...v }) as Line);
     onChange([...kept, ...added]);
   };
+
   // Line fields their own lines add up into: total_field -> the sub-detail.
   const subTotals = new Map(
     children.flatMap((c) => {
@@ -210,12 +233,52 @@ export function DetailLines({
               {t('Remove {n}', { n: tickedAt.length })}
             </Button>
           )}
+          {lookups.map((c) => (
+            <FillButton key={c.field_path} param={c} label={lookups.length > 1 ? t('Fill {field}', { field: c.label_name || c.param_name }) : t('Fill')} onFill={(rows) => fillFrom(c, rows)} />
+          ))}
           <Button size="sm" color="link-color" iconLeading={Plus} onPress={() => onChange([...lines, blankLine(node)])}>
             {t('Add line')}
           </Button>
         </div>
       </div>
 
+      {widgetView ? (
+        // Opening a line (double-click or Enter) goes back to the table to change it.
+        <div className="rounded-xl bg-primary ring-1 ring-secondary">
+          <GridWidgetRows
+            view={widgetView}
+            rows={lines as unknown as DataRow[]}
+            params={def.params}
+            rowKey="_key"
+            selected={picked}
+            // A click picks (ticks) that card only; with Ctrl/⌘ it's added to or taken from the ticked ones.
+            onSelect={(row, add) => {
+              const key = String(row._key);
+              setPicked(key);
+              if (add) tick(key, !ticked.has(key));
+              else setTicked(new Set([key]));
+            }}
+            isPicked={(row) => ticked.has(String(row._key))}
+            onOpen={(row) => setEditing(String(row._key))}
+            corners={(row, i) => ({
+              left: <Checkbox aria-label={t('Tick line {line}', { line: i + 1 })} isSelected={ticked.has(String(row._key))} onChange={(on) => tick(String(row._key), on)} />,
+              right: (
+                <>
+                  <IconAction
+                    icon={Edit01}
+                    label={t('Edit line {line}', { line: i + 1 })}
+                    onPress={() => setEditing(String(row._key))}
+                  />
+                  <IconAction icon={Trash01} danger label={t('Remove line {line}', { line: i + 1 })} onPress={() => onChange(lines.filter((_, j) => j !== i))} />
+                </>
+              ),
+            })}
+            onMenu={() => {}}
+            label={name}
+            empty={<p className="px-4 py-8 text-center text-sm text-tertiary">{t('No lines yet. Add the first one.')}</p>}
+          />
+        </div>
+      ) : (
       <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
         <table className="w-full min-w-[44rem] table-fixed text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
@@ -291,7 +354,6 @@ export function DetailLines({
                               limits={limitsOf(c, line)}
                               error={errors[`${at}${c.field_path}`]?.[0]}
                               onChange={(v, fill) => update(i, { [c.field_path]: v, ...fill })}
-                              onPickMany={(rows) => pickMany(c, rows, i)}
                             />
                           )}
                         </td>
@@ -361,7 +423,18 @@ export function DetailLines({
           )}
         </table>
       </div>
+      )}
       {listError && <p className="mt-1.5 text-sm text-error-primary">{listError}</p>}
+      {widgetView && editing && lines.some((l) => l._key === editing) && (
+        <LineCardModal
+          view={widgetView}
+          params={def.params}
+          line={lines.find((l) => l._key === editing)!}
+          index={lines.findIndex((l) => l._key === editing)}
+          onChange={(values) => update(lines.findIndex((l) => l._key === editing), values)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   );
 }
@@ -468,6 +541,88 @@ function OneRecord({ node, lines, errors, prefix = '', onChange }: { node: Detai
   );
 }
 
+/**
+ * A line's card in a modal (Edit on the card): the widget as drawn, its input shapes used.
+ * Each input is its field's own control (lookup, date, number, yes/no, list, text) and changes
+ * the field its setting is mapped to; a calculated field just shows. It's the one card, no switch.
+ */
+function LineCardModal({ view, params, line, index, onChange, onClose }: { view: GridWidgetView; params: MetaParam[]; line: Line; index: number; onChange: (values: Partial<Line>) => void; onClose: () => void }) {
+  const valuesOf = useWidgetValues(view, params);
+  const byField = new Map(params.map((p) => [p.field_path, p]));
+  const inputs: DrawingInputs = {
+    value: (key) => {
+      const field = view.map[key];
+      const v = field ? line[field] : undefined;
+      return v == null || typeof v === 'object' ? '' : String(v);
+    },
+    editable: (key) => {
+      const p = byField.get(view.map[key] ?? '');
+      return !!p && !p.is_select && !formulaOf(p) && p.data_type !== 'boolean' && !optionsOf(p);
+    },
+    set: (key, value) => {
+      const field = view.map[key];
+      if (field) onChange({ [field]: value } as Partial<Line>);
+    },
+    // Every kind of field gets its own control, as in the lines table (LineField).
+    control: (key) => {
+      const p = byField.get(view.map[key] ?? '');
+      if (!p) return null;
+      return (
+        <LineField
+          param={p}
+          label={p.label_name || p.param_name}
+          value={line[p.field_path] as string | boolean | undefined}
+          limits={limitsOf(p, line)}
+          onChange={(v, fill) => onChange({ [p.field_path]: v, ...fill } as Partial<Line>)}
+        />
+      );
+    },
+  };
+  return (
+    <Modal title={t('Line {line}', { line: index + 1 })} onClose={onClose}>
+      <DrawingInputsContext.Provider value={inputs}>
+        <WidgetBlock widget={view.widget} config={valuesOf(line as unknown as DataRow)} />
+      </DrawingInputsContext.Provider>
+      <div className="modal-footer mt-6 flex justify-end border-t border-secondary">
+        <Button size="sm" onPress={onClose}>
+          {t('Done')}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Next to Add line: browses a lookup column's records with a basket, and hands over the picked ones. */
+function FillButton({ param, label, onFill }: { param: MetaParam; label: string; onFill: (rows: DataRow[]) => void }) {
+  const [browsing, setBrowsing] = useState(false);
+  // The criteria a script set on this column's lookup apply here too.
+  const criteria = useLookupCriteria(param.field_path);
+  return (
+    <>
+      <Button size="sm" color="link-color" iconLeading={Grid01} onPress={() => setBrowsing(true)}>
+        {label}
+      </Button>
+      {browsing && (
+        <LookupDialog
+          refId={param.ref_meta_id!}
+          value=""
+          valueField={lookupFields(param).value}
+          scope={criteria}
+          onPick={(row) => {
+            onFill([row]);
+            setBrowsing(false);
+          }}
+          onPickMany={(rows) => {
+            onFill(rows);
+            setBrowsing(false);
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
+    </>
+  );
+}
+
 /** A compact control for one cell. Picking a lookup record also returns the values json_config.fill copies from it. */
 function LineField({
   param: f,
@@ -476,7 +631,6 @@ function LineField({
   error,
   limits,
   onChange,
-  onPickMany,
 }: {
   param: MetaParam;
   label: string;
@@ -485,8 +639,6 @@ function LineField({
   limits?: { min?: string; max?: string };
   error?: string;
   onChange: (value: string | boolean, fill?: Record<string, string>) => void;
-  /** A lookup in a lines table: its browse dialog gets a basket, picking several records at once. */
-  onPickMany?: (rows: DataRow[]) => void;
 }) {
   const options = optionsOf(f);
   const common = { 'aria-label': label, size: 'sm' as const, isRequired: f.is_required, isInvalid: !!error, hint: error };
@@ -506,7 +658,7 @@ function LineField({
   }
 
   if (f.is_select && f.ref_meta_id) {
-    return <LookupField {...common} param={f} value={String(value ?? '')} onChange={(v, row) => onChange(v, filledFrom(f, row))} onPickMany={onPickMany} />;
+    return <LookupField {...common} param={f} value={String(value ?? '')} onChange={(v, row) => onChange(v, filledFrom(f, row))} />;
   }
 
   if (options) {

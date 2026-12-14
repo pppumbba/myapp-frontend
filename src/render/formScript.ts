@@ -70,7 +70,12 @@ export interface ScriptEvent {
   depth?: number;
   /** Whether the form adds a record or edits one. */
   mode: 'new' | 'edit';
+  /** What happened to the field: it changed (the default), or it was clicked or double-clicked. */
+  kind?: 'change' | 'click' | 'dblclick';
 }
+
+/** A script that reacts to clicks (click(…) or dblclick(…)): only then do clicks on fields run it. */
+export const usesClicks = (code: string | null | undefined, kind: 'click' | 'dblclick') => !!code && new RegExp(`\\b${kind}\\s*\\(`).test(code);
 
 /** What the form knows about itself, for helpers that need its fields or must build lines. */
 export interface ScriptContext {
@@ -108,7 +113,7 @@ const compiled = new Map<string, (...args: unknown[]) => Promise<unknown>>();
 const NAMES = [
   'values', 'get', 'set', 'lines', 'line', 'sum', 'setLine', 'removeLine', 'header',
   'num', 'round', 'today', 'hide', 'show', 'readonly', 'message', 'error', 'fill', 'session', 'run',
-  'exec', 'getConfig', 'required', 'setLookupCriteria', 'datediff', 'modifydate', 'getLookupValue', 'change', 'trigger', 'call',
+  'exec', 'getConfig', 'required', 'setLookupCriteria', 'datediff', 'modifydate', 'getLookupValue', 'change', 'click', 'dblclick', 'trigger', 'call',
   'field', 'value', 'detail', 'index', 'row', 'mode',
 ] as const;
 
@@ -518,6 +523,33 @@ export async function runScript(
     const updated = rewrite(top, 1);
     if (updated) top[SUBLINES] = updated[SUBLINES];
   };
+  /** change(…), click(…), dblclick(…): fn runs when the event is of that kind and one of the paths matches it. */
+  const on = (kind: 'change' | 'click' | 'dblclick', paths: string | string[], fn: (value: unknown, index: number, at: number[]) => unknown) => {
+    if ((event.kind ?? 'change') !== kind) return undefined;
+    const changed = event.field ?? '';
+    const where = event.detail ?? '';
+    const hit = (Array.isArray(paths) ? paths : [paths]).some((path) => {
+      const dot = path.lastIndexOf('.');
+      if (dot < 0) return where ? path === where : changed !== '' && path === changed;
+      return where === path.slice(0, dot) && (changed === '' || changed === path.slice(dot + 1));
+    });
+    if (!hit) return undefined;
+    inChange++;
+    let result: unknown;
+    try {
+      result = fn(event.value, event.line ?? lineOf?.index ?? -1, changedAt);
+    } finally {
+      if (!(result instanceof Promise)) inChange--;
+    }
+    if (result instanceof Promise) {
+      const done = result.finally(() => inChange--);
+      pending.push(done);
+      done.catch(() => undefined);
+      return done;
+    }
+    return result;
+  };
+
   /**
    * The field of the changed line a 'lines.x' (or 'lines.deliveries.x') name means inside
    * change(…), else undefined. Its line is missing when the change was that line being removed:
@@ -544,6 +576,17 @@ export async function runScript(
         writeAt(changedNames, changedAt, at.name, v);
         // A line of the form's own lines: its field is known (a line of a line's is fetched after the script).
         return changedNames.length === 1 ? keepLookupRow(paramOf(changedNames[0], at.name), lineAt(changedNames, changedAt)) : undefined;
+      }
+      // Not about one changed line, set('lines.x', v) sets x on every line, as get('lines.x') reads
+      // every line's x (e.g. a header field copied down to all lines when it changes).
+      const [detail, name, ...deeper] = f.split('.');
+      if (!lineOf && name && !deeper.length && !(f in own) && Array.isArray(next.lines[detail])) {
+        const param = paramOf(detail, name);
+        const fetches = next.lines[detail].map((l) => {
+          l[name] = asInput(v);
+          return keepLookupRow(param, l);
+        });
+        return fetches.some((p) => p) ? Promise.all(fetches) : undefined;
       }
       own[f] = asInput(v);
       return keepLookupRow(paramOf(lineOf?.detail, f), own);
@@ -657,30 +700,11 @@ export async function runScript(
      * Inside fn, get('lines.quantity') and set('lines.total', v) mean the line that changed.
      * Gives fn's result (await it when fn is async), or undefined when nothing matched.
      */
-    change: (paths: string | string[], fn: (value: unknown, index: number, at: number[]) => unknown) => {
-      const changed = event.field ?? '';
-      const where = event.detail ?? '';
-      const hit = (Array.isArray(paths) ? paths : [paths]).some((path) => {
-        const dot = path.lastIndexOf('.');
-        if (dot < 0) return where ? path === where : changed !== '' && path === changed;
-        return where === path.slice(0, dot) && (changed === '' || changed === path.slice(dot + 1));
-      });
-      if (!hit) return undefined;
-      inChange++;
-      let result: unknown;
-      try {
-        result = fn(event.value, event.line ?? lineOf?.index ?? -1, changedAt);
-      } finally {
-        if (!(result instanceof Promise)) inChange--;
-      }
-      if (result instanceof Promise) {
-        const done = result.finally(() => inChange--);
-        pending.push(done);
-        done.catch(() => undefined);
-        return done;
-      }
-      return result;
-    },
+    change: (paths: string | string[], fn: (value: unknown, index: number, at: number[]) => unknown) => on('change', paths, fn),
+    /** click(paths, fn): as change(…), when one of these fields (a button field, or any field) is clicked. */
+    click: (paths: string | string[], fn: (value: unknown, index: number, at: number[]) => unknown) => on('click', paths, fn),
+    /** dblclick(paths, fn): as change(…), when one of these fields is double-clicked. */
+    dblclick: (paths: string | string[], fn: (value: unknown, index: number, at: number[]) => unknown) => on('dblclick', paths, fn),
     field: event.field ?? '',
     value: event.value,
     detail: event.detail ?? '',

@@ -1,3 +1,5 @@
+import { actionLook } from "./actionClass";
+import { usePageTools } from "./pageTools";
 import {
   useCallback,
   useEffect,
@@ -12,6 +14,7 @@ import {
 } from "react";
 import type { Selection, SortDescriptor } from "react-aria-components";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Check,
   ChevronRight,
@@ -47,12 +50,15 @@ import { Alert, IconAction } from "../components/ui";
 import { useFillHeight } from "./useFillHeight";
 import { ColumnResizer, gridWidthsKey, readColumnWidths, saveColumnWidths } from "./columnWidths";
 import { ContextMenu, pointOf, type MenuEntry, type MenuPoint } from "../components/ContextMenu";
-import { ConfirmDialog, Modal } from "../components/Modal";
+import { ConfirmDialog, Drawer, Modal } from "../components/Modal";
 import { ShareRecord } from "../components/messenger/ShareRecord";
 import type { SharedRecord } from "../lib/chatApi";
 import { FILE_TYPES } from "../lib/contentApi";
 import { Table, TableCard } from "@/components/application/table/table";
 import { PaginationCardMinimal } from "@/components/application/pagination/pagination";
+import { SlidingButtonGroup } from "@/components/base/button-group/sliding-button-group";
+import { pageApi, type GridWidgetView } from "../lib/pageApi";
+import { GridWidgetRows, readGridView, saveGridView } from "./GridWidgetRows";
 import { Button } from "@/components/base/buttons/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { ColumnsList } from "./ColumnsList";
@@ -328,6 +334,7 @@ function readColumnOrder(metaId: number): string[] {
   }
 }
 
+
 function saveColumnOrder(metaId: number, order: string[]) {
   try {
     if (order.length) localStorage.setItem(orderKey(metaId), JSON.stringify(order));
@@ -566,6 +573,21 @@ export function GridView({
 }) {
   const { meta, params } = def;
   const workflow = useGridWorkflow(meta);
+  // The widgets this grid can show its rows as (besides the table), and which one this person picked.
+  const [widgetViews, setWidgetViews] = useState<GridWidgetView[]>([]);
+  const [viewKey, setViewKey] = useState(() => readGridView(meta.id));
+  useEffect(() => {
+    let live = true;
+    pageApi.widgetViews(meta.id).then((v) => live && setWidgetViews(v), () => live && setWidgetViews([]));
+    return () => {
+      live = false;
+    };
+  }, [meta.id]);
+  const widgetView = widgetViews.find((v) => String(v.id) === viewKey) ?? null;
+  const pickView = (next: string) => {
+    setViewKey(next);
+    saveGridView(meta.id, next);
+  };
   // The column order this person dragged to, by field; columns it doesn't name keep to the end.
   const [order, setOrder] = useState(() => readColumnOrder(meta.id));
   // The columns this person switched off, by field.
@@ -772,6 +794,8 @@ export function GridView({
   // applied. Only "panel" keeps them in a panel above the grid.
   const filterLayout = meta.json_config?.filter_layout;
   const dropdown = filterLayout === "sidebar" ? !roomy : filterLayout !== "panel";
+  // "modal": the Filters button opens them in a modal instead of a dropdown (applied, it closes).
+  const modalFilters = filterLayout === "modal";
   const searchable = filterParams.some(
     (p) =>
       (p.data_type === "string" || p.data_type === "text") &&
@@ -1404,8 +1428,75 @@ export function GridView({
     return agg === "count" ? formatNumber(Number(value)) : <ColumnValue param={c} value={value} />;
   };
 
+  // A button's form opening full screen takes the grid's place; the grid stays mounted, hidden,
+  // so coming back finds it as it was.
+  const inPlace =
+    !!running?.action.form_meta_id &&
+    running.action.action !== "import" &&
+    running.action.action !== "stage_query" &&
+    openInOf(running.action) === "page";
+
+  // The Table | widget view switch: in the toolbar, or (the page's main grid) level with the page's breadcrumb.
+  const pageTools = usePageTools();
+  const toolsAbove = fill && pageTools ? pageTools : null;
+  const viewSwitch = widgetViews.length > 0 && (
+    <SlidingButtonGroup
+      aria-label={t("View")}
+      value={widgetView ? String(widgetView.id) : "table"}
+      options={[{ id: "table", label: t("Table") }, ...widgetViews.map((v) => ({ id: String(v.id), label: v.widget.name }))]}
+      onChange={pickView}
+    />
+  );
+  const searchTools =
+    searchable || sidebarLayout || filterParams.length > 0 ? (
+      <>
+        {searchable && (
+          <GridSearch label={t('Search {name}', { name: title(meta) })} onSearch={setSearch} onMoveIcons={moveFilterIcons} />
+        )}
+        {/* The filter sidebar shows and hides from here, right after the search, open or folded. */}
+        {sidebarLayout &&
+          filterButton({ onPress: () => fold(!folded), expanded: !folded, hint: folded ? t("Show filters") : t("Hide filters") })}
+        {!sidebarLayout && filterParams.length > 0 && (modalFilters ? (
+          filterButton({ onPress: () => setShowFilters(true), expanded: showFilters })
+        ) : dropdown ? (
+          <DialogTrigger isOpen={showFilters} onOpenChange={setShowFilters}>
+            {filterButton({ expanded: showFilters })}
+            <Popover
+              placement="bottom start"
+              offset={6}
+              className={({ isEntering, isExiting }) =>
+                cx(
+                  "max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform",
+                  filterParams.length > 1 ? "w-[36rem] max-w-[calc(100vw-2rem)]" : "w-80",
+                  isEntering && "duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5",
+                  isExiting && "duration-100 ease-in animate-out fade-out",
+                )
+              }
+            >
+              <Dialog aria-label={t("Filters")} className="outline-hidden">
+                <GridFilters
+                  dropdown
+                  params={filterParams}
+                  applied={filters}
+                  onApply={(next) => {
+                    setFilters(next);
+                    setShowFilters(false);
+                  }}
+                  statuses={workflow?.statuses}
+                />
+              </Dialog>
+            </Popover>
+          </DialogTrigger>
+        ) : (
+          filterButton({ onPress: () => setShowFilters((s) => !s), expanded: showFilters })
+        ))}
+      </>
+    ) : undefined;
+
   return (
     <>
+      <div className={inPlace ? "hidden" : "contents"}>
+      {toolsAbove && viewSwitch && createPortal(viewSwitch, toolsAbove)}
       {error && (
         <div className="mb-3">
           <Alert>{error}</Alert>
@@ -1449,64 +1540,17 @@ export function GridView({
         >
           <TableCard.Header
             className="md:items-center"
-            contentLeading={
-              searchable || sidebarLayout || filterParams.length > 0 ? (
-                <>
-                  {searchable && (
-                    <GridSearch label={t('Search {name}', { name: title(meta) })} onSearch={setSearch} onMoveIcons={moveFilterIcons} />
-                  )}
-                  {/* The filter sidebar shows and hides from here, right after the search, open or folded. */}
-                  {sidebarLayout &&
-                    filterButton({ onPress: () => fold(!folded), expanded: !folded, hint: folded ? t("Show filters") : t("Hide filters") })}
-                  {!sidebarLayout && filterParams.length > 0 && (dropdown ? (
-                    <DialogTrigger isOpen={showFilters} onOpenChange={setShowFilters}>
-                      {filterButton({ expanded: showFilters })}
-                      <Popover
-                        placement="bottom start"
-                        offset={6}
-                        className={({ isEntering, isExiting }) =>
-                          cx(
-                            "max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform",
-                            filterParams.length > 1 ? "w-[36rem] max-w-[calc(100vw-2rem)]" : "w-80",
-                            isEntering && "duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5",
-                            isExiting && "duration-100 ease-in animate-out fade-out",
-                          )
-                        }
-                      >
-                        <Dialog aria-label={t("Filters")} className="outline-hidden">
-                          <GridFilters
-                            dropdown
-                            params={filterParams}
-                            applied={filters}
-                            onApply={(next) => {
-                              setFilters(next);
-                              setShowFilters(false);
-                            }}
-                            statuses={workflow?.statuses}
-                          />
-                        </Dialog>
-                      </Popover>
-                    </DialogTrigger>
-                  ) : (
-                    filterButton({ onPress: () => setShowFilters((s) => !s), expanded: showFilters })
-                  ))}
-                </>
-              ) : undefined
-            }
+            contentLeading={searchTools}
             contentTrailing={
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end md:ml-auto">
                 <div className="flex flex-wrap gap-2">
+                  {/* The table, or the rows drawn as one of the grid's widgets (above, beside the breadcrumb, on a page's main grid). */}
+                  {!toolsAbove && viewSwitch}
                   {toolbarButtons.map((a) => (
                     <Button
                       key={a.id}
                       size="sm"
-                      color={
-                        a.action === "add"
-                          ? "primary"
-                          : a.action === "delete"
-                            ? "secondary-destructive"
-                            : "secondary"
-                      }
+                      {...actionLook(a)}
                       iconLeading={iconOf(a)}
                       isDisabled={
                         (a.action === "consolidate" ? !pickedFor(selectedRow).length : a.needs_row && !selectedRow) || !a.form_meta_id || !fits(a, selectedRow)
@@ -1575,6 +1619,25 @@ export function GridView({
             />
           )}
 
+          {widgetView ? (
+            <div
+              aria-busy={fetching}
+              className={cx("grid-scroll overflow-auto", fillHeight !== undefined && "min-h-0 flex-1", slow && result && "opacity-50")}
+            >
+              <GridWidgetRows
+                view={widgetView}
+                rows={records}
+                params={params}
+                rowKey={key}
+                selected={selected}
+                onSelect={(row) => setSelected(String(row[key]))}
+                onOpen={canOpenRow ? openRow : undefined}
+                onMenu={(e, row) => setMenu({ at: pointOf(e), row })}
+                empty={emptyState}
+                label={label ?? title(meta)}
+              />
+            </div>
+          ) : (
           <div
             ref={tableRef}
             aria-busy={fetching}
@@ -1888,6 +1951,7 @@ export function GridView({
               </Table.Body>
             </Table>
           </div>
+          )}
 
           {/* Always shown, even on one page, so it doesn't jump away when a filter narrows the rows. */}
           {result && (
@@ -1930,6 +1994,7 @@ export function GridView({
           <SubGrid param={s} row={selectedRow} parentTitle={title(meta)} />
         </div>
       ))}
+      </div>
 
       {running &&
         running.action.action === "import" &&
@@ -1976,6 +2041,7 @@ export function GridView({
             fillParams={actionParams(running.action, running.row, key)}
             rowName={rowName(running.row)}
             scope={scope}
+            backTo={title(meta)}
             consolidate={
               running.ids
                 ? { gridId: meta.id, actionId: running.action.id, ids: running.ids, filter: { ...filters, ...fixed }, scope }
@@ -1990,6 +2056,21 @@ export function GridView({
             }}
           />
         )}
+
+      {modalFilters && showFilters && filterParams.length > 0 && (
+        <Modal title={t("Filters")} onClose={() => setShowFilters(false)} size={filterParams.length > 1 ? "lg" : "sm"}>
+          <GridFilters
+            modal
+            params={filterParams}
+            applied={filters}
+            onApply={(next) => {
+              setFilters(next);
+              setShowFilters(false);
+            }}
+            statuses={workflow?.statuses}
+          />
+        </Modal>
+      )}
 
       {changingStatus && workflow && (
         <StatusDialog
@@ -2035,7 +2116,14 @@ export function GridView({
   );
 }
 
-/** The form a toolbar button opens, filled by its get meta when it has one. */
+/** Where a button's form opens (json_config.open_in, as a drilldown's); a modal when not given. */
+export const openInOf = (action: MetaAction) => action.json_config?.open_in ?? 'modal';
+
+/**
+ * The form a toolbar button opens, filled by its get meta when it has one: in a modal, a drawer
+ * from the right, or full screen (json_config.open_in). Full screen with backTo is drawn in place
+ * of the grid, under a breadcrumb back to it; without, it's a modal filling the window.
+ */
 export function ActionDialog({
   running,
   formId,
@@ -2046,6 +2134,7 @@ export function ActionDialog({
   consolidate,
   onClose,
   onSaved,
+  backTo,
 }: {
   running: Running;
   formId: number;
@@ -2058,39 +2147,70 @@ export function ActionDialog({
   onClose: () => void;
   /** next "new": the form stays open for another record. */
   onSaved: (next?: "new") => void;
+  /** The grid's name: full screen goes in place of the grid, with a way back to it. */
+  backTo?: string;
 }) {
   const { def: formDef } = useMetaDef(formId);
   const wide =
     !!formDef && detailParams(formDef.params).some((d) => !isOneToOne(d));
   const { action } = running;
+  const name =
+    consolidate && consolidate.ids.length > 1
+      ? t("{label} · {n} records", { label: action.label, n: consolidate.ids.length })
+      : rowName && action.needs_row
+        ? `${action.label} · ${rowName}`
+        : action.label;
+  const openIn = openInOf(action);
+  const form = (close: () => void) => (
+    <FormView
+      metaId={formId}
+      recordId={recordId}
+      fill={
+        action.get_meta_id && !consolidate
+          ? { metaId: action.get_meta_id, params: fillParams }
+          : undefined
+      }
+      consolidate={consolidate}
+      fixed={scope}
+      defaults={running.defaults}
+      embedded
+      onCancel={close}
+      onSaved={(_, next) => onSaved(next)}
+    />
+  );
+
+  if (openIn === "drawer") {
+    return (
+      <Drawer title={name} onClose={onClose} skeleton="form">
+        {(close) => form(close)}
+      </Drawer>
+    );
+  }
+  if (openIn === "page" && backTo) {
+    return (
+      <div className="page-enter">
+        <nav aria-label={t("Breadcrumb")} className="mb-4">
+          <ol className="flex flex-wrap items-center gap-1.5 text-sm">
+            <li>
+              <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 rounded font-medium text-tertiary outline-focus-ring hover:text-tertiary_hover focus-visible:outline-2">
+                <ArrowLeft className="size-4 text-fg-quaternary" aria-hidden="true" />
+                {backTo}
+              </button>
+            </li>
+            <li className="flex items-center gap-1.5">
+              <ChevronRight className="size-4 text-fg-quaternary" aria-hidden="true" />
+              <span aria-current="page" className="rounded-md bg-primary_hover px-2 py-0.5 font-semibold text-secondary">{name}</span>
+            </li>
+          </ol>
+        </nav>
+        <div className="rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary sm:p-6">{form(onClose)}</div>
+      </div>
+    );
+  }
 
   return (
-    <Modal
-      title={
-        consolidate && consolidate.ids.length > 1
-          ? t("{label} · {n} records", { label: action.label, n: consolidate.ids.length })
-          : rowName && action.needs_row
-            ? `${action.label} · ${rowName}`
-            : action.label
-      }
-      onClose={onClose}
-      size={wide ? "xl" : "lg"}
-    >
-      <FormView
-        metaId={formId}
-        recordId={recordId}
-        fill={
-          action.get_meta_id && !consolidate
-            ? { metaId: action.get_meta_id, params: fillParams }
-            : undefined
-        }
-        consolidate={consolidate}
-        fixed={scope}
-        defaults={running.defaults}
-        embedded
-        onCancel={onClose}
-        onSaved={(_, next) => onSaved(next)}
-      />
+    <Modal title={name} onClose={onClose} size={openIn === "page" ? "full" : wide ? "xl" : "lg"}>
+      {form(onClose)}
     </Modal>
   );
 }

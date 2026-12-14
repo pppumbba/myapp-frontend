@@ -41,6 +41,7 @@ import {
   ChevronUpDouble,
   ChevronLeftDouble,
   ChevronRightDouble,
+  LayersThree01,
   PuzzlePiece01,
   Edit05,
   Eye,
@@ -138,6 +139,8 @@ import {
   type Component,
 } from "./ComponentsPanel";
 import { DesignCanvas } from "./DesignCanvas";
+import { DrawingEditor, type DrawingEmbed } from "../drawing/DrawingEditorPage";
+import { WidgetDrawingTab } from "./WidgetDrawingTab";
 import type { PaletteItem } from "../studio/tree";
 import { EmptyArt } from "../../components/EmptyArt";
 import { cx } from "@/utils/cx";
@@ -245,7 +248,7 @@ export default function ProjectPage() {
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [leftTabPicked, setLeftTab] = useState<
-    "project" | "components" | "statuses"
+    "project" | "components" | "statuses" | "layers"
   >("project");
   // The workflow in front: its statuses without a transition, listed on the left.
   const [globalStatuses, setGlobalStatuses] = useState<WfmStatus[]>([]);
@@ -305,6 +308,9 @@ export default function ProjectPage() {
   const [footerHost, setFooterHost] = useState<HTMLElement | null>(null);
   // The Components tab with a query in front: its tables and queries to drag in.
   const [sourcesHost, setSourcesHost] = useState<HTMLElement | null>(null);
+  const [layersHost, setLayersHost] = useState<HTMLElement | null>(null);
+  // Open metas drawn in the drawing editor (drawn widget templates and widgets).
+  const [drawingMetas, setDrawingMetas] = useState<Set<number>>(new Set());
   const [rightW, setRightW] = usePanelWidth("projectRightWidth", RIGHT_LIMITS);
   const [rightMin, setRightMin] = useState(
     () => localStorage.getItem("projectRightMin") === "1",
@@ -465,6 +471,8 @@ export default function ProjectPage() {
       if (r.order_number !== index + i + 2)
         await metaApi.updateParam(r.id, { order_number: index + i + 2 });
     setSelected(row.id);
+    // Opened at once, ready to build (it shows once the rows are read again).
+    setTabs((open) => (open.includes(row.id) ? open : [...open, row.id]));
     setLeftMin(false);
   }
   // A new row named in the tree, in the picked folder (opened, in the folders view).
@@ -885,7 +893,14 @@ export default function ProjectPage() {
       live = false;
     };
   }, [workflowInFront]);
+  // A drawing in front: its layers in the left panel, as the Layers tab. Its tab says once loaded.
+  const drawingInFront = !!frontMeta && drawingMetas.has(frontMeta.id);
+  // Coming to the front, a drawing shows its layers (back to them each time, as the canvas needs them).
+  useEffect(() => {
+    if (drawingInFront) setLeftTab("layers");
+  }, [drawingInFront, frontMeta?.id]);
   const leftTab =
+    (leftTabPicked === "layers" && !drawingInFront) ||
     (leftTabPicked === "statuses" && !workflowInFront) ||
     (leftTabPicked === "components" && !componentsInFront)
       ? "project"
@@ -1877,6 +1892,15 @@ export default function ProjectPage() {
                             },
                           ]
                         : []),
+                      ...(drawingInFront
+                        ? [
+                            {
+                              id: "layers" as const,
+                              label: t("Layers"),
+                              icon: LayersThree01,
+                            },
+                          ]
+                        : []),
                     ] as const
                   ).map((b) => (
                     <ButtonUtility
@@ -1919,6 +1943,7 @@ export default function ProjectPage() {
                       "project",
                       ...(componentsInFront ? (["components"] as const) : []),
                       ...(workflowInFront ? (["statuses"] as const) : []),
+                      ...(drawingInFront ? (["layers"] as const) : []),
                     ] as const
                   ).map((tab) => (
                     <button
@@ -1938,7 +1963,9 @@ export default function ProjectPage() {
                         ? t("Explorer")
                         : tab === "components"
                           ? t("Components")
-                          : t("Statuses")}
+                          : tab === "layers"
+                            ? t("Layers")
+                            : t("Statuses")}
                     </button>
                   ))}
                   <div className="flex items-center px-1.5">
@@ -1952,7 +1979,9 @@ export default function ProjectPage() {
                     />
                   </div>
                 </div>
-                {leftTab === "statuses" ? (
+                {leftTab === "layers" ? (
+                  <div ref={setLayersHost} className="flex min-h-0 flex-1 flex-col" />
+                ) : leftTab === "statuses" ? (
                   <div className="min-h-0 flex-1 overflow-y-auto p-2">
                     {(() => {
                       const q = (statusSearch ?? "").trim().toLowerCase();
@@ -2506,12 +2535,13 @@ export default function ProjectPage() {
                   className={cx(
                     "relative min-h-0 flex-1",
                     // A query's canvas scrolls itself: one scrollbar, not two.
-                    frontMeta?.type === "query"
+                    frontMeta?.type === "query" || frontMeta?.type === "widget_template" || frontMeta?.type === "widget"
                       ? "overflow-hidden"
                       : "overflow-auto",
                     canvasOver && "ring-2 ring-brand ring-inset",
                   )}
-                  style={zoom === 1 ? undefined : { zoom }}
+                  // A drawing zooms itself (and CSS zoom would put its pointer off).
+                  style={zoom === 1 || drawingInFront ? undefined : { zoom }}
                   // Components drop only on the meta in front, and only ones it can take.
                   onDragOver={(e) => {
                     if (!draggedNow() || !frontMeta) return;
@@ -2558,7 +2588,11 @@ export default function ProjectPage() {
                       const r = all.find((x) => x.id === tid)!;
                       const m = byId.get(r.ref_meta_id!) ?? null;
                       return (
-                        <div key={tid} hidden={tid !== selected}>
+                        <div
+                          key={tid}
+                          hidden={tid !== selected}
+                          className={m?.type === "widget_template" || m?.type === "widget" ? "h-full" : undefined}
+                        >
                           {m && m.type === "workflow" ? (
                             <WorkflowCanvas
                               metaId={m.id}
@@ -2585,6 +2619,39 @@ export default function ProjectPage() {
                               footerH={footerH}
                               zoom={zoom}
                             />
+                          ) : m && (m.type === "widget_template" || m.type === "widget") ? (
+                            // A drawn widget: drawn right here; anything else shows as before.
+                            (() => {
+                              const embed: DrawingEmbed = {
+                                active: tid === selected,
+                                propsHost: tid === selected ? propsHost : null,
+                                layersHost: tid === selected ? layersHost : null,
+                                unpick,
+                                onPartName: setPartName,
+                                onPick: (on) => {
+                                  setPartPicked(on);
+                                  setRightView(on ? "properties" : "settings");
+                                },
+                                onDrawing: (on) =>
+                                  setDrawingMetas((set) => {
+                                    if (set.has(m.id) === on) return set;
+                                    const next = new Set(set);
+                                    if (on) next.add(m.id);
+                                    else next.delete(m.id);
+                                    return next;
+                                  }),
+                              };
+                              const fallback = (
+                                <div className="h-full overflow-auto">
+                                  <Preview key={previewKey} row={r} meta={m} folderSize={0} />
+                                </div>
+                              );
+                              return m.type === "widget" ? (
+                                <WidgetDrawingTab metaId={m.id} embed={embed} fallback={fallback} />
+                              ) : (
+                                <DrawingEditor templateId={m.id} embed={{ ...embed, fallback }} />
+                              );
+                            })()
                           ) : m && m.type === "dashboard" ? (
                             <DashboardCanvas
                               meta={m}
@@ -4837,7 +4904,8 @@ function NewMetaDialog({
               label={t("Type")}
               value={typeCode}
               onChange={(e) => setTypeCode(e.target.value)}
-              options={types.map((x) => ({ label: x.name, value: x.code }))}
+              // A widget made here is drawn (see WidgetDrawingTab); templates come with their widgets.
+              options={types.filter((x) => x.code !== "widget_template").map((x) => ({ label: x.name, value: x.code }))}
             />
           )}
         </div>

@@ -11,7 +11,9 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { NarrowSettings } from './SettingRow';
 import { Button } from '@/components/base/buttons/button';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
-import { ChartCard, DashboardGrid, HEIGHTS, WIDTHS, cardHeight, chartParams, placement, spanClass } from '../../render/DashboardView';
+import { ChartCard, DashboardGrid, HEIGHTS, WIDTHS, cardHeight, chartParams, dashboardFilterParams, placement, spanClass } from '../../render/DashboardView';
+import { chartApi } from '../../lib/chartApi';
+import { Input } from '@/components/base/input/input';
 import { clearRenderCache } from '../../render/definitions';
 import { MetaFormModal } from './MetaFormModal';
 import { t } from '@/i18n';
@@ -128,6 +130,7 @@ export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta:
   if (narrow) return <NarrowLayout metaId={meta.id} reloadKey={reloadKey} nameOf={(chart, label) => label || chartOptions.find((o) => o.id === chart)?.name || t('this chart')} />;
 
   return (
+    <>
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="dashboard-designer-title">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-secondary px-4 py-4 sm:px-5">
         <div className="min-w-0">
@@ -214,6 +217,105 @@ export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta:
       </div>
 
       {createModal}
+    </section>
+    {params && <DashboardFilterList meta={meta} params={params} placed={placed} options={chartOptions} run={run} busy={busy} />}
+    </>
+  );
+}
+
+const FILTER_KINDS = [
+  { value: 'string', label: 'Text (part of it)' },
+  { value: 'lookup', label: 'Pick from a grid' },
+  { value: 'decimal', label: 'Number' },
+  { value: 'date', label: 'Date' },
+  { value: 'boolean', label: 'Yes / no' },
+] as const;
+
+/**
+ * The dashboard's own filters: params marked is_criteria, field_path the column. Whoever views the
+ * dashboard sets them once, and every chart whose data has that column is narrowed by it.
+ */
+function DashboardFilterList({ meta, params, placed, options, run, busy }: { meta: Meta; params: MetaParam[]; placed: MetaParam[]; options: MetaOption[]; run: (task: () => Promise<unknown>) => Promise<void>; busy: boolean }) {
+  const filters = useMemo(() => dashboardFilterParams(params), [params]);
+  // Each placed chart's columns, to pick from and to say how many charts a filter reaches.
+  const [columns, setColumns] = useState<Record<number, string[]>>({});
+  const chartIds = useMemo(() => [...new Set(placed.map((p) => p.ref_meta_id!))], [placed]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(chartIds.map((id) => chartApi.columns(id).then((c) => [id, c.map((x) => x.name)] as const, () => [id, [] as string[]] as const))).then((all) => live && setColumns(Object.fromEntries(all)));
+    return () => {
+      live = false;
+    };
+  }, [chartIds]);
+  const known = useMemo(() => [...new Set(Object.values(columns).flat())].sort(), [columns]);
+  const reach = (column: string) => chartIds.filter((id) => columns[id]?.includes(column)).length;
+
+  const [column, setColumn] = useState('');
+  const [label, setLabel] = useState('');
+  const [kind, setKind] = useState<(typeof FILTER_KINDS)[number]['value']>('string');
+  const [grid, setGrid] = useState('');
+  const grids = options.filter((o) => o.type === 'datagrid').map((o) => ({ id: String(o.id), label: o.name }));
+  const taken = new Set(filters.map((p) => p.field_path));
+
+  const add = () =>
+    run(async () => {
+      await metaApi.createParam(meta.id, {
+        field_path: column,
+        param_name: column,
+        label_name: label.trim() || null,
+        data_type: kind === 'lookup' ? 'integer' : kind,
+        is_criteria: true,
+        is_show: false,
+        is_select: kind === 'lookup',
+        ref_meta_id: kind === 'lookup' ? Number(grid) : null,
+        order_number: 1000 + filters.length,
+      });
+      setColumn('');
+      setLabel('');
+      setGrid('');
+    });
+
+  return (
+    <section className="mt-6 rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="dashboard-filters-title">
+      <div className="border-b border-secondary px-4 py-4 sm:px-5">
+        <h2 id="dashboard-filters-title" className="text-lg font-semibold text-primary">
+          {t('Filters')}
+        </h2>
+        <p className="mt-0.5 text-sm text-tertiary">{t('One filter for the whole dashboard: it narrows every chart whose data has that column. Charts without it show all their data.')}</p>
+      </div>
+      <div className="space-y-4 px-4 py-5 sm:px-5">
+        {filters.length > 0 && (
+          <ul className="divide-y divide-secondary rounded-lg ring-1 ring-secondary">
+            {filters.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-primary">{p.label_name || p.param_name}</p>
+                  <p className="text-xs text-tertiary">
+                    {p.field_path} · {t(FILTER_KINDS.find((k) => (p.is_select ? k.value === 'lookup' : k.value === p.data_type))?.label ?? 'Text (part of it)')} ·{' '}
+                    {t('{n} of {total} charts', { n: reach(p.field_path), total: chartIds.length })}
+                  </p>
+                </div>
+                <ButtonUtility size="xs" color="tertiary" icon={Trash01} tooltip={t('Remove filter')} isDisabled={busy} onClick={() => run(() => metaApi.removeParam(p.id))} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+          <ComboField label={t('Column')} size="sm" placeholder={t('A column of the charts…')} items={known.filter((c) => !taken.has(c)).map((c) => ({ id: c, label: `${c} (${t('{n} of {total} charts', { n: reach(c), total: chartIds.length })})` }))} value={column} onChange={setColumn} />
+          <Input label={t('Label')} size="sm" placeholder={column || t('Shown to viewers')} value={label} onChange={setLabel} />
+          <NativeSelect label={t('Kind')} size="sm" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} options={FILTER_KINDS.map((k) => ({ value: k.value, label: t(k.label) }))} />
+          {kind === 'lookup' ? (
+            <ComboField label={t('Grid to pick from')} size="sm" placeholder={t('Pick a grid…')} items={grids} value={grid} onChange={setGrid} />
+          ) : (
+            <span className="hidden lg:block" />
+          )}
+        </div>
+        <div className="flex justify-end">
+          <Button size="sm" iconLeading={Plus} isDisabled={busy || !column || taken.has(column) || (kind === 'lookup' && !grid)} onPress={add}>
+            {t('Add filter')}
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }

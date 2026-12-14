@@ -3,11 +3,11 @@ import CodeMirror, { EditorView, keymap, type ReactCodeMirrorRef } from '@uiw/re
 import { javascriptLanguage, snippets } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { sql, MySQL, SQLDialect } from '@codemirror/lang-sql';
-import { HighlightStyle, LanguageSupport, syntaxHighlighting, indentUnit } from '@codemirror/language';
+import { HighlightStyle, LanguageSupport, syntaxHighlighting, indentUnit, getIndentUnit } from '@codemirror/language';
 import { completeFromList, ifNotIn, type Completion } from '@codemirror/autocomplete';
-import { indentWithTab } from '@codemirror/commands';
+import { indentLess, indentMore } from '@codemirror/commands';
 import { tags } from '@lezer/highlight';
-import { Prec, type Extension } from '@codemirror/state';
+import { countColumn, EditorSelection, Prec, type EditorState, type Extension, type Transaction } from '@codemirror/state';
 import { Button as AriaButton } from 'react-aria-components';
 import { Code02, LayoutLeft, Maximize01, Minimize01, Settings01 } from '@untitledui/icons';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
@@ -62,6 +62,28 @@ const appHighlight = syntaxHighlighting(
 
 const LINE_HEIGHT = 20;
 
+/**
+ * Tab: spaces at the cursor, up to the next indent stop (as most editors do); with text picked,
+ * its lines move in. Shift+Tab moves the lines out.
+ */
+const tabKey = ({ state, dispatch }: { state: EditorState; dispatch: (tr: Transaction) => void }) => {
+  if (state.readOnly) return false;
+  if (state.selection.ranges.some((r) => !r.empty)) return indentMore({ state, dispatch });
+  const unit = getIndentUnit(state);
+  dispatch(
+    state.update(
+      state.changeByRange((range) => {
+        const line = state.doc.lineAt(range.head);
+        const column = countColumn(line.text.slice(0, range.head - line.from), state.tabSize);
+        const spaces = ' '.repeat(unit - (column % unit));
+        return { changes: { from: range.head, insert: spaces }, range: EditorSelection.cursor(range.head + spaces.length) };
+      }),
+      { scrollIntoView: true, userEvent: 'input' },
+    ),
+  );
+  return true;
+};
+
 /** MySQL, with :named query parameters coloured as parameters. */
 const AppSql = SQLDialect.define({ ...MySQL.spec, specialVar: '@?:' });
 
@@ -99,7 +121,7 @@ const toCompletion = (n: CodeName): Completion => (typeof n === 'string' ? { lab
 
 /**
  * A code editor (CodeMirror): line numbers, colouring for JavaScript, SQL or JSON, completion of
- * known names, bracket matching, folding, search (Ctrl+F), Tab to indent and undo. The button in its
+ * known names, bracket matching, folding, search (Ctrl+F), Tab (spaces at the cursor; picked lines move in, Shift+Tab out) and undo. The button in its
  * corner (or Ctrl+Shift+F) opens it full screen; Esc closes it again. Typing doesn't change the
  * value: Save (or Ctrl+S) does, Discard goes back to it.
  */
@@ -216,7 +238,7 @@ export function CodeEditor({
       // The gutter and the typing area fill the box from the start, not just the lines there are.
       EditorView.theme({ '.cm-content, .cm-gutter': { minHeight: `${rows * LINE_HEIGHT}px` } }),
       keymap.of([
-        indentWithTab,
+        { key: 'Tab', run: tabKey, shift: indentLess },
         { key: 'Mod-Shift-f', preventDefault: true, run: () => (setFullscreen((on) => !on), true) },
         { key: 'Mod-s', preventDefault: true, run: () => (saveRef.current(), true) },
         // Full screen closes on Esc from here: open suggestions take Esc first (their keys come before these).
@@ -293,6 +315,8 @@ export function CodeEditor({
             maxHeight={full ? undefined : small ? `${Math.max(rows, 3) * LINE_HEIGHT * 2}px` : '28rem'}
             className={cx(full && 'h-full')}
             basicSetup={basicSetup}
+            // Its own Tab moves the whole line in; ours (tabKey) puts spaces at the cursor.
+            indentWithTab={false}
           />
         </div>
       </div>

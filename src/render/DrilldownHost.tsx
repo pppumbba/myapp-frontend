@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from '@untitledui/icons';
-import { Dialog, Heading, Modal as AriaModal, ModalOverlay } from 'react-aria-components';
-import { Modal, ModalLoading, useModalLoaded } from '../components/Modal';
-import { CloseButton } from '@/components/base/buttons/close-button';
-import { cx } from '@/utils/cx';
+import { Drawer, Modal } from '../components/Modal';
 import { Alert } from '../components/ui';
 import { BlurWords, wordCount } from '../components/motion';
 import { FormView } from './FormView';
@@ -13,6 +10,7 @@ import { ReportView } from './ReportView';
 import { StatementView } from './StatementView';
 import { WorkspaceView } from './WorkspaceView';
 import { title, useMetaDef } from './definitions';
+import { PageToolsRow } from './pageTools';
 import { DrilldownContextProvider, useDrilldown, type DrillTarget } from './drilldown';
 import { t } from '@/i18n';
 
@@ -26,48 +24,48 @@ import { t } from '@/i18n';
 export function DrilldownHost({ children, trail, heading }: { children: ReactNode; trail?: string[]; /** Shown instead of the trail (the header menu style): the screen's name and description. */ heading?: { title: string; description?: string | null } }) {
   const parent = useDrilldown();
   const [stack, setStack] = useState<DrillTarget[]>([]);
-  // The drawer stays on the page while it slides out (isOpen false), and only then goes away.
-  const [closing, setClosing] = useState(false);
-  const open = useCallback((target: DrillTarget) => {
-    setClosing(false);
-    setStack((s) => [...s, target]);
-  }, []);
+  const open = useCallback((target: DrillTarget) => setStack((s) => [...s, target]), []);
   const onBack = (depth: number) => setStack((s) => s.slice(0, depth + 1));
   const onClose = () => setStack([]);
-  useEffect(() => {
-    if (!closing) return;
-    const timer = setTimeout(() => {
-      setStack([]);
-      setClosing(false);
-    }, DRAWER_MS);
-    return () => clearTimeout(timer);
-  }, [closing]);
   const mode = stack[0]?.open ?? 'modal';
   const page = stack.length > 0 && mode === 'page';
 
   if (parent) return <>{children}</>;
 
+  // A drilldown filling the page still needs the path back.
+  const top =
+    heading && !page ? (
+      <div>
+        <h1 className="text-lg font-semibold text-primary">
+          <BlurWords text={heading.title} />
+        </h1>
+        {heading.description && (
+          <p className="mt-0.5 text-sm text-tertiary">
+            <BlurWords text={heading.description} delay={wordCount(heading.title)} />
+          </p>
+        )}
+      </div>
+    ) : trail || heading || page ? (
+      <PagePath trail={trail ?? (heading ? [heading.title] : [t('Back')])} stack={page ? stack : []} onBack={onBack} onClose={onClose} />
+    ) : null;
+  // Kept while a drilldown fills the page, so coming back finds the screen as it was.
+  const screen = <div className={page ? 'hidden' : 'contents'}>{children}</div>;
+
   return (
     <DrilldownContextProvider value={open}>
-      {/* A drilldown filling the page still needs the path back. */}
-      {heading && !page ? (
-        <div className="mb-5">
-          <h1 className="text-lg font-semibold text-primary">
-            <BlurWords text={heading.title} />
-          </h1>
-          {heading.description && (
-            <p className="mt-0.5 text-sm text-tertiary">
-              <BlurWords text={heading.description} delay={wordCount(heading.title)} />
-            </p>
-          )}
-        </div>
+      {trail || heading ? (
+        // The breadcrumb (or the heading), with the page's main grid's search and filters at its right.
+        <PageToolsRow className="mb-5 min-h-9" hidden={page} start={top}>
+          {screen}
+        </PageToolsRow>
       ) : (
-        (trail || heading || page) && <PagePath trail={trail ?? (heading ? [heading.title] : [t('Back')])} stack={page ? stack : []} onBack={onBack} onClose={onClose} />
+        <>
+          {top && <div className="mb-5">{top}</div>}
+          {screen}
+        </>
       )}
-      {/* Kept while a drilldown fills the page, so coming back finds the screen as it was. */}
-      <div className={page ? 'hidden' : 'contents'}>{children}</div>
       {page && <DrillTargetView key={stack.length} target={stack[stack.length - 1]} />}
-      {stack.length > 0 && mode === 'drawer' && <DrillDrawer stack={stack} isOpen={!closing} onBack={onBack} onClose={() => setClosing(true)} />}
+      {stack.length > 0 && mode === 'drawer' && <DrillDrawer stack={stack} onBack={onBack} onClose={onClose} />}
       {stack.length > 0 && mode === 'modal' && <DrillModal stack={stack} onBack={onBack} onClose={onClose} />}
     </DrilldownContextProvider>
   );
@@ -89,7 +87,7 @@ function PagePath({ trail, stack, onBack, onClose }: { trail: string[]; stack: D
     ...stack.map((item, i) => ({ label: item.label, onPress: i < stack.length - 1 ? () => onBack(i) : undefined })),
   ];
   return (
-    <nav ref={ref} aria-label={t('Breadcrumb')} className="mb-5 scroll-mt-4">
+    <nav ref={ref} aria-label={t('Breadcrumb')} className="scroll-mt-4">
       <ol className="flex flex-wrap items-center gap-1.5 text-sm">
         {steps.map((step, i) => (
           <li key={i} className="flex items-center gap-1.5">
@@ -133,58 +131,16 @@ function DrillModal({ stack, onBack, onClose }: DrillProps) {
   );
 }
 
-/** How long the drawer takes to slide in, and the same to slide out. */
-const DRAWER_MS = 300;
-
-/** The same as the modal, in a panel sliding in from the right that is as tall as the window; it slides back out the same way. */
-function DrillDrawer({ stack, isOpen, onBack, onClose }: DrillProps & { isOpen: boolean }) {
+/** The same as the modal, in a drawer from the right (components/Modal Drawer). */
+function DrillDrawer({ stack, onBack, onClose }: DrillProps) {
   const top = stack[stack.length - 1];
   const { def } = useMetaDef(top.metaId);
   const name = def ? title(def.meta) : t('Loading…');
   const grid = def?.meta.type?.code === 'datagrid' || def?.meta.type?.code === 'statement';
-  // Slides in at once, with skeleton bones until what it shows has loaded (like the modal).
-  const [body, setBody] = useState<HTMLDivElement | null>(null);
-  const { loaded, waited } = useModalLoaded(body);
-
   return (
-    <ModalOverlay
-      isOpen={isOpen}
-      isDismissable
-      onOpenChange={(open) => !open && onClose()}
-      className={({ isEntering, isExiting }) =>
-        cx(
-          'fixed inset-0 z-50 flex justify-end bg-overlay/70 outline-hidden backdrop-blur-[6px]',
-          isEntering && 'duration-300 ease-out animate-in fade-in',
-          isExiting && 'duration-300 ease-out animate-out fade-out',
-        )
-      }
-    >
-      <AriaModal
-        className={({ isEntering, isExiting }) =>
-          cx(
-            'h-dvh w-full max-w-4xl bg-primary shadow-xl outline-hidden',
-            isEntering && 'duration-300 ease-out animate-in slide-in-from-right',
-            isExiting && 'duration-300 ease-out animate-out slide-out-to-right',
-          )
-        }
-      >
-        <Dialog aria-label={name} className="flex h-full flex-col outline-hidden">
-          <header className="relative border-b border-secondary px-4 pt-5 pb-4 pr-14 sm:px-6">
-            <Heading slot="title" className="text-lg font-semibold text-primary">
-              {name}
-            </Heading>
-            {top.label && <p className="mt-0.5 text-sm text-tertiary">{top.label}</p>}
-            <DrillPath stack={stack} onBack={onBack} className="mt-3" />
-            <CloseButton onPress={onClose} slot={null} className="absolute top-3 right-3" />
-          </header>
-          <div ref={setBody} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-            <ModalLoading loaded={loaded} waited={waited} shape={grid ? 'table' : 'form'}>
-              <DrillTargetView key={stack.length} target={top} />
-            </ModalLoading>
-          </div>
-        </Dialog>
-      </AriaModal>
-    </ModalOverlay>
+    <Drawer title={name} description={top.label} header={<DrillPath stack={stack} onBack={onBack} className="mt-3" />} onClose={onClose} skeleton={grid ? 'table' : 'form'}>
+      <DrillTargetView key={stack.length} target={top} />
+    </Drawer>
   );
 }
 

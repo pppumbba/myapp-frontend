@@ -20,11 +20,12 @@ import { HEIGHTS, WIDTHS } from '../../render/DashboardView';
 import { buttonValues, linkedType, type ActionNode, type ActionValues, type ParamNode, type ParamValues, type ScreenMeta, type StudioMode } from './tree';
 import { t } from '@/i18n';
 import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
+import { ACTION_CLASSES } from '../../render/actionClass';
 
 const WIDTH_NAMES: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const HEIGHT_NAMES: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
 
-const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document'];
+const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'button'];
 
 /**
  * A meta something can point at: a saved one (value: its id) or a screen made in this
@@ -636,6 +637,20 @@ export function ActionInspector({
     const json_config = next ? { ...rest, when: next } : rest;
     onChange({ json_config: Object.keys(json_config).length ? json_config : null });
   };
+  // json_config.open_in: where its form opens, as a drilldown's; a modal (the default) drops the key.
+  const openIn = typeof v.json_config?.open_in === 'string' ? v.json_config.open_in : 'modal';
+  const setOpenIn = (next: string) => {
+    const { open_in: _old, ...rest } = v.json_config ?? {};
+    const json_config = next !== 'modal' ? { ...rest, open_in: next } : rest;
+    onChange({ json_config: Object.keys(json_config).length ? json_config : null });
+  };
+
+  // json_config.class: its look; empty drops the key (the usual look for its kind).
+  const setClass = (next: string) => {
+    const { class: _old, ...rest } = v.json_config ?? {};
+    const json_config = next ? { ...rest, class: next } : rest;
+    onChange({ json_config: Object.keys(json_config).length ? json_config : null });
+  };
 
   function setKind(action: ActionKind) {
     const usual = KINDS.find((k) => k.value === v.action)?.label;
@@ -651,6 +666,7 @@ export function ActionInspector({
       <Section title={t('Button')}>
         <NativeSelect label={t('Does')} value={v.action} onChange={(e) => setKind(e.target.value as ActionKind)} options={KINDS.map((k) => ({ label: t(k.label), value: k.value }))} />
         <Input label={t('Label')} size="sm" value={v.label} onChange={(label) => onChange({ label })} />
+        <NativeSelect label={t('Class')} value={typeof v.json_config?.class === 'string' ? v.json_config.class : ''} onChange={(e) => setClass(e.target.value)} options={[{ label: t('Usual for this kind'), value: '' }, ...ACTION_CLASSES.map((c) => ({ label: t(c.label), value: c.value }))]} />
         <NativeSelect label={t('Icon')} value={v.icon_cls ?? ''} onChange={(e) => onChange({ icon_cls: e.target.value || null })} options={ICONS.map((i) => ({ label: i || t('Usual for this kind'), value: i }))} />
         {node.id ? <p className="text-xs text-quaternary">{t('Saved as button #{id}', { id: node.id })}</p> : <Badge type="color" size="sm" color="brand">{t('New: saved with the next Save')}</Badge>}
       </Section>
@@ -695,12 +711,24 @@ export function ActionInspector({
             hint={t('Empty: every row.')}
           />
         )}
+        {type === 'form' && v.action !== 'delete' && (
+          <NativeSelect
+            label={t('Opens in')}
+            value={openIn}
+            onChange={(e) => setOpenIn(e.target.value)}
+            options={[
+              { label: t('In a modal'), value: 'modal' },
+              { label: t('In a drawer'), value: 'drawer' },
+              { label: t('Full screen'), value: 'page' },
+            ]}
+          />
+        )}
       </Section>
 
       {v.action !== 'import' && (
         <Section title={t('Advanced')}>
           <JsonField
-            key={`${node.key}-${v.action}-${when}`}
+            key={`${node.key}-${v.action}-${when}-${openIn}`}
             label={t('Settings (JSON)')}
             hint={t('params: which field of the picked row fills each :parameter. For edit and delete, "id" is the record.')}
             value={v.json_config}

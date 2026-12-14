@@ -40,7 +40,7 @@ export function toPayload(fields: MetaParam[], values: Values): DataRow {
   for (const f of fields) {
     const v = values[f.field_path];
     // A document field's PDF is made by the server when the record saves.
-    if (f.data_type === 'document') continue;
+    if (f.data_type === 'document' || f.data_type === 'button') continue;
     if (isFileParam(f)) {
       const files = filesOf(v).map((x) => ({ id: x.id, description: x.description ?? null }));
       out[f.field_path] = f.data_type === 'multifile' ? files : (files[0] ?? null);

@@ -21,6 +21,7 @@ import {
   Minus,
   Square,
   Star01,
+  TextInput,
   Type01,
 } from '@untitledui/icons';
 import type { MetaOption, MetaParam } from '../../lib/metaApi';
@@ -42,6 +43,7 @@ import {
   type Drawing,
   type ShadowSize,
   type Shape,
+  type ShapeState,
   type ShapeType,
 } from '../../lib/drawing';
 import { ComboField } from '../../components/ComboField';
@@ -58,6 +60,7 @@ export const TYPE_ICONS: Record<ShapeType, FC<{ className?: string }>> = {
   text: Type01,
   image: Image01,
   icon: Star01,
+  input: TextInput,
   group: LayersTwo01,
 };
 
@@ -97,7 +100,7 @@ export function moveShapes(d: Drawing, ids: string[], target: string, where: 'be
  * the eye hides and the lock keeps a shape from being picked on the canvas. Drag a layer to
  * reorder it, or onto a frame or group to put it inside.
  */
-export function LayersPanel({ doc, selection, onSelect, commit }: { doc: Drawing; selection: string[]; onSelect: (ids: string[]) => void; commit: (next: Drawing, key?: string) => void }) {
+export function LayersPanel({ doc, selection, onSelect, commit, header }: { doc: Drawing; selection: string[]; onSelect: (ids: string[]) => void; commit: (next: Drawing, key?: string) => void; /** In place of the Layers title (the project page puts the frame row there). */ header?: ReactNode }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -119,7 +122,7 @@ export function LayersPanel({ doc, selection, onSelect, commit }: { doc: Drawing
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="px-3 pt-3 pb-1 text-xs font-semibold text-tertiary">{t('Layers')}</p>
+      {header ?? <p className="px-3 pt-3 pb-1 text-xs font-semibold text-tertiary">{t('Layers')}</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3" role="tree" aria-label={t('Layers')}>
         {!rows.length && <li className="px-2 py-2 text-xs text-quaternary">{t('Nothing drawn yet. Pick a tool above and drag on the frame.')}</li>}
         {rows.map(({ s, depth }) => {
@@ -578,6 +581,35 @@ export function Inspector({
         </Group>
       )}
 
+      {has('input') && (
+        <Group title={t('Input')}>
+          {!many && (
+            <Select
+              label={t('Setting')}
+              value={s.bind ?? ''}
+              options={[{ value: '', label: t('Pick a setting…') }, ...settings.map((p) => ({ value: p.key, label: p.label || p.key }))]}
+              onChange={(bind) => set({ bind })}
+            />
+          )}
+          {!many && <input aria-label={t('Placeholder')} placeholder={t('Placeholder')} value={s.placeholder ?? ''} onChange={(e) => set({ placeholder: e.target.value }, 'placeholder')} className={inputClass} />}
+          <div className="grid grid-cols-2 gap-1.5">
+            <Num label="Aa" title={t('Text size')} min={1} value={s.fontSize ?? 14} onChange={(fontSize) => set({ fontSize }, 'fontSize')} />
+            <Select
+              label={t('Alignment')}
+              value={s.align ?? 'left'}
+              options={[
+                { value: 'left', label: t('Left') },
+                { value: 'center', label: t('Center') },
+                { value: 'right', label: t('Right') },
+              ]}
+              onChange={(align) => set({ align })}
+            />
+          </div>
+          <ColorField label={t('Text colour')} value={s.color} onChange={(color) => set({ color }, 'color')} />
+          <p className="text-[11px] text-quaternary">{t('Shows the setting. Where the widget is edited (a line\'s Edit window), it becomes the control of the field the setting is mapped to: a lookup, date, time, number, yes/no, list or text.')}</p>
+        </Group>
+      )}
+
       {has('image') && !many && (
         <Group title={t('Picture')}>
           <input aria-label={t('Picture address')} placeholder="https://…/picture.jpg, {{key}}" value={s.src ?? ''} onChange={(e) => set({ src: e.target.value }, 'src')} className={inputClass} />
@@ -605,17 +637,24 @@ export function Inspector({
         </Group>
       )}
 
-      {has('rect', 'ellipse', 'frame', 'image', 'line') && (
+      {has('rect', 'ellipse', 'frame', 'image', 'line', 'input') && (
         <Group title={t('Stroke')}>
           <ColorField label={t('Stroke')} value={s.stroke} onChange={(stroke) => set({ stroke, strokeWidth: stroke ? s.strokeWidth || 1 : s.strokeWidth }, 'stroke')} />
           <Num label="px" title={t('Stroke width')} min={0} value={s.strokeWidth ?? 0} onChange={(strokeWidth) => set({ strokeWidth }, 'strokeWidth')} />
         </Group>
       )}
 
-      {has('rect', 'frame', 'image', 'ellipse') && (
+      {!many && !has('group') && (
+        <>
+          <StateGroup title={t('Hover')} hint={t('While the pointer is on it.')} kind={s.type} value={s.hover} onChange={(hover) => set({ hover })} />
+          <StateGroup title={t('Pressed')} hint={t('While it’s pressed.')} kind={s.type} value={s.active} onChange={(active) => set({ active })} />
+        </>
+      )}
+
+      {has('rect', 'frame', 'image', 'ellipse', 'input') && (
         <Group title={t('Corners and shadow')}>
           <div className="grid grid-cols-2 gap-1.5">
-            {has('rect', 'frame', 'image') && <Num label="◜" title={t('Corner radius')} min={0} value={s.radius ?? 0} onChange={(radius) => set({ radius }, 'radius')} />}
+            {has('rect', 'frame', 'image', 'input') && <Num label="◜" title={t('Corner radius')} min={0} value={s.radius ?? 0} onChange={(radius) => set({ radius }, 'radius')} />}
             <Select label={t('Shadow')} value={s.shadow ?? 'none'} options={SHADOW_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} onChange={(shadow) => set({ shadow })} />
           </div>
           {has('frame') && (
@@ -627,6 +666,33 @@ export function Inspector({
         </Group>
       )}
     </div>
+  );
+}
+
+/**
+ * A hover or pressed look: only what's set here changes (empty: as it is). A shape's colour,
+ * stroke, opacity and shadow; the frame's background, opacity and shadow.
+ */
+function StateGroup({ title, hint, kind, value, onChange }: { title: string; hint: string; kind: ShapeType | 'drawing'; value: ShapeState | undefined; onChange: (next: ShapeState | undefined) => void }) {
+  const v = value ?? {};
+  const put = (patch: Partial<ShapeState>) => {
+    const next: ShapeState = { ...v, ...patch };
+    for (const k of Object.keys(next) as (keyof ShapeState)[]) if (next[k] === undefined || next[k] === '') delete next[k];
+    onChange(Object.keys(next).length ? next : undefined);
+  };
+  const colour = kind === 'text' || kind === 'icon';
+  return (
+    <Group title={title}>
+      <p className="text-[11px] text-quaternary">{hint}</p>
+      {kind !== 'line' && <ColorField label={colour ? t('Colour') : kind === 'drawing' ? t('Background') : t('Fill')} value={v.fill} onChange={(fill) => put({ fill })} />}
+      {kind !== 'drawing' && !colour && <ColorField label={t('Stroke')} value={v.stroke} onChange={(stroke) => put({ stroke })} />}
+      <div className="grid grid-cols-2 gap-1.5">
+        <Num label="%" title={t('Opacity')} min={0} value={v.opacity == null ? 100 : Math.round(v.opacity * 100)} onChange={(o) => put({ opacity: o >= 100 ? undefined : Math.max(0, o) / 100 })} />
+        {!colour && kind !== 'line' && (
+          <Select label={t('Shadow')} value={v.shadow ?? ''} options={[{ value: '', label: t('As it is') }, ...SHADOW_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))]} onChange={(shadow) => put({ shadow: (shadow || undefined) as ShapeState['shadow'] })} />
+        )}
+      </div>
+    </Group>
   );
 }
 
@@ -660,6 +726,9 @@ function FrameInspector({ doc, commit, settings, options, fields }: { doc: Drawi
           {t('Hide what sticks out')}
         </label>
       </Group>
+
+      <StateGroup title={t('Hover')} hint={t('The whole widget, while the pointer is on it.')} kind="drawing" value={doc.hover} onChange={(hover) => set({ hover })} />
+      <StateGroup title={t('Pressed')} hint={t('The whole widget, while it’s pressed.')} kind="drawing" value={doc.active} onChange={(active) => set({ active })} />
 
       <Group title={t('Data')}>
         <p className="text-[11px] text-quaternary">{t('Text, colours and pictures can show a record’s {field} values. Pick where the record comes from.')}</p>

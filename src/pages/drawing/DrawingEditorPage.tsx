@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { Database01, FlipBackward, FlipForward, Hand, Cursor01, ZoomIn, ZoomOut } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
@@ -30,6 +31,7 @@ import { clearDrawing, useDrawingRecord } from '../../render/DrawingView';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { DrawingCanvas, type Tool, type View } from './DrawingCanvas';
+import { usePendingSave } from '../metas/PendingSaves';
 import { Inspector, LayersPanel, TYPE_ICONS } from './DrawingPanels';
 
 /** The tools, with their keys (as in Figma). */
@@ -43,9 +45,11 @@ const TOOLS: { tool: Tool; label: string; key: string; icon: FC<{ className?: st
   { tool: 'text', label: 'Text', key: 'T', icon: TYPE_ICONS.text },
   { tool: 'image', label: 'Picture', key: 'I', icon: TYPE_ICONS.image },
   { tool: 'icon', label: 'Icon', key: 'K', icon: TYPE_ICONS.icon },
+  { tool: 'input', label: 'Input', key: 'N', icon: TYPE_ICONS.input },
 ];
 
 const HISTORY = 200;
+const FrameIcon = TYPE_ICONS.frame;
 
 /** Copied shapes, placed on the frame (their x/y counted from its corner). */
 let clipboard: Shape[] = [];
@@ -62,7 +66,39 @@ const typing = (el: EventTarget | null) => {
  */
 export default function DrawingEditorPage() {
   const { id } = useParams();
-  const templateId = Number(id);
+  return <DrawingEditor templateId={Number(id)} />;
+}
+
+/** The editor in a project tab: the project's right panel shows the properties, its Save saves. */
+export interface DrawingEmbed {
+  /** This tab is in front. */
+  active: boolean;
+  /** Where the properties go (the project's right panel). */
+  propsHost: HTMLElement | null;
+  /** Where the layers go (the project's left panel). */
+  layersHost: HTMLElement | null;
+  onPick: (picked: boolean) => void;
+  onPartName?: (name: string | null) => void;
+  /** Changes when the project asks to drop the selection. */
+  unpick?: number;
+  /** Told once loaded whether this is a drawing (the page shows its Layers tab then). */
+  onDrawing?: (on: boolean) => void;
+  /** Shown instead when the template holds no drawing (a composite's parts). */
+  fallback?: ReactNode;
+}
+
+/** Keys the project page has its own meaning for, left to it while drawing. */
+const leaveToPage = (e: KeyboardEvent) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const k = e.key.toLowerCase();
+  return (mod && k === 's') || e.altKey || /^F\d+$/.test(e.key) || (mod && !'zycxvdga=+-'.includes(k));
+};
+
+export function DrawingEditor({ templateId, embed }: { templateId: number; embed?: DrawingEmbed }) {
+  const [isDrawing, setIsDrawing] = useState(true);
+  // In a project tab: the frame itself picked (its size, look and data in the right panel).
+  const [framePicked, setFramePicked] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [widget, setWidget] = useState<Widget | null>(null);
   const [options, setOptions] = useState<MetaOption[]>([]);
@@ -95,6 +131,7 @@ export default function DrawingEditorPage() {
       ([m, list, o]) => {
         if (!live) return;
         const d = asDrawing(m.json_config?.drawing);
+        setIsDrawing(!!m.json_config?.drawing);
         setMeta(m);
         setWidget(list.find((w) => w.template_meta_id === templateId) ?? null);
         setOptions(o);
@@ -157,11 +194,21 @@ export default function DrawingEditorPage() {
   const dirty = !!doc && JSON.stringify(doc) !== saved;
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || embed) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  /** Writes the drawing; the project page runs it at its Save, together with the rest. */
+  async function write() {
+    const d = docRef.current;
+    if (!d) return;
+    await metaApi.update(templateId, { json_config_patch: { drawing: d } });
+    clearDrawing(templateId);
+    setSaved(JSON.stringify(d));
+  }
+  const holding = usePendingSave(`drawing:${templateId}`, !!embed && dirty, write, doc, { changed: 1 });
 
   async function save() {
     const d = docRef.current;
@@ -323,6 +370,7 @@ export default function DrawingEditorPage() {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (mod && k === 's') {
+      if (holding) return;
       e.preventDefault();
       save();
       return;
@@ -381,6 +429,7 @@ export default function DrawingEditorPage() {
         setSelection([entered]);
         setEntered(null);
       } else setSelection([]);
+      setFramePicked(false);
       setTool('select');
     } else if (e.key === 'Enter' && selection.length === 1) {
       const s = findShape(doc.shapes, selection[0]);
@@ -394,6 +443,8 @@ export default function DrawingEditorPage() {
     }
   };
   useEffect(() => {
+    // In a project tab the keys come from the tab itself (onKeyDown), not the whole window.
+    if (embed) return;
     const down = (e: KeyboardEvent) => keysRef.current(e);
     const up = (e: KeyboardEvent) => e.key === ' ' && setSpaceDown(false);
     window.addEventListener('keydown', down);
@@ -423,14 +474,79 @@ export default function DrawingEditorPage() {
   const canUndo = past.current.length > 0;
   const canRedo = future.current.length > 0;
 
+  // In a project tab, as with its other metas: the right panel shows the picked layer's (or the
+  // frame's) properties, and the meta's settings when nothing is picked.
+  const pickKey = selection.join(',');
+  const loaded = !!meta;
+  useEffect(() => {
+    if (loaded) embed?.onDrawing?.(isDrawing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the page's callback changes every render
+  }, [loaded, isDrawing]);
+  useEffect(() => {
+    if (selection.length) setFramePicked(false);
+  }, [pickKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickedName =
+    selection.length === 1 && doc
+      ? (findShape(doc.shapes, selection[0])?.name ?? null)
+      : selection.length > 1
+        ? t('{n} layers', { n: selection.length })
+        : framePicked
+          ? t('Frame')
+          : null;
+  const picked = selection.length > 0 || framePicked;
+  useEffect(() => {
+    if (!embed?.active || !doc || !isDrawing) return;
+    embed.onPick(picked);
+    embed.onPartName?.(pickedName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the page's callbacks change every render
+  }, [embed?.active, !!doc, isDrawing, picked, pickedName]);
+  useEffect(() => {
+    if (!embed?.unpick) return;
+    setSelection([]);
+    setFramePicked(false);
+  }, [embed?.unpick]);
+
+  if (embed && !isDrawing) return <>{embed.fallback ?? null}</>;
+
+  const inspector = doc && (
+    <Inspector doc={doc} selection={selection} commit={commit} placeholders={{ settings: settingProps, fields: record.params }} settings={settingProps} options={options} />
+  );
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-primary text-primary">
+    <div
+      ref={root}
+      // Focusable, so its keys reach it when something on the canvas was clicked.
+      tabIndex={embed ? -1 : undefined}
+      onPointerDownCapture={
+        embed
+          ? (e) => {
+              if (!(e.target as HTMLElement).closest('input,textarea,select,button,[contenteditable=true]')) root.current?.focus({ preventScroll: true });
+            }
+          : undefined
+      }
+      onKeyDown={
+        embed
+          ? (e) => {
+              if (leaveToPage(e.nativeEvent) || typing(e.target)) return;
+              keysRef.current(e.nativeEvent);
+              // The project's own Undo, Copy, Delete… would act on its tree too.
+              e.stopPropagation();
+            }
+          : undefined
+      }
+      onKeyUp={embed ? (e) => e.key === ' ' && setSpaceDown(false) : undefined}
+      className={cx('flex flex-col overflow-hidden bg-primary text-primary', embed ? 'h-full outline-hidden' : 'h-dvh')}
+    >
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-secondary px-3">
-        <Link to="/widgets" aria-label={t('Back to the widget library')} className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2">
-          <LogoMark />
-        </Link>
-        <span className="text-sm font-semibold text-primary">{t('Drawing')}</span>
-        {(widget || meta) && <span className="truncate text-sm text-tertiary">· {widget?.name ?? meta?.name}</span>}
+        {!embed && (
+          <>
+            <Link to="/widgets" aria-label={t('Back to the widget library')} className="flex items-center rounded-md outline-focus-ring focus-visible:outline-2">
+              <LogoMark />
+            </Link>
+            <span className="text-sm font-semibold text-primary">{t('Drawing')}</span>
+            {(widget || meta) && <span className="truncate text-sm text-tertiary">· {widget?.name ?? meta?.name}</span>}
+          </>
+        )}
 
         <div className="mx-auto flex items-center gap-0.5 rounded-lg bg-secondary p-0.5" role="toolbar" aria-label={t('Tools')}>
           {TOOLS.map((x) => (
@@ -461,9 +577,11 @@ export default function DrawingEditorPage() {
           <HeaderButton label={t('Zoom in (Ctrl+=)')} icon={ZoomIn} onPress={() => zoomBy(1.25)} />
           <span className="mx-1 h-5 w-px bg-border-secondary" />
           <HeaderButton label={withData ? t('Show placeholders') : t('Show with data')} icon={Database01} onPress={() => setWithData((v) => !v)} pressed={withData} />
-          <SaveButton size="xs" className="ml-1" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
-            {dirty ? t('Save') : t('Saved')}
-          </SaveButton>
+          {!holding && (
+            <SaveButton size="xs" className="ml-1" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+              {dirty ? t('Save') : t('Saved')}
+            </SaveButton>
+          )}
         </div>
       </header>
 
@@ -477,9 +595,46 @@ export default function DrawingEditorPage() {
         !error && <div className="m-4 flex-1 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" />
       ) : (
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-60 shrink-0 flex-col border-r border-secondary bg-primary" aria-label={t('Layers')}>
-            <LayersPanel doc={doc} selection={selection} onSelect={setSelection} commit={commit} />
-          </aside>
+          {embed ? (
+            embed.active &&
+            embed.layersHost &&
+            createPortal(
+              <LayersPanel
+                doc={doc}
+                selection={selection}
+                onSelect={setSelection}
+                commit={commit}
+                header={
+                  // The frame: picking it shows its size, look and data source.
+                  <div className="px-1.5 pt-2 pb-1">
+                    <button
+                      type="button"
+                      aria-pressed={framePicked}
+                      onClick={() => {
+                        setSelection([]);
+                        setFramePicked(true);
+                      }}
+                      className={cx(
+                        'flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-xs font-semibold outline-focus-ring focus-visible:outline-2',
+                        framePicked ? 'bg-brand-primary_alt text-primary' : 'text-secondary hover:bg-primary_hover',
+                      )}
+                    >
+                      <FrameIcon className="size-3.5 shrink-0 text-fg-quaternary" />
+                      <span className="truncate">{t('Frame')}</span>
+                      <span className="ml-auto font-normal text-quaternary tabular-nums">
+                        {doc.w} × {doc.h}
+                      </span>
+                    </button>
+                  </div>
+                }
+              />,
+              embed.layersHost,
+            )
+          ) : (
+            <aside className="flex w-60 shrink-0 flex-col border-r border-secondary bg-primary" aria-label={t('Layers')}>
+              <LayersPanel doc={doc} selection={selection} onSelect={setSelection} commit={commit} />
+            </aside>
+          )}
           <div ref={stage} className="flex min-w-0 flex-1 flex-col">
             <DrawingCanvas
               doc={doc}
@@ -506,9 +661,13 @@ export default function DrawingEditorPage() {
               </div>
             )}
           </div>
-          <aside className="flex w-72 shrink-0 flex-col border-l border-secondary bg-primary" aria-label={t('Properties')}>
-            <Inspector doc={doc} selection={selection} commit={commit} placeholders={{ settings: settingProps, fields: record.params }} settings={settingProps} options={options} />
-          </aside>
+          {embed ? (
+            embed.active && picked && embed.propsHost && createPortal(<div className="flex h-full flex-col">{inspector}</div>, embed.propsHost)
+          ) : (
+            <aside className="flex w-72 shrink-0 flex-col border-l border-secondary bg-primary" aria-label={t('Properties')}>
+              {inspector}
+            </aside>
+          )}
         </div>
       )}
     </div>

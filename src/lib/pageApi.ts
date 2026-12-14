@@ -36,6 +36,24 @@ export interface Widget {
   metas_count?: number;
 }
 
+/**
+ * A datagrid's widget view: its rows shown as a library widget, each column in map filling the
+ * widget setting it's keyed by (meta_meta_map type widget_view + meta_param_map).
+ */
+export interface GridWidgetView {
+  /** The link's id (meta_meta_map). */
+  id: number;
+  widget: Widget;
+  /** setting key → the grid column (field_path) that fills it. */
+  map: Record<string, string>;
+}
+
+export interface GridWidgetViewInput {
+  id?: number;
+  widget_id: number;
+  map: Record<string, string>;
+}
+
 export type WidgetInput = Partial<Omit<Widget, 'id' | 'metas_count'>>;
 
 /** A widget meta as a page shows it: its json_config holds the prop values. */
@@ -76,6 +94,10 @@ export const pageApi = {
   removeWidget: (id: number) => api<null>(`/widgets/${id}`, { method: 'DELETE' }),
 
   get: (pageId: number) => api<Page>(`/metas/${pageId}/page`),
+  /** A grid's widget views (backend: GridWidgetViewController). */
+  widgetViews: (gridId: number) => api<GridWidgetView[]>(`/metas/${gridId}/widget-views`),
+  saveWidgetViews: (gridId: number, views: GridWidgetViewInput[]) =>
+    api<GridWidgetView[]>(`/metas/${gridId}/widget-views`, { method: 'PUT', body: JSON.stringify({ views }) }),
   save: (pageId: number, items: PageItemInput[]) => api<Page>(`/metas/${pageId}/page`, { method: 'PUT', body: JSON.stringify({ items }) }),
 };
 

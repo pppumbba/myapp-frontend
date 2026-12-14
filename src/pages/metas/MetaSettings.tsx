@@ -33,6 +33,7 @@ import { NarrowSettings, SettingRow } from './SettingRow';
 import { useAutoSave, usePendingSave } from './PendingSaves';
 import { TAB_STYLES, tabStyleOf, type TabStyle } from '../../render/tabStyle';
 import { SaveButton } from '@/components/SaveButton';
+import { pageApi, type Widget } from '../../lib/pageApi';
 
 /*
  * Builder panels for the meta-level settings in json_config: a grid's drilldown, a
@@ -578,6 +579,7 @@ const FILTER_LAYOUTS = [
   { value: 'dropdown', label: 'Dropdown from the button', hint: 'Opens from the Filters button.' },
   { value: 'panel', label: 'Panel above the grid', hint: 'Above the grid, applied with Apply.' },
   { value: 'sidebar', label: 'Sidebar beside the grid', hint: 'Always open, with counts.' },
+  { value: 'modal', label: 'Modal from the button', hint: 'Opens in a window from the Filters button.' },
 ];
 
 /** A tiny grey grid with the filters drawn where that layout puts them (brand-tinted). */
@@ -614,6 +616,15 @@ function FilterLayoutSketch({ layout }: { layout: string }) {
         )}
         {rows}
       </div>
+      {layout === 'modal' && (
+        <div className="absolute inset-0 flex items-center justify-center bg-overlay/30">
+          <div className="flex w-14 flex-col gap-1 rounded-sm bg-primary p-1.5 shadow-md ring-1 ring-brand">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-1 rounded-full bg-brand-solid opacity-40" />
+            ))}
+          </div>
+        </div>
+      )}
       {layout === 'dropdown' && (
         <div className="absolute top-4 left-1.5 flex w-12 flex-col gap-1 rounded-sm bg-primary p-1 shadow-md ring-1 ring-brand">
           {[0, 1, 2].map((i) => (
@@ -2220,6 +2231,135 @@ export function GridStylesPanel({ meta }: { meta: Meta }) {
           {t('Add a rule')}
         </Button>
       </div>
+    </Panel>
+  );
+}
+
+/** A view being edited: the link's id once saved, the widget, and setting key → column. */
+type WidgetViewDraft = { id?: number; widget_id: number; map: Record<string, string> };
+
+/**
+ * A datagrid's widget views: each draws the grid's rows as a library widget, picked from a
+ * button beside the table's. Each setting of the widget is filled from a column of the row
+ * (saved as meta_meta_map widget_view + meta_param_map rows); unmapped settings keep their defaults.
+ */
+export function GridWidgetViewsPanel({ meta }: { meta: Meta }) {
+  const [library, setLibrary] = useState<Widget[] | null>(null);
+  const [views, setViews] = useState<WidgetViewDraft[] | null>(null);
+  const [saved, setSaved] = useState('');
+  const [adding, setAdding] = useState('');
+  const params = useParams(meta.id);
+  const { busy, error, run } = useSaving();
+  const state = JSON.stringify(views);
+  const dirty = views !== null && state !== saved;
+
+  useEffect(() => {
+    pageApi.widgets().then(setLibrary, () => setLibrary([]));
+    pageApi.widgetViews(meta.id).then(
+      (list) => {
+        const drafts = list.map((v) => ({ id: v.id, widget_id: v.widget.id, map: { ...v.map } }));
+        setViews(drafts);
+        setSaved(JSON.stringify(drafts));
+      },
+      () => setViews([]),
+    );
+  }, [meta.id]);
+
+  const columns = useMemo(
+    () => (params ?? []).filter((p) => p.data_type !== 'detail' && p.data_type !== 'subgrid').map((p) => ({ value: p.field_path, label: p.label_name || p.field_path })),
+    [params],
+  );
+  const widgetOf = (id: number) => library?.find((w) => w.id === id);
+  const change = (i: number, next: WidgetViewDraft) => setViews((list) => list!.map((v, at) => (at === i ? next : v)));
+
+  const save = () =>
+    run(async () => {
+      const list = await pageApi.saveWidgetViews(meta.id, views ?? []);
+      const drafts = list.map((v) => ({ id: v.id, widget_id: v.widget.id, map: { ...v.map } }));
+      setViews(drafts);
+      setSaved(JSON.stringify(drafts));
+      clearRenderCache();
+    });
+
+  return (
+    <Panel
+      title={t('Widget views')}
+      description={meta.type?.code === 'form' ? t('Show the lines of this line form as a widget: with one picked, each line is drawn as it instead of a table row, and each setting of the widget takes its value from a field.') : t('Show the rows as widgets: each view gets a button beside Table, and each setting of the widget takes its value from a column.')}
+      actions={
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          {dirty ? t('Save') : t('Saved')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {views === null || library === null || params === null ? (
+        <div className="h-24 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {views.length === 0 && <p className="text-sm text-tertiary">{(meta.type?.code === 'form' ? t('No widget view yet. The lines show as a table.') : t('No widget views yet. The grid shows only its table.'))}</p>}
+          {views.map((view, i) => {
+            const widget = widgetOf(view.widget_id);
+            // Top-level settings only: a list setting's rows aren't one column's value.
+            const settings = (widget?.props ?? []).filter((p) => p.type !== 'list');
+            return (
+              <section key={view.id ?? `new-${i}`} className="rounded-xl bg-secondary_subtle p-4 ring-1 ring-secondary ring-inset" aria-label={widget?.name}>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="truncate text-md font-semibold text-primary">{widget?.name ?? t('Removed widget')}</h3>
+                  <IconAction icon={Trash01} label={t('Remove {name}', { name: widget?.name ?? '' })} onPress={() => setViews((list) => list!.filter((_, at) => at !== i))} />
+                </div>
+                {settings.length === 0 ? (
+                  <p className="text-sm text-tertiary">{t('This widget has no settings to fill.')}</p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {settings.map((s) => (
+                      <NativeSelect
+                        key={s.key}
+                        label={s.label || s.key}
+                        aria-label={s.label || s.key}
+                        value={view.map[s.key] ?? ''}
+                        onChange={(e) => {
+                          const map = { ...view.map };
+                          if (e.target.value) map[s.key] = e.target.value;
+                          else delete map[s.key];
+                          change(i, { ...view, map });
+                        }}
+                        options={[{ value: '', label: t('Its default') }, ...columns]}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          {/* A line form has one: its lines always show as it. */}
+          {!(meta.type?.code === 'form' && views.length >= 1) && (
+          <div className="flex flex-wrap items-end gap-2">
+            <NativeSelect
+              aria-label={t('Widget')}
+              value={adding}
+              onChange={(e) => setAdding(e.target.value)}
+              options={[{ value: '', label: t('Pick a widget…') }, ...library.map((w) => ({ value: String(w.id), label: w.name }))]}
+            />
+            <Button
+              size="sm"
+              color="secondary"
+              iconLeading={Plus}
+              isDisabled={!adding}
+              onPress={() => {
+                setViews((list) => [...(list ?? []), { widget_id: Number(adding), map: {} }]);
+                setAdding('');
+              }}
+            >
+              {t('Add view')}
+            </Button>
+          </div>
+          )}
+        </div>
+      )}
     </Panel>
   );
 }

@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Trash01 } from '@untitledui/icons';
 import { Dialog, Modal as UModal, ModalOverlay } from '@/components/application/modals/modal';
+import { Dialog as AriaDialog, Heading, Modal as AriaModal, ModalOverlay as AriaOverlay } from 'react-aria-components';
 import { Button } from '@/components/base/buttons/button';
 import { CloseButton } from '@/components/base/buttons/close-button';
 import { FeaturedIcon } from '@/components/foundations/featured-icon/featured-icon';
@@ -240,9 +241,9 @@ export function Modal({
         <Dialog aria-label={title || t('Loading')} className="flex h-full flex-col overflow-hidden rounded-[inherit]">
           <div
             onPointerDown={startDrag}
-            className="relative shrink-0 cursor-move touch-none border-b border-secondary px-4 pt-4 pb-4 sm:px-6 sm:pt-6"
+            className="relative shrink-0 cursor-move touch-none border-b border-secondary px-4 py-3 sm:px-6"
           >
-            <CloseButton onPress={onClose} slot={null} className="absolute top-3 right-3" />
+            <CloseButton onPress={onClose} slot={null} className="absolute top-1/2 right-3 -translate-y-1/2" />
             <div className="flex items-center gap-3 pr-10">
               {icon}
               <div className="min-w-0">
@@ -281,6 +282,87 @@ export function Modal({
 }
 
 /** Asks before something that can't be undone. */
+/** How long a drawer takes to slide in, and the same to slide out. */
+export const DRAWER_MS = 300;
+
+/**
+ * A panel sliding in from the right, as tall as the window; it slides back out the same way
+ * before onClose. Like Modal: opens at once with skeleton bones, a .modal-footer sticks to the
+ * bottom. children may be a function given close, so the content's own Cancel slides it out too.
+ * header: more under the title (a drilldown's path).
+ */
+export function Drawer({
+  title,
+  description,
+  header,
+  onClose,
+  skeleton,
+  children,
+}: {
+  title: string;
+  description?: string | null;
+  header?: ReactNode;
+  onClose: () => void;
+  skeleton?: SkeletonShape;
+  children: ReactNode | ((close: () => void) => ReactNode);
+}) {
+  const [isOpen, setOpen] = useState(true);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const { loaded, waited } = useModalLoaded(body);
+  useFooterClearance(body);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (isOpen) return;
+    const timer = setTimeout(() => closeRef.current(), DRAWER_MS);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+  const close = () => setOpen(false);
+
+  return (
+    <AriaOverlay
+      isOpen={isOpen}
+      isDismissable
+      onOpenChange={(open) => !open && close()}
+      className={({ isEntering, isExiting }) =>
+        cx(
+          'fixed inset-0 z-50 flex justify-end bg-overlay/70 outline-hidden backdrop-blur-[6px]',
+          isEntering && 'duration-300 ease-out animate-in fade-in',
+          isExiting && 'duration-300 ease-out animate-out fade-out',
+        )
+      }
+    >
+      <AriaModal
+        className={({ isEntering, isExiting }) =>
+          cx(
+            'h-dvh w-full max-w-4xl bg-primary shadow-xl outline-hidden',
+            isEntering && 'duration-300 ease-out animate-in slide-in-from-right',
+            isExiting && 'duration-300 ease-out animate-out slide-out-to-right',
+          )
+        }
+      >
+        <AriaDialog aria-label={title || t('Loading')} className="flex h-full flex-col outline-hidden">
+          <header className="relative shrink-0 border-b border-secondary px-4 py-3 pr-14 sm:px-6">
+            <Heading slot="title" className="text-lg font-semibold text-primary">
+              {title}
+            </Heading>
+            {description && <p className="mt-0.5 text-sm text-tertiary">{description}</p>}
+            {header}
+            <CloseButton onPress={close} slot={null} className="absolute top-2.5 right-3" />
+          </header>
+          <div ref={setBody} className="modal-body min-h-0 flex-1 overflow-y-auto">
+            <div className="p-4 sm:p-6">
+              <ModalLoading loaded={loaded} waited={waited} shape={skeleton}>
+                {typeof children === 'function' ? children(close) : children}
+              </ModalLoading>
+            </div>
+          </div>
+        </AriaDialog>
+      </AriaModal>
+    </AriaOverlay>
+  );
+}
+
 export function ConfirmDialog({
   title,
   message,

@@ -142,12 +142,14 @@ body::-webkit-scrollbar-track {
   bottom: 0;
   z-index: 10;
   background: var(--color-bg-primary);
-  padding-bottom: 1rem;
+  /* A short band: the same small gap above and below the buttons, in every modal (plain CSS beats
+     the pt-4 / pt-5 each footer was written with). */
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
   margin-bottom: -1rem;
 }
 @media (min-width: 40rem) {
   .modal-body .modal-footer {
-    padding-bottom: 1.5rem;
     margin-bottom: -1.5rem;
   }
 }
@@ -219,6 +221,9 @@ body::-webkit-scrollbar-track {
   flex-shrink: 0;
   margin-bottom: 0;
   padding-inline: 1rem;
+}
+/* With a split form the footer's own padding is the gap under the buttons, not the body's. */
+.modal-body:has(> div > .modal-loading > .modal-content > .modal-split) > div {
   padding-bottom: 0;
 }
 @media (min-width: 40rem) {

@@ -502,6 +502,8 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
     case 'singlefile':
     case 'multifile':
       return <div className={cx(box, 'h-16 justify-center border-dashed')}><UploadCloud02 className="size-4" />{t('Drop files or browse')}</div>;
+    case 'button':
+      return <div className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-semibold text-secondary shadow-xs ring-1 ring-primary ring-inset">{v.label_name || v.param_name || t('Button')}</div>;
     case 'signature':
       return <div className={cx(box, 'h-20 justify-center')}><PenTool01 className="size-4" />{t('Sign here')}</div>;
     case 'detail':

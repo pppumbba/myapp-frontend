@@ -27,6 +27,7 @@ export function GridFilters({
   onApply,
   statuses,
   dropdown,
+  modal,
 }: {
   params: MetaParam[];
   applied: Filters;
@@ -34,6 +35,8 @@ export function GridFilters({
   statuses?: WfmStatus[];
   /** Shown in a dropdown from the Filters button: narrower, in at most two columns. */
   dropdown?: boolean;
+  /** In a modal (filter_layout "modal"): its body gives the padding, Clear and Apply sit in its footer. */
+  modal?: boolean;
 }) {
   const [draft, setDraft] = useState<Filters>(applied);
 
@@ -45,10 +48,10 @@ export function GridFilters({
   return (
     <form
       onSubmit={onSubmit}
-      className={dropdown ? 'p-4' : 'border-b border-secondary bg-secondary_alt px-4 py-3 sm:px-5'}
+      className={modal ? undefined : dropdown ? 'p-4' : 'border-b border-secondary bg-secondary_alt px-4 py-3 sm:px-5'}
       aria-label={t('Filters')}
     >
-      <div className={cx('grid gap-x-3 gap-y-2.5', dropdown ? params.length > 1 && 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4')}>
+      <div className={cx('grid gap-x-3 gap-y-2.5', dropdown || modal ? params.length > 1 && 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4')}>
         {/* Fields arrive one after another, then the buttons (.blur-in, --i). */}
         {params.map((p, i) => (
           <div key={p.field_path} className="blur-in min-w-0" style={{ '--i': i } as React.CSSProperties}>
@@ -56,10 +59,13 @@ export function GridFilters({
           </div>
         ))}
       </div>
-      <div className="blur-in mt-3 flex items-center justify-end gap-2" style={{ '--i': params.length } as React.CSSProperties}>
+      <div
+        className={modal ? 'modal-footer mt-6 flex items-center justify-end gap-3 border-t border-secondary' : 'blur-in mt-3 flex items-center justify-end gap-2'}
+        style={modal ? undefined : ({ '--i': params.length } as React.CSSProperties)}
+      >
         <Button
           size="sm"
-          color="link-gray"
+          color={modal ? 'secondary' : 'link-gray'}
           onPress={() => {
             setDraft({});
             onApply({});

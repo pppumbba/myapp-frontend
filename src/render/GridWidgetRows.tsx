@@ -1,0 +1,144 @@
+import { useMemo, type MouseEvent, type ReactNode } from 'react';
+import type { DataRow } from '../lib/dataApi';
+import type { MetaParam } from '../lib/metaApi';
+import { propValues, type GridWidgetView } from '../lib/pageApi';
+import { cx } from '@/utils/cx';
+import { useLookupLabels } from './definitions';
+import { shown, WidgetBlock } from './WidgetView';
+
+/** Settings that take a value as it is (a number, yes/no, a picked meta), not as the grid writes it. */
+const RAW_TYPES = new Set(['number', 'boolean', 'meta']);
+
+/**
+ * The widget's settings for a row: their defaults, and each mapped column's value from the row
+ * (written as the grid shows it: lookups by name, dates, amounts).
+ */
+export function useWidgetValues(view: GridWidgetView, params: MetaParam[]) {
+  const labels = useLookupLabels(params);
+  const byField = useMemo(() => new Map(params.map((p) => [p.field_path, p])), [params]);
+  const types = useMemo(() => new Map((view.widget.props ?? []).map((p) => [p.key, p.type])), [view.widget.props]);
+  const defaults = useMemo(() => propValues(view.widget, null), [view.widget]);
+  return (row: DataRow): Record<string, unknown> => {
+    const values: Record<string, unknown> = { ...defaults };
+    for (const [key, field] of Object.entries(view.map)) {
+      const value = row[field];
+      values[key] = RAW_TYPES.has(types.get(key) ?? '') ? value : shown(byField.get(field), value, labels);
+    }
+    return values;
+  };
+}
+
+/**
+ * A grid's rows, each drawn as the view's widget: the widget's settings start at their
+ * defaults, and each mapped column fills its setting from the row (written as the grid shows
+ * it: lookups by name, dates, amounts). A click picks a row, a double-click or Enter opens it,
+ * and a right-click opens the grid's row menu, as rows of the table do.
+ */
+export function GridWidgetRows({
+  view,
+  rows,
+  params,
+  rowKey,
+  selected,
+  onSelect,
+  isPicked,
+  onOpen,
+  onMenu,
+  empty,
+  label,
+  corners,
+}: {
+  view: GridWidgetView;
+  rows: DataRow[];
+  params: MetaParam[];
+  /** The field that tells rows apart. */
+  rowKey: string;
+  selected: string | null;
+  /** add: Ctrl/⌘ was held, to add the card to (or take it from) the picked ones. */
+  onSelect: (row: DataRow, add?: boolean) => void;
+  /** Several picked at once (the lines' ticks); else only the selected one is. */
+  isPicked?: (row: DataRow) => boolean;
+  onOpen?: (row: DataRow) => void;
+  onMenu: (e: MouseEvent, row: DataRow) => void;
+  empty: ReactNode;
+  label: string;
+  /** Controls laid over each card's top corners (a tick box at the left, buttons at the right); presses there stay theirs. */
+  corners?: (row: DataRow, index: number) => { left?: ReactNode; right?: ReactNode };
+}) {
+  const valuesOf = useWidgetValues(view, params);
+
+  if (!rows.length) return <>{empty}</>;
+
+  return (
+    <ul role="listbox" aria-label={label} aria-multiselectable={isPicked ? true : undefined} className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-4 p-4">
+      {rows.map((row, index) => {
+        const id = String(row[rowKey]);
+        const corner = corners?.(row, index);
+        const on = isPicked ? isPicked(row) : selected === id;
+        return (
+          <li
+            key={id}
+            role="option"
+            aria-selected={on}
+            tabIndex={selected === id || (!selected && row === rows[0]) ? 0 : -1}
+            onClick={(e) => onSelect(row, e.ctrlKey || e.metaKey)}
+            onDoubleClick={() => onOpen?.(row)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && onOpen) onOpen(row);
+              if (e.key === ' ') {
+                e.preventDefault();
+                onSelect(row, e.ctrlKey || e.metaKey);
+              }
+              // Arrow keys move between the records, as in a list.
+              if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+                const next = (e.currentTarget.parentElement?.children[rows.indexOf(row) + step] as HTMLElement | undefined) ?? null;
+                next?.focus();
+                const nextRow = rows[rows.indexOf(row) + step];
+                if (nextRow) onSelect(nextRow);
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onSelect(row);
+              onMenu(e, row);
+            }}
+            className={cx(
+              'relative min-w-0 cursor-pointer rounded-xl outline-focus-ring transition-shadow duration-100 ease-linear focus-visible:outline-2',
+              on && 'ring-2 ring-brand',
+            )}
+          >
+            <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+            {corner?.left && (
+              <div className="absolute top-2 left-2 rounded-md bg-primary/90 p-1.5 shadow-xs ring-1 ring-secondary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {corner.left}
+              </div>
+            )}
+            {corner?.right && (
+              <div className="absolute top-2 right-2 flex items-center gap-0.5 rounded-md bg-primary/90 shadow-xs ring-1 ring-secondary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                {corner.right}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The view this person picked for a grid (or a line form's lines): 'table' or a widget view's id. */
+export function readGridView(metaId: number): string {
+  try {
+    return localStorage.getItem(`grid_view_${metaId}`) || 'table';
+  } catch {
+    return 'table';
+  }
+}
+export function saveGridView(metaId: number, view: string) {
+  try {
+    localStorage.setItem(`grid_view_${metaId}`, view);
+  } catch {
+    // Private windows may refuse; the pick lasts until the page reloads.
+  }
+}

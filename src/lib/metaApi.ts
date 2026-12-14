@@ -423,7 +423,8 @@ export interface MetaAction {
   show_in_row: boolean;
   order_number: number;
   /** params: see above; when: criteria on the row's fields, the button is there only for rows that meet it (render/actionWhen). */
-  json_config: { params?: Record<string, string>; when?: string | null } | null;
+  /** open_in: where its form opens, as a drilldown's (a modal when not given). */
+  json_config: { params?: Record<string, string>; when?: string | null; open_in?: 'modal' | 'drawer' | 'page' | null; class?: string | null } | null;
   form?: MetaRef | null;
   get?: MetaRef | null;
 }

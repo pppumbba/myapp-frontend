@@ -7,6 +7,7 @@ import { Alert, IconAction } from '../../components/ui';
 import { ConfirmDialog, Modal } from '../../components/Modal';
 import { Section } from '../../components/form';
 import { Badge } from '@/components/base/badges/badges';
+import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
@@ -18,6 +19,8 @@ import { SaveButton } from '@/components/SaveButton';
 import { IconPicker } from '../../components/IconPicker';
 import { actionIcons } from '../../render/GridView';
 import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
+import { ACTION_CLASSES, actionLook } from '../../render/actionClass';
+import { cx } from '@/utils/cx';
 
 const KINDS: { value: ActionKind; label: string; hint: string }[] = [
   { value: 'add', label: 'Add', hint: 'Opens the form empty (or filled by the get) to add a record.' },
@@ -46,7 +49,14 @@ interface ActionForm {
   params: string;
   /** json_config.when: criteria on the row's fields; the button is there only for rows that meet it. */
   when: string;
+  /** json_config.open_in: where the form opens, as a drilldown's. */
+  open_in: 'modal' | 'drawer' | 'page';
+  /** json_config.class: its look (success, info, warning…); empty: the usual for its kind. */
+  class: string;
 }
+
+/** Buttons that open their form (not delete, an import or a stage query) can say where it opens. */
+const opensForm = (kind: ActionKind) => kind !== 'delete' && targetOf(kind) === 'form';
 
 function toForm(a: MetaAction | null, next: number): ActionForm {
   return {
@@ -61,6 +71,8 @@ function toForm(a: MetaAction | null, next: number): ActionForm {
     order_number: String(a?.order_number ?? next),
     params: a?.json_config?.params ? JSON.stringify(a.json_config.params, null, 2) : '',
     when: a?.json_config?.when ?? '',
+    open_in: a?.json_config?.open_in ?? 'modal',
+    class: a?.json_config?.class ?? '',
   };
 }
 
@@ -152,7 +164,12 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
       show_in_toolbar: form.show_in_toolbar,
       show_in_row: form.show_in_row,
       order_number: Number(form.order_number) || 1,
-      json_config: params || when ? { ...(params && { params }), ...(when && { when }) } : null,
+      json_config: (() => {
+        // A modal is the default, so it's left out.
+        const openIn = opensForm(form.action) && form.open_in !== 'modal' ? form.open_in : null;
+        const cls = form.class || null;
+        return params || when || openIn || cls ? { ...(params && { params }), ...(when && { when }), ...(openIn && { open_in: openIn }), ...(cls && { class: cls }) } : null;
+      })(),
     };
     setSaving(true);
     setFieldErrors({});
@@ -271,6 +288,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
                   onChange={(v) => set('icon_cls', v ?? '')}
                   noneLabel={t('Usual for this kind')}
                 />
+                <ClassPicker value={form.class} onChange={(v) => set('class', v)} />
                 <Input label={t('Order')} type="number" value={form.order_number} onChange={(v) => set('order_number', v)} isInvalid={!!fe('order_number')} hint={fe('order_number')} />
               </div>
             </Section>
@@ -369,6 +387,23 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
                   />
                 </div>
               )}
+              {opensForm(form.action) && (
+                <div className="mt-4 space-y-1.5">
+                  <p className="text-sm font-medium text-secondary">{t('Opens in')}</p>
+                  <ButtonGroup
+                    size="sm"
+                    aria-label={t('Opens in')}
+                    selectionMode="single"
+                    disallowEmptySelection
+                    selectedKeys={[form.open_in]}
+                    onSelectionChange={(keys) => set('open_in', [...keys][0] as ActionForm['open_in'])}
+                  >
+                    <ButtonGroupItem id="modal">{t('In a modal')}</ButtonGroupItem>
+                    <ButtonGroupItem id="drawer">{t('In a drawer')}</ButtonGroupItem>
+                    <ButtonGroupItem id="page">{t('Full screen')}</ButtonGroupItem>
+                  </ButtonGroup>
+                </div>
+              )}
             </Section>
 
             </div>
@@ -395,5 +430,32 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
         />
       )}
     </section>
+  );
+}
+
+/** The button's class: a row of sample buttons, each in its own look (hover and pressed included). */
+function ClassPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1.5 sm:col-span-2">
+      <p className="text-sm font-medium text-secondary">{t('Class')}</p>
+      <div role="group" aria-label={t('Class')} className="flex flex-wrap gap-2">
+        {[{ value: '', label: 'Usual for this kind' }, ...ACTION_CLASSES].map((c) => {
+          const look = c.value ? actionLook({ action: 'edit', json_config: { class: c.value } } as MetaAction) : { color: 'secondary' as const };
+          const on = value === c.value;
+          return (
+            <Button
+              key={c.value || 'usual'}
+              size="xs"
+              {...look}
+              className={cx(look.className, on && 'outline-2 outline-offset-2 outline-brand')}
+              onPress={() => onChange(c.value)}
+            >
+              {t(c.label)}
+              {on && <span className="sr-only"> ({t('chosen')})</span>}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

@@ -71,17 +71,31 @@ export interface DateRange {
   to?: string;
 }
 
-/** The query string: the date range, and filter[column]=value for each filter value the viewer changed. */
-const range = (r: DateRange, filters: Record<string, string> = {}) => {
+/** A dashboard's own filters: its id, and the values set (column → value). */
+export interface DashboardFilters {
+  id: number;
+  values: Record<string, string>;
+}
+
+/**
+ * The query string: the date range, filter[column]=value for each filter value the viewer changed,
+ * and the dashboard's filter values (dashboard=id&dash[column]=value; charts without that column skip it).
+ */
+const range = (r: DateRange, filters: Record<string, string> = {}, dashboard?: DashboardFilters) => {
   const q = new URLSearchParams(Object.entries(r).filter(([, v]) => v) as [string, string][]);
   for (const [column, value] of Object.entries(filters)) q.append(`filter[${column}]`, value);
+  const shared = Object.entries(dashboard?.values ?? {}).filter(([, v]) => v !== '');
+  if (dashboard && shared.length) {
+    q.append('dashboard', String(dashboard.id));
+    for (const [column, value] of shared) q.append(`dash[${column}]`, value);
+  }
   const s = q.toString();
   return s ? `?${s}` : '';
 };
 
 /** Chart metas: their numbers, and for the builder previews and columns (backend: ChartController). */
 export const chartApi = {
-  data: (metaId: number, r: DateRange = {}, filters: Record<string, string> = {}) => api<ChartData>(`/metas/${metaId}/chart${range(r, filters)}`),
+  data: (metaId: number, r: DateRange = {}, filters: Record<string, string> = {}, dashboard?: DashboardFilters) => api<ChartData>(`/metas/${metaId}/chart${range(r, filters, dashboard)}`),
   preview: (metaId: number, config: ChartConfig, r: DateRange = {}) =>
     api<ChartData>(`/metas/${metaId}/chart/preview`, { method: 'POST', body: JSON.stringify({ config, ...r }) }),
   columns: (metaId: number) => api<ChartColumn[]>(`/metas/${metaId}/columns`),

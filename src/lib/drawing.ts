@@ -5,12 +5,24 @@
  * horizontal constraint; a frame's children follow theirs when the frame is resized.
  */
 
-export type ShapeType = 'frame' | 'rect' | 'ellipse' | 'line' | 'text' | 'image' | 'icon' | 'group';
+export type ShapeType = 'frame' | 'rect' | 'ellipse' | 'line' | 'text' | 'image' | 'icon' | 'input' | 'group';
 
 /** How a shape follows its parent's size on one axis (Figma's constraints). */
 export type Constraint = 'start' | 'end' | 'center' | 'stretch' | 'scale';
 
 export type ShadowSize = 'none' | 'sm' | 'md' | 'lg';
+
+/**
+ * A look over the shape's own while the pointer is on it (hover) or it's pressed (active):
+ * only what's set changes. fill is the box's colour (text and icons: their colour).
+ */
+export interface ShapeState {
+  fill?: string;
+  stroke?: string;
+  /** 0..1 */
+  opacity?: number;
+  shadow?: ShadowSize;
+}
 
 export interface Shape {
   id: string;
@@ -51,6 +63,13 @@ export interface Shape {
   fit?: 'cover' | 'contain';
   // icon: a name from the menu icons
   icon?: string;
+  // input: a box to type in. bind is the widget setting it shows and, where the widget is
+  // edited (a line's card in its Edit modal), changes; color is its text's colour (fill: its box).
+  bind?: string;
+  placeholder?: string;
+  color?: string;
+  hover?: ShapeState;
+  active?: ShapeState;
   /** frame: hide what sticks out past its edges. */
   clip?: boolean;
   /** frame and group */
@@ -76,6 +95,9 @@ export interface Drawing {
   radius?: number;
   shadow?: ShadowSize;
   clip?: boolean;
+  /** The whole widget's look while hovered or pressed (its background, shadow, opacity). */
+  hover?: ShapeState;
+  active?: ShapeState;
   shapes: Shape[];
   source?: DrawingSource;
 }
@@ -139,6 +161,8 @@ export function makeShape(type: ShapeType, box: { x: number; y: number; w: numbe
       return { ...base, src: '', fit: 'cover', radius: 8, fill: 'var(--color-bg-tertiary)' };
     case 'icon':
       return { ...base, icon: 'star', fill: 'var(--color-fg-brand-primary, var(--color-bg-brand-solid))' };
+    case 'input':
+      return { ...base, bind: '', placeholder: '', fill: 'var(--color-bg-primary)', stroke: 'var(--color-border-primary)', strokeWidth: 1, radius: 8, fontSize: 14, fontWeight: 400, color: 'var(--color-text-primary)', align: 'left' };
     case 'group':
       return { ...base, children: [] };
   }
@@ -323,7 +347,7 @@ export function fillPlaceholders(text: string, settings: Record<string, unknown>
 /** Every string on a shape (text, colours, picture) with its placeholders filled. */
 export function fillShape(s: Shape, fill: (text: string) => string): Shape {
   const out: Shape = { ...s };
-  for (const key of ['text', 'fill', 'stroke', 'src', 'icon'] as const) {
+  for (const key of ['text', 'fill', 'stroke', 'src', 'icon', 'placeholder', 'color'] as const) {
     if (typeof s[key] === 'string' && s[key]!.includes('{')) out[key] = fill(s[key]!);
   }
   if (s.children) out.children = s.children.map((c) => fillShape(c, fill));
