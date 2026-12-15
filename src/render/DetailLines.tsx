@@ -4,6 +4,7 @@ import { GridWidgetRows, useWidgetValues } from './GridWidgetRows';
 import { DrawingInputsContext, type DrawingInputs } from './DrawingView';
 import { WidgetBlock } from './WidgetView';
 import { Modal } from '../components/Modal';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { ChevronDown, ChevronRight, Edit01, Grid01, Plus, Trash01 } from '@untitledui/icons';
 import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
@@ -184,7 +185,7 @@ export function DetailLines({
   // Edit on a card (or opening it): the card in a modal, its input shapes typed into.
   const [editing, setEditing] = useState<string | null>(null);
 
-  // Lookup columns: each gets a Fill button, picking several records at once, a line each.
+  // Lookup columns: one Fill button (a menu to choose the column when there are several) picks several records at once, a line each.
   const lookups = columns.filter((c) => c.is_select && c.ref_meta_id && !formulaOf(c));
   /** The picked records go into the lines where that column is still empty, then new lines after. */
   const fillFrom = (f: MetaParam, rows: DataRow[]) => {
@@ -233,9 +234,7 @@ export function DetailLines({
               {t('Remove {n}', { n: tickedAt.length })}
             </Button>
           )}
-          {lookups.map((c) => (
-            <FillButton key={c.field_path} param={c} label={lookups.length > 1 ? t('Fill {field}', { field: c.label_name || c.param_name }) : t('Fill')} onFill={(rows) => fillFrom(c, rows)} />
-          ))}
+          {lookups.length > 0 && <FillButton params={lookups} onFill={fillFrom} />}
           <Button size="sm" color="link-color" iconLeading={Plus} onPress={() => onChange([...lines, blankLine(node)])}>
             {t('Add line')}
           </Button>
@@ -592,34 +591,61 @@ function LineCardModal({ view, params, line, index, onChange, onClose }: { view:
   );
 }
 
-/** Next to Add line: browses a lookup column's records with a basket, and hands over the picked ones. */
-function FillButton({ param, label, onFill }: { param: MetaParam; label: string; onFill: (rows: DataRow[]) => void }) {
-  const [browsing, setBrowsing] = useState(false);
-  // The criteria a script set on this column's lookup apply here too.
-  const criteria = useLookupCriteria(param.field_path);
+/**
+ * Next to Add line: one Fill button. With one lookup column it browses that column's records at once;
+ * with several it first asks which column to fill. The picked records are handed over.
+ */
+function FillButton({ params, onFill }: { params: MetaParam[]; onFill: (param: MetaParam, rows: DataRow[]) => void }) {
+  const [browsing, setBrowsing] = useState<MetaParam | null>(null);
+  const button = (onPress?: () => void) => (
+    <Button size="sm" color="link-color" iconLeading={Grid01} onPress={onPress}>
+      {t('Fill')}
+    </Button>
+  );
   return (
     <>
-      <Button size="sm" color="link-color" iconLeading={Grid01} onPress={() => setBrowsing(true)}>
-        {label}
-      </Button>
+      {params.length === 1 ? (
+        button(() => setBrowsing(params[0]))
+      ) : (
+        <Dropdown.Root>
+          {button()}
+          <Dropdown.Popover placement="bottom end" className="w-56">
+            <Dropdown.Menu aria-label={t('Fill')} onAction={(key) => setBrowsing(params.find((p) => p.field_path === String(key)) ?? null)}>
+              {params.map((p) => (
+                <Dropdown.Item key={p.field_path} id={p.field_path} label={p.label_name || p.param_name} />
+              ))}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown.Root>
+      )}
       {browsing && (
-        <LookupDialog
-          refId={param.ref_meta_id!}
-          value=""
-          valueField={lookupFields(param).value}
-          scope={criteria}
-          onPick={(row) => {
-            onFill([row]);
-            setBrowsing(false);
+        <FillDialog
+          param={browsing}
+          onPick={(rows) => {
+            onFill(browsing, rows);
+            setBrowsing(null);
           }}
-          onPickMany={(rows) => {
-            onFill(rows);
-            setBrowsing(false);
-          }}
-          onClose={() => setBrowsing(false)}
+          onClose={() => setBrowsing(null)}
         />
       )}
     </>
+  );
+}
+
+/** A lookup column's records with the basket. */
+function FillDialog({ param, onPick, onClose }: { param: MetaParam; onPick: (rows: DataRow[]) => void; onClose: () => void }) {
+  // The criteria a script set on this column's lookup apply here too.
+  const criteria = useLookupCriteria(param.field_path);
+  return (
+    <LookupDialog
+      refId={param.ref_meta_id!}
+      value=""
+      valueField={lookupFields(param).value}
+      scope={criteria}
+      onPick={(row) => onPick([row])}
+      onPickMany={onPick}
+      onClose={onClose}
+    />
   );
 }
 

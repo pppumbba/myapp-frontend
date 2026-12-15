@@ -298,8 +298,9 @@ export function pickedRow(values: Record<string, unknown> | undefined, param: Me
 
 /** Params that render as fields or columns: visible, not the primary key, not a detail or subgrid, top level only. */
 /** buttons: a form's button fields too (only a form shows them; grids and lines leave them out). */
-export function visibleParams(params: MetaParam[], { buttons = false }: { buttons?: boolean } = {}): MetaParam[] {
-  return params.filter((p) => p.is_show && !p.is_primary && p.data_type !== 'detail' && p.data_type !== 'subgrid' && (buttons || p.data_type !== 'button'));
+/** primary: a shown primary key too: a form whose id is typed by hand (saving with an id updates or creates that record). */
+export function visibleParams(params: MetaParam[], { buttons = false, primary = false }: { buttons?: boolean; primary?: boolean } = {}): MetaParam[] {
+  return params.filter((p) => p.is_show && (primary || !p.is_primary) && p.data_type !== 'detail' && p.data_type !== 'subgrid' && (buttons || p.data_type !== 'button'));
 }
 
 /** A form's detail params: line items edited under the form, each described by the form in ref_meta_id. */

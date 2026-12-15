@@ -145,7 +145,7 @@ export function FormView({
   const [editing, setEditing] = useState<MetaParam | null>(null);
   const { def: editingDef } = useMetaDef(editing?.ref_meta_id ?? null);
   const [showHistory, setShowHistory] = useState(false);
-  const fields = useMemo(() => (def ? visibleParams(def.params, { buttons: true }).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
+  const fields = useMemo(() => (def ? visibleParams(def.params, { buttons: true, primary: true }).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
   // The details, each with its line form and the details of its lines.
   const { tree, error: lineDefError } = useDetailTree(def);
   const details = useMemo(() => (tree ?? []).map((n) => n.detail), [tree]);

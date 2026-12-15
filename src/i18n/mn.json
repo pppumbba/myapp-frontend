@@ -3777,7 +3777,6 @@
   "Pick a widget…": "Виджет сонгох…",
   "Add view": "Харагдац нэмэх",
   "{n} layers": "{n} давхарга",
-  "Fill {field}": "{field} дүүргэх",
   "Edit line {line}": "{line}-р мөрийг засах",
   "Line {line}": "{line}-р мөр",
   "Input": "Оруулах талбар",
@@ -3801,5 +3800,9 @@
   "Remove filter": "Шүүлтүүр хасах",
   "A column of the charts…": "Графикуудын багана…",
   "Shown to viewers": "Үзэгчдэд харагдана",
-  "Grid to pick from": "Сонгох хүснэгт"
+  "Grid to pick from": "Сонгох хүснэгт",
+  "Remove duplicates": "Давхардлыг арилгах",
+  "A new record whose unique fields all match one already there updates that one instead.": "Давтагдашгүй талбарууд нь бүгд тохирох бичлэг байвал шинээр нэмэхгүй, тэр бичлэгийг шинэчилнэ.",
+  "Update the matching record": "Тохирох бичлэгийг шинэчлэх",
+  "Saved over the existing record": "Байгаа бичлэгийг шинэчилсэн"
 }

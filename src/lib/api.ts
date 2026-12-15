@@ -207,7 +207,10 @@ export function api<T>(
               t(
                 method === "DELETE"
                   ? "Deleted"
-                  : (DONE.find(([re]) => re.test(path.split("?")[0]))?.[1] ??
+                  : // A form with Remove duplicates updated the record already there.
+                    (data as { _existing?: boolean } | null)?._existing
+                    ? "Saved over the existing record"
+                    : (DONE.find(([re]) => re.test(path.split("?")[0]))?.[1] ??
                       "Saved"),
               ),
             );
