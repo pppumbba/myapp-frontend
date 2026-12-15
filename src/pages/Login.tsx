@@ -50,7 +50,7 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout title={t("Welcome back")} subtitle={t("Log in to continue to your apps.")}>
+    <AuthLayout title={t("Welcome back")} subtitle={t("Sign in to your account")}>
       <GoogleSignIn />
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         {error && <Alert>{error}</Alert>}
@@ -62,7 +62,7 @@ export default function Login() {
           hideRequiredIndicator
           value={email}
           onChange={setEmail}
-          placeholder={t("you@company.com")}
+          placeholder={t("you@example.com")}
         />
         <Input
           label={t("Password")}
@@ -78,11 +78,12 @@ export default function Login() {
           {submitting ? t("Logging in…") : t("Log in")}
         </Button>
       </form>
+      <p className="mt-4 text-center text-xs text-tertiary">{t("By continuing, you agree to Wand’s Terms of Service and Privacy Policy.")}</p>
       {providers?.register === false ? (
-        <p className="mt-8 text-center text-sm text-tertiary">{t('No account? Ask your administrator to add you.')}</p>
+        <p className="mt-8 text-center text-sm text-tertiary">{t("Don't have an account? Ask your administrator to add you.")}</p>
       ) : (
         <p className="mt-8 text-center text-sm text-tertiary">
-          {t('No account?')}{' '}
+          {t("Don't have an account?")}{' '}
           <Link to="/register" className="font-semibold text-brand-secondary hover:text-brand-secondary_hover">
             {t("Sign up")}
           </Link>
