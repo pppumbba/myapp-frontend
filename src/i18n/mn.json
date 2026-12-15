@@ -1001,6 +1001,8 @@
   "Log out": "Гарах",
   "Install app": "Апп суулгах",
   "{n} of {count}": "{count}-аас {n}",
+  "Step {step} of {count}": "{count}-аас {step}-р алхам",
+  "Continue": "Үргэлжлүүлэх",
   "Previous file": "Өмнөх файл",
   "Next file": "Дараагийн файл",
   "Open in a new tab": "Шинэ таб дээр нээх",
