@@ -9,8 +9,8 @@ import { AuthLayout } from './AuthLayout';
 import { t } from '@/i18n';
 
 /**
- * /set-password?token=&email=: the link in the email an administrator's "Add user" sends. The
- * person picks their password and is signed in.
+ * /set-password?token=&email=: the link in the email an administrator's "Add user" sends, or the
+ * one Forgot password sends. The person picks their password and is signed in.
  */
 export default function SetPassword() {
   const { setPassword } = useAuth();
@@ -18,6 +18,8 @@ export default function SetPassword() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const email = params.get('email') ?? '';
+  // A Forgot password link (its token starts r.) rather than an administrator's.
+  const isReset = token.startsWith('r.');
   const [form, setForm] = useState({ password: '', password_confirmation: '' });
   const [error, setError] = useState<string | null>(token && email ? null : t('This link is not complete. Open it again from the email.'));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -47,7 +49,7 @@ export default function SetPassword() {
   const fe = (field: string) => fieldErrors[field]?.[0];
 
   return (
-    <AuthLayout title={t('Set your password')} subtitle={email ? t('For {email}', { email }) : t('Choose a password to sign in.')}>
+    <AuthLayout title={isReset ? t('Choose a new password') : t('Set your password')} subtitle={email ? t('For {email}', { email }) : t('Choose a password to sign in.')}>
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         {error && <Alert>{error}</Alert>}
         <Input
@@ -71,11 +73,11 @@ export default function SetPassword() {
           onChange={(password_confirmation) => setForm({ ...form, password_confirmation })}
         />
         <Button type="submit" size="lg" isLoading={submitting} isDisabled={!token || !email} showTextWhileLoading className="mt-1 w-full">
-          {submitting ? t('Saving…') : t('Set password and log in')}
+          {submitting ? t('Saving…') : isReset ? t('Save and log in') : t('Set password and log in')}
         </Button>
       </form>
       <p className="mt-8 text-center text-sm text-tertiary">
-        {t('Already set it?')}{' '}
+        {isReset ? t('Remembered it?') : t('Already set it?')}{' '}
         <Link to="/login" className="font-semibold text-brand-secondary hover:text-brand-secondary_hover">
           {t('Log in')}
         </Link>

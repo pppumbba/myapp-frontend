@@ -49,7 +49,7 @@ export function InvitesCard({ roles, card }: { roles: Role[]; card: (props: { ti
 
   return card({
     title: t('Invite codes'),
-    description: t('Give a code to someone to let them join this customer, with the roles it gives.'),
+    description: t("Share a code to let someone join this company with its roles."),
     actions: (
       <Button size="sm" iconLeading={Plus} onPress={() => setMaking(true)}>
         {t('New code')}

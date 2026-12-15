@@ -527,3 +527,11 @@ body::-webkit-scrollbar-track {
     animation: none;
   }
 }
+
+/* Phones: a page's breadcrumb row goes when nothing in it shows (the breadcrumb hides there,
+   data-phone-hidden, and the main grid put no search or filters in it), so it leaves no gap. */
+@media (width < 64rem) {
+  .page-tools-row:not(:has(> :not([data-phone-hidden], :empty))) {
+    display: none;
+  }
+}

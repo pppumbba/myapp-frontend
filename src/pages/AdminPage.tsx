@@ -354,7 +354,7 @@ function UsersCard({ roles, onChanged }: { roles: Role[]; onChanged: () => void 
     />
     <Card
       title={t("People")}
-      description={t("Everyone in this customer, and their roles.")}
+      description={t("Everyone in this company, and their roles.")}
       actions={
         <Button size="sm" iconLeading={UserPlus01} onPress={() => setAdding(true)}>
           {t('Add user')}
@@ -391,7 +391,7 @@ function UsersCard({ roles, onChanged }: { roles: Role[]; onChanged: () => void 
               {t("Roles")}
             </Button>
             {u.id !== me?.id && <IconAction icon={Mail01} label={t('Email {name} a link to set their password', { name: u.name })} onPress={() => resend(u)} />}
-            {u.id !== me?.id && <IconAction icon={Trash01} label={t('Remove {name} from this customer', { name: u.name })} onPress={() => setRemoving(u)} />}
+            {u.id !== me?.id && <IconAction icon={Trash01} label={t("Remove {name} from this company", { name: u.name })} onPress={() => setRemoving(u)} />}
           </li>
         ))}
       </ul>
@@ -436,7 +436,7 @@ function UsersCard({ roles, onChanged }: { roles: Role[]; onChanged: () => void 
       {removing && (
         <ConfirmDialog
           title={t('Remove {name}?', { name: removing.name })}
-          message={t('They lose their roles here and can no longer open this customer. Their account stays; a new invite code brings them back.')}
+          message={t("They lose access to this company. A new invite code brings them back.")}
           confirmLabel={t('Remove')}
           busy={busy}
           onConfirm={remove}

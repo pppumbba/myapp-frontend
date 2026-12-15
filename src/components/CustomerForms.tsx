@@ -75,14 +75,14 @@ export function CustomerForms({
 
   const submit = (
     <Button type="submit" size={inModal ? 'xs' : 'lg'} isLoading={busy === mode} showTextWhileLoading={inModal} isDisabled={!!busy && busy !== mode}>
-      {mode === 'new' ? t('Make the customer') : t('Join')}
+      {mode === 'new' ? t("Create company") : t('Join')}
     </Button>
   );
 
   return (
     // In a modal only .modal-scroll scrolls, so the scrollbar stops above the buttons (index.css).
     <div className={cx('flex flex-col', inModal ? 'modal-split space-y-4' : 'gap-6')}>
-      <div role="tablist" aria-label={t('Make or join a customer')} className={cx('grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1', inModal && 'mx-4')}>
+      <div role="tablist" aria-label={t("Create or join a company")} className={cx('grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1', inModal && 'mx-4')}>
         {(['new', 'join'] as const).map((m) => (
           <button
             key={m}
@@ -95,7 +95,7 @@ export function CustomerForms({
             }}
             className={`rounded-md px-3 py-2 text-sm font-semibold outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2 ${mode === m ? 'bg-primary text-primary shadow-xs' : 'text-tertiary hover:text-secondary'}`}
           >
-            {m === 'new' ? t('New customer') : t('Join with a code')}
+            {m === 'new' ? t("New company") : t('Join with a code')}
           </button>
         ))}
       </div>
@@ -113,7 +113,7 @@ export function CustomerForms({
             value={name}
             onChange={setName}
             isInvalid={!!fieldError}
-            hint={fieldError ?? t('You become its admin. It starts empty: you make its apps, roles and invite codes.')}
+            hint={fieldError ?? t("You'll be its admin.")}
           />
         ) : (
           <Input
@@ -127,7 +127,7 @@ export function CustomerForms({
             onChange={setCode}
             placeholder="ABCD-2345"
             isInvalid={!!fieldError}
-            hint={fieldError ?? t('Ask an admin of the customer for one. It gives you the roles they picked.')}
+            hint={fieldError ?? t("Get one from the company's admin.")}
           />
         )}
         </div>
@@ -147,13 +147,13 @@ export function CustomerForms({
 }
 
 /**
- * "New or join a customer" over the page it was opened from (the account menu, the profile):
+ * "New or join a company" over the page it was opened from (the account menu, the profile):
  * once made or joined, that customer opens and the app goes home.
  */
 export function CustomerModal({ initialMode = 'new', onClose, onOpened }: { initialMode?: CustomerMode; onClose: () => void; onOpened: () => void }) {
   const opener = useOpenCustomer(onOpened);
   return (
-    <Modal title={t('New or join a customer')} description={t('Each customer has its own apps, people and data.')} onClose={onClose} size="sm">
+    <Modal title={t("New or join a company")} description={t("Each company has its own apps, people and data.")} onClose={onClose} size="sm">
       <div className="space-y-4">
         {opener.error && <Alert>{opener.error}</Alert>}
         <CustomerForms initialMode={initialMode} opener={opener} inModal onCancel={onClose} />

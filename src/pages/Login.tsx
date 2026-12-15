@@ -74,11 +74,16 @@ export default function Login() {
           onChange={setPassword}
           placeholder="••••••••"
         />
+        <Link
+          to={email ? `/forgot-password?email=${encodeURIComponent(email)}` : '/forgot-password'}
+          className="-mt-2 self-end text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+        >
+          {t("Forgot password?")}
+        </Link>
         <Button type="submit" size="lg" isLoading={submitting} showTextWhileLoading className="mt-1 w-full">
           {submitting ? t("Logging in…") : t("Log in")}
         </Button>
       </form>
-      <p className="mt-4 text-center text-xs text-tertiary">{t("By continuing, you agree to Wand’s Terms of Service and Privacy Policy.")}</p>
       {providers?.register === false ? (
         <p className="mt-8 text-center text-sm text-tertiary">{t("Don't have an account? Ask your administrator to add you.")}</p>
       ) : (

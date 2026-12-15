@@ -69,15 +69,15 @@ function typingLine(names: string[]) {
  * is remembered. Direct chats and groups, people and message search, typing and seen marks, and a
  * chime for news. It polls; see useMessenger.
  */
-export function Messenger({ menuRight }: { menuRight?: number }) {
+export function Messenger({ menuRight, bottomBar }: { menuRight?: number; /** A phone's bottom tab bar, in px: the button stays above it. */ bottomBar?: number }) {
   const { user, updateUser } = useAuth();
   // On the messages page (inside an app's frame too) the page is the messenger: no box as well.
   const onPage = useContext(MessengerOnPage);
   if (!user || onPage) return null;
-  return <MessengerFor user={user} updateUser={updateUser} menuRight={menuRight} />;
+  return <MessengerFor user={user} updateUser={updateUser} menuRight={menuRight} bottomBar={bottomBar} />;
 }
 
-function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser: (u: User) => void; menuRight?: number }) {
+function MessengerFor({ user, updateUser, menuRight, bottomBar }: { user: User; updateUser: (u: User) => void; menuRight?: number; bottomBar?: number }) {
   const navigate = useNavigate();
   const messagesPage = useMessagesHref();
   const [isOpen, setOpen] = useState(false);
@@ -88,7 +88,7 @@ function MessengerFor({ user, updateUser, menuRight }: { user: User; updateUser:
   const m = useMessenger({ userId: user.id, visible: isOpen && view.kind === 'chat', sound });
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const { spot, view: screen, dragging, startDrag, wasDragged } = useChatPosition(menuRight);
+  const { spot, view: screen, dragging, startDrag, wasDragged } = useChatPosition(menuRight, bottomBar);
 
   const current = m.open ? m.chats?.find((c) => c.id === m.open?.chatId) : undefined;
 

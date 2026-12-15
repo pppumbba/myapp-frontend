@@ -34,10 +34,10 @@ function save(spot: Spot) {
   }
 }
 
-/** Inside the window; on large screens also clear of a menu taking `menuRight` px on the right. */
-const clamp = (spot: Spot, w: number, h: number, menuRight: number): Spot => ({
+/** Inside the window; on large screens also clear of a menu taking `menuRight` px on the right, on smaller ones of a bottom bar `bottomBar` px tall. */
+const clamp = (spot: Spot, w: number, h: number, menuRight: number, bottomBar: number): Spot => ({
   x: Math.round(Math.min(Math.max(spot.x, EDGE + (w >= LARGE ? menuRight : 0)), w - BUTTON - EDGE)),
-  y: Math.round(Math.min(Math.max(spot.y, EDGE), h - BUTTON - EDGE)),
+  y: Math.round(Math.min(Math.max(spot.y, EDGE + (w < LARGE ? bottomBar : 0)), h - BUTTON - EDGE)),
 });
 
 /**
@@ -46,7 +46,7 @@ const clamp = (spot: Spot, w: number, h: number, menuRight: number): Spot => ({
  * that ended a drag apart from a real click. menuRight: the width of a menu fixed on the right,
  * which the button stays clear of so it doesn't cover the menu's foot.
  */
-export function useChatPosition(menuRight = 0) {
+export function useChatPosition(menuRight = 0, bottomBar = 0) {
   const [view, setView] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const [stored, setStored] = useState(read);
   const [dragging, setDragging] = useState(false);
@@ -58,7 +58,7 @@ export function useChatPosition(menuRight = 0) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const spot = clamp(stored, view.w, view.h, menuRight);
+  const spot = clamp(stored, view.w, view.h, menuRight, bottomBar);
 
   const startDrag = useCallback(
     (e: ReactPointerEvent) => {
@@ -78,7 +78,7 @@ export function useChatPosition(menuRight = 0) {
           document.documentElement.style.userSelect = 'none';
           window.getSelection()?.removeAllRanges();
         }
-        last = clamp({ x: from.x - dx, y: from.y - dy }, window.innerWidth, window.innerHeight, menuRight);
+        last = clamp({ x: from.x - dx, y: from.y - dy }, window.innerWidth, window.innerHeight, menuRight, bottomBar);
         setStored(last);
       };
       const end = () => {
@@ -98,7 +98,7 @@ export function useChatPosition(menuRight = 0) {
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
     },
-    [spot, menuRight],
+    [spot, menuRight, bottomBar],
   );
 
   return { spot, view, dragging, startDrag, wasDragged: () => dragged.current };

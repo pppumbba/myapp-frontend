@@ -1,6 +1,7 @@
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { AdminRoute, BuilderRoute, GuestRoute, MultiOnlyRoute, ProtectedRoute, SignedInRoute, SignUpRoute } from './auth/routes';
 import SetPassword from './pages/SetPassword';
+import ForgotPassword from './pages/ForgotPassword';
 import { AppShell } from './components/AppShell';
 import { ScreenApp } from './render/ScreenApp';
 import AdminPage, { AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
@@ -67,6 +68,8 @@ export default function App() {
       <Route path="/register" element={<SignUpRoute><Register /></SignUpRoute>} />
       {/* The link in the email "Add user" sends; works signed in or not (it signs in as them). */}
       <Route path="/set-password" element={<SetPassword />} />
+      {/* Forgot password: emails a link to Set password. */}
+      <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />
       {/* Pick, make or join a customer: right after signing up or in, and later from the account menu. */}
       <Route path="/start" element={<SignedInRoute><MultiOnlyRoute><StartPage /></MultiOnlyRoute></SignedInRoute>} />
       {/* Screens inside the main sidebar. The shell stays mounted while they change, so moving

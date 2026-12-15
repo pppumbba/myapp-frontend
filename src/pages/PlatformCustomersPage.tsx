@@ -12,12 +12,12 @@ export default function PlatformCustomersPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    customerApi.platform().then(setRows, (err) => setError(err instanceof ApiError ? err.message : t('Customers could not be loaded.')));
+    customerApi.platform().then(setRows, (err) => setError(err instanceof ApiError ? err.message : t("Companies could not be loaded.")));
   }, []);
 
   return (
     <>
-      <PageHeader title={t('Customers')} subtitle={t('Every customer on the platform, with how many people are in it.')} />
+      <PageHeader title={t("Companies")} subtitle={t("Every company on the platform, with how many people are in it.")} />
       {error && <Alert>{error}</Alert>}
       {rows && (
         <div className="overflow-x-auto rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
@@ -43,7 +43,7 @@ export default function PlatformCustomersPage() {
                 <tr>
                   <td colSpan={4} className="px-5 py-6 text-center text-tertiary">
                     <EmptyArt kind="building" size="sm" className="mb-2" />
-                    {t('No customers yet.')}
+                    {t("No companies yet.")}
                   </td>
                 </tr>
               )}

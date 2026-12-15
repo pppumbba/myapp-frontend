@@ -35,7 +35,7 @@ import { SaveButton } from '@/components/SaveButton';
 /** The profile's sections, in menu order. Labels are translation keys, translated when shown. */
 const SECTIONS: SideSection[] = [
   { id: 'general', label: 'Personal info', group: '', node: <DetailsCard /> },
-  { id: 'customers', label: 'Customers', group: 'Account', node: <CustomersCard /> },
+  { id: 'customers', label: "Companies", group: 'Account', node: <CustomersCard /> },
   { id: 'password', label: 'Password', group: 'Account', node: <PasswordCard /> },
   { id: 'appearance', label: 'Appearance', group: 'Preferences', node: <AppearanceCard /> },
   { id: 'forms', label: 'Forms', group: 'Preferences', node: <FormsCard /> },
@@ -155,7 +155,7 @@ function DetailsCard() {
     <form onSubmit={onSubmit}>
       <Panel
         title={t("Personal info")}
-        description={t("How you appear in the app, and the email you log in with.")}
+        description={t("Your name, photo and login email.")}
         actions={
           <SaveButton size="sm" type="submit" isLoading={save.busy} showTextWhileLoading isDisabled={!changed}>
             {changed ? t("Save changes") : t("Saved")}
@@ -168,7 +168,7 @@ function DetailsCard() {
           </div>
         )}
         <div className="divide-y divide-secondary">
-          <SettingRow title={t('Photo')} hint={t('A PNG, JPG, WebP or GIF up to 5 MB. It shows round, so keep your face in the middle.')}>
+          <SettingRow title={t('Photo')} hint={t("PNG, JPG, WebP or GIF, up to 5 MB.")}>
             <PhotoField />
           </SettingRow>
           <SettingRow title={t("Name")}>
@@ -282,11 +282,11 @@ function CustomersCard() {
 
   return (
     <Panel
-      title={t('Customers')}
-      description={t('The companies you work in. Each has its own apps, people and data.')}
+      title={t("Companies")}
+      description={t("Companies you belong to.")}
       actions={
         <Button size="sm" color="secondary" onPress={() => setAdding(true)}>
-          {t('New or join a customer')}
+          {t("New or join a company")}
         </Button>
       }
     >
@@ -340,7 +340,7 @@ function CustomersCard() {
       {leaving && (
         <ConfirmDialog
           title={t('Leave {name}?', { name: leaving.name })}
-          message={t('You lose your roles there and its apps. Coming back needs a new invite code.')}
+          message={t("You lose access. Rejoining needs a new invite code.")}
           confirmLabel={t('Leave')}
           busy={busy}
           onConfirm={leave}
@@ -416,7 +416,7 @@ function PasswordCard() {
     <form onSubmit={onSubmit}>
       <Panel
         title={t("Password")}
-        description={t("Changing it signs you out everywhere else; you stay signed in here.")}
+        description={t("Changing it signs you out on other devices.")}
         actions={
           <>
             {save.done && <Saved>{t("Password changed")}</Saved>}
@@ -501,7 +501,7 @@ function AppearanceCard() {
   }
 
   return (
-    <Panel title={t("Appearance")} description={t("How the app looks for you. Some apps have their own theme, used while they are open.")}>
+    <Panel title={t("Appearance")} description={t("How the app looks for you.")}>
       {error && (
         <div className="mb-4">
           <Alert>{error}</Alert>
@@ -528,7 +528,7 @@ function AppearanceCard() {
           {forced && forced !== 'any' && <p className="text-sm text-tertiary">{t('Your theme is always {mode}.', { mode: t(forced) })}</p>}
         </SettingRow>
 
-        <SettingRow title={t("Text size")} hint={t("Text, buttons and spacing grow or shrink together.")}>
+        <SettingRow title={t("Text size")} hint={t("Scales text, buttons and spacing.")}>
           <ButtonGroup
             size="sm"
             aria-label={t("Text size")}
@@ -547,7 +547,7 @@ function AppearanceCard() {
           </ButtonGroup>
         </SettingRow>
 
-        <SettingRow title={t("Theme")} hint={t("Some apps have their own theme, used while they are open.")} wide>
+        <SettingRow title={t("Theme")} hint={t("Some apps use their own theme.")} wide>
           {!list ? (
             <div className="h-24 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
           ) : list.themes.length === 0 ? (
@@ -620,7 +620,7 @@ function FormsCard() {
       <div className="divide-y divide-secondary">
         <SettingRow
           title={t("Show a saved message in the form")}
-          hint={t("A green note stays at the top of the form after each save. A short notice in the corner appears either way.")}
+          hint={t("A green note at the top after each save.")}
         >
           <Toggle
             aria-label={t("Show a saved message in the form")}
@@ -695,7 +695,7 @@ function LanguageCard() {
 
   const browser = languages?.find((l) => l.code === current)?.name;
   return (
-    <Panel title={t("Language")} description={t("The language of screen names, field labels, buttons and statuses, where they have been translated.")}>
+    <Panel title={t("Language")} description={t("Language for screens, fields and buttons.")}>
       {error && (
         <div className="mb-4">
           <Alert>{error}</Alert>

@@ -92,11 +92,11 @@ export const UserMenu = memo(function UserMenu({ collapsed = false, below = fals
             </div>
           </div>
           <Dropdown.Menu onAction={onAction}>
-            <Dropdown.Section aria-label={t('Customers')}>
+            <Dropdown.Section aria-label={t("Companies")}>
               {customers.map((c) => (
                 <Dropdown.Item key={c.id} id={`customer-${c.id}`} icon={c.id === customer?.id ? Check : Building07} label={c.name} />
               ))}
-              {!single && <Dropdown.Item id="start" icon={Plus} label={t('New or join a customer')} />}
+              {!single && <Dropdown.Item id="start" icon={Plus} label={t("New or join a company")} />}
             </Dropdown.Section>
             <Dropdown.Separator />
             <Dropdown.Section>
@@ -106,7 +106,7 @@ export const UserMenu = memo(function UserMenu({ collapsed = false, below = fals
             </Dropdown.Section>
             {!!user?.is_platform_owner && (
               <Dropdown.Section>
-                <Dropdown.Item id="platform" icon={Server01} label={t('All customers')} />
+                <Dropdown.Item id="platform" icon={Server01} label={t("All companies")} />
               </Dropdown.Section>
             )}
             <Dropdown.Separator />

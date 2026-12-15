@@ -37,6 +37,8 @@ export interface RegisterInput {
   email: string;
   password: string;
   password_confirmation: string;
+  /** From POST /register/confirm: the emailed code was typed back. */
+  email_proof: string;
 }
 
 interface AuthResponse {

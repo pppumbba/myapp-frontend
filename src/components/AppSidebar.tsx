@@ -218,6 +218,7 @@ export function AppSidebar({
   menuSide = 'left',
   customMenu = null,
   background = null,
+  phoneTabs = false,
   children,
 }: {
   logo: ReactNode;
@@ -235,6 +236,8 @@ export function AppSidebar({
   customMenu?: MenuSettings | null;
   /** The menu style's background picture (a URL), behind the screens; their panels turn frosted over it. */
   background?: string | null;
+  /** Phones (below lg): the menu as a tab bar along the bottom, with notifications and the user on its right, instead of the drawer. Apps use it. */
+  phoneTabs?: boolean;
   children: ReactNode;
 }) {
   const { user } = useAuth();
@@ -443,22 +446,42 @@ export function AppSidebar({
     return () => main.removeEventListener('transitionend', done);
   }, [width, folding, onRight]);
 
-  // The header across the top, the compact rail of icons under it on the left. Phones keep the drawer.
+  // Phones: the drawer behind a menu button, or with phoneTabs the logo on top with notifications
+  // and the user on its right, and the tab bar below.
+  const phoneTop = phoneTabs ? (
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-secondary bg-primary p-3 pl-4 lg:hidden">
+      <div className="min-w-0">{logo}</div>
+      {user && (
+        <div className="flex shrink-0 items-center gap-1">
+          <NotificationsMenu collapsed below />
+          <UserMenu collapsed below />
+        </div>
+      )}
+    </header>
+  ) : (
+    <MobileNavigationHeader key={activeUrl} logo={logo}>
+      {full(false)}
+    </MobileNavigationHeader>
+  );
+  const phoneBar = phoneTabs && <PhoneTabBar items={items} footerItems={footerItems} activeUrl={activeUrl} label={label} />;
+  // Room under the page for the tab bar.
+  const phonePad = phoneTabs && 'max-lg:pb-24';
+
+  // The header across the top, the compact rail of icons under it on the left. Phones keep the drawer (or the tab bar).
   if (menuStyle === 'header') {
     return (
       <div className={cx('min-h-screen', pictureClass)} data-menu-backdrop={backdrop || undefined} style={{ ...picture, '--rail': `${RAIL_WIDTH}px` } as React.CSSProperties}>
-        <MobileNavigationHeader key={activeUrl} logo={logo}>
-          {full(false)}
-        </MobileNavigationHeader>
+        {phoneTop}
         <AppHeader logo={logo} signedIn={!!user} />
         <div className="lg:flex">
           <div className={cx('sidebar-fixed hidden lg:fixed lg:top-19 lg:bottom-0 lg:left-0 lg:z-20 lg:flex', look.column)}>{rail(true)}</div>
           <div className="hidden shrink-0 lg:block" style={{ width }} />
-          <main className="sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6">
+          <main className={cx('sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6', phonePad)}>
             <div className="page-enter">{children}</div>
           </main>
         </div>
-        <Messenger />
+        {phoneBar}
+        <Messenger bottomBar={phoneTabs ? TAB_BAR_HEIGHT : 0} />
       </div>
     );
   }
@@ -467,14 +490,13 @@ export function AppSidebar({
   if (menuStyle === 'topbar') {
     return (
       <div className={cx('min-h-screen', pictureClass)} data-menu-backdrop={backdrop || undefined} style={picture}>
-        <MobileNavigationHeader key={activeUrl} logo={logo}>
-          {full(false)}
-        </MobileNavigationHeader>
+        {phoneTop}
         <TopBar logo={logo} items={items} footerItems={footerItems} activeUrl={activeUrl} label={label} signedIn={!!user} />
-        <main className="sidebar-main min-w-0 px-4 py-5 sm:px-6 lg:py-6">
+        <main className={cx('sidebar-main min-w-0 px-4 py-5 sm:px-6 lg:py-6', phonePad)}>
           <div className="page-enter">{children}</div>
         </main>
-        <Messenger />
+        {phoneBar}
+        <Messenger bottomBar={phoneTabs ? TAB_BAR_HEIGHT : 0} />
       </div>
     );
   }
@@ -488,9 +510,7 @@ export function AppSidebar({
       style={{ ...custom?.vars, ...picture, '--width': `${fullWidth}px`, '--rail': `${RAIL_WIDTH}px`, '--menu-now': `${menuWidth}px` } as React.CSSProperties}
     >
       {/* Keyed on the page so the drawer closes once a link is followed. */}
-      <MobileNavigationHeader key={activeUrl} logo={logo}>
-        {full(false)}
-      </MobileNavigationHeader>
+      {phoneTop}
       <div className={cx('sidebar-fixed hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex', onRight ? 'lg:right-0' : 'lg:left-0', look.column)}>
         {/* Both stay mounted, so folding mounts nothing (that was the hitch at each fold). One shows
             at rest; while folding both do, the rail's icons cross-fading over the moving menu. */}
@@ -531,12 +551,126 @@ export function AppSidebar({
       <div className="hidden shrink-0 lg:block" style={{ width }} />
 
       {/* Over a picture the inset screen is a glass pane, so the picture shows through it. */}
-      <main ref={mainRef} className={cx('sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6', look.main, background && !custom && sideStyle === 'inset' && 'menu-glass-pane lg:ring-white/15')}>
+      <main ref={mainRef} className={cx('sidebar-main min-w-0 flex-1 px-4 py-5 sm:px-6 lg:py-6', phonePad, look.main, background && !custom && sideStyle === 'inset' && 'menu-glass-pane lg:ring-white/15')}>
         <div className="page-enter">{children}</div>
       </main>
-      <Messenger menuRight={onRight ? width : 0} />
+      {phoneBar}
+      <Messenger menuRight={onRight ? width : 0} bottomBar={phoneTabs ? TAB_BAR_HEIGHT : 0} />
     </div>
   );
+}
+
+/** The phone tab bar's height in px (h-16), without the home indicator's safe area. */
+const TAB_BAR_HEIGHT = 64;
+
+/**
+ * Phones: the menu as a tab bar along the bottom (an app's phoneTabs). Every item stays in it;
+ * when they don't fit it scrolls sideways, the tabs nearest the edges shrinking and fading like
+ * the side menu's rows. A group opens its screens upwards. Notifications and the user are in the
+ * phone's top bar instead.
+ */
+function PhoneTabBar({ items, footerItems, activeUrl, label }: { items: Item[]; footerItems: NavItemType[]; activeUrl?: string; label: string }) {
+  const tabs = [...items.filter((item): item is NavItemType => !item.divider), ...footerItems];
+  const list = useSideFade();
+  // The current tab scrolled into view, when the page changes.
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(CURRENT)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [activeUrl, list]);
+
+  return (
+    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-secondary bg-primary pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <ul ref={list} data-no-rubber-band className="flex h-16 min-w-0 flex-1 items-stretch overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {tabs.map((item) => (
+          // A fifth of the bar each: five fit, more scroll, fewer share the width.
+          <li key={item.href ?? item.label} className="flex min-w-[20%] shrink-0 grow basis-0">
+            <PhoneTab item={item} activeUrl={activeUrl} />
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** One tab: its icon over its name; a group's opens its screens in a menu above. */
+function PhoneTab({ item, activeUrl }: { item: NavItemType; activeUrl?: string }) {
+  const Icon = item.icon;
+  const current = item.href === activeUrl || !!item.items?.some((c) => c.href === activeUrl);
+  const look = cx(
+    'flex w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2 focus-visible:-outline-offset-2',
+    current ? 'text-brand-secondary' : 'text-tertiary hover:text-secondary',
+  );
+  const content = (
+    <>
+      <span className={cx('flex h-7 w-12 items-center justify-center rounded-full transition duration-150', current && 'bg-brand-primary_alt')}>
+        {Icon ? <Icon className={cx('size-5 shrink-0', current ? 'text-fg-brand-primary' : 'text-fg-quaternary')} aria-hidden="true" /> : <Circle className="size-2 text-fg-quaternary" aria-hidden="true" />}
+      </span>
+      <span className="w-full truncate text-center">{item.label}</span>
+    </>
+  );
+
+  if (item.items?.length) {
+    return (
+      <Dropdown.Root>
+        <AriaButton data-current={current || undefined} className={look}>
+          {content}
+        </AriaButton>
+        <Dropdown.Popover placement="top" offset={8} className="w-60">
+          <Dropdown.Menu aria-label={item.label}>
+            {item.items.map((child) => (
+              <Dropdown.Item key={child.href} id={child.href} href={child.href} label={child.label} icon={child.icon} className={child.href === activeUrl ? '[&>div]:bg-secondary' : undefined} />
+            ))}
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown.Root>
+    );
+  }
+
+  return item.href ? (
+    <AriaLink href={item.href} aria-current={current ? 'page' : undefined} className={look}>
+      {content}
+    </AriaLink>
+  ) : null;
+}
+
+/**
+ * Sideways twin of useEdgeShrink, for the phone tab bar: tabs within EDGE_ZONE of an edge that
+ * has more beyond it shrink and fade, so the bar shows there's more to scroll to.
+ */
+function useSideFade() {
+  const box = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const paint = () => {
+      const edge = el.getBoundingClientRect();
+      const right = el.scrollWidth - el.clientWidth - el.scrollLeft;
+      const leftPull = Math.min(1, el.scrollLeft / EDGE_ZONE);
+      const rightPull = Math.min(1, right / EDGE_ZONE);
+      for (const tab of Array.from(el.children) as HTMLElement[]) {
+        const r = tab.getBoundingClientRect();
+        const middle = (r.left + r.right) / 2;
+        const fromLeft = Math.max(0, Math.min(1, (middle - edge.left) / EDGE_ZONE));
+        const fromRight = Math.max(0, Math.min(1, (edge.right - middle) / EDGE_ZONE));
+        const near = Math.min(1 - leftPull * (1 - fromLeft), 1 - rightPull * (1 - fromRight));
+        if (near >= 1) {
+          tab.style.removeProperty('scale');
+          tab.style.removeProperty('opacity');
+        } else {
+          tab.style.scale = String(0.6 + 0.4 * near);
+          tab.style.opacity = String(near);
+        }
+      }
+    };
+    paint();
+    el.addEventListener('scroll', paint, { passive: true });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(paint);
+    resize?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', paint);
+      resize?.disconnect();
+    };
+  }, []);
+  return box;
 }
 
 /**

@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Building07 } from '@untitledui/icons';
+import { ArrowRight, Building07, Plus } from '@untitledui/icons';
 import { useAuth } from '../auth/AuthContext';
 import { returnPath } from '../auth/routes';
 import { customerApi } from '../lib/customerApi';
@@ -27,17 +28,18 @@ export default function StartPage() {
   }
 
   const others = customers.filter((c) => c.id !== customer?.id);
+  const [adding, setAdding] = useState(false);
 
   return (
     <AuthLayout
-      title={others.length && !customer ? t('Pick a customer') : t('Your customer')}
-      subtitle={t('Each customer has its own apps, people and data. Make one for your company, or join one with the code its admin gave you.')}
+      title={others.length && !customer ? t("Pick a company") : t("Your company")}
+      subtitle={customers.length ? t("Open one, or make a new one.") : t("Create your company, or join one with an invite code.")}
     >
       <div className="flex flex-col gap-6">
         {error && <Alert>{error}</Alert>}
 
         {others.length > 0 && (
-          <ul className="flex flex-col gap-2" aria-label={t('Your customers')}>
+          <ul className="flex flex-col gap-2" aria-label={t("Your companies")}>
             {others.map((c) => (
               <li key={c.id}>
                 <button
@@ -60,7 +62,14 @@ export default function StartPage() {
           </ul>
         )}
 
-        <CustomerForms initialMode={customers.length ? 'join' : 'new'} opener={opener} />
+        {/* With a company already: a New company button, opening the make-or-join forms under the list. */}
+        {customers.length && !adding ? (
+          <Button size="lg" color="secondary" iconLeading={Plus} className="w-full" onPress={() => setAdding(true)}>
+            {t('New company')}
+          </Button>
+        ) : (
+          <CustomerForms opener={opener} />
+        )}
 
         <p className="text-center text-sm text-tertiary">
           {customer ? (

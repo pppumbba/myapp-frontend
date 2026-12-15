@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from '@untitledui/icons';
+import { cx } from '@/utils/cx';
 import { Drawer, Modal } from '../components/Modal';
 import { Alert } from '../components/ui';
 import { BlurWords, wordCount } from '../components/motion';
@@ -87,7 +88,8 @@ function PagePath({ trail, stack, onBack, onClose }: { trail: string[]; stack: D
     ...stack.map((item, i) => ({ label: item.label, onPress: i < stack.length - 1 ? () => onBack(i) : undefined })),
   ];
   return (
-    <nav ref={ref} aria-label={t('Breadcrumb')} className="scroll-mt-4">
+    // Phones leave out where-you-are (the tab bar shows it); once drilled in, it is the way back.
+    <nav ref={ref} aria-label={t('Breadcrumb')} data-phone-hidden={!stack.length || undefined} className={cx('scroll-mt-4', !stack.length && 'max-lg:hidden')}>
       <ol className="flex flex-wrap items-center gap-1.5 text-sm">
         {steps.map((step, i) => (
           <li key={i} className="flex items-center gap-1.5">

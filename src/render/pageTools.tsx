@@ -14,7 +14,7 @@ export function PageToolsRow({ start, hidden, className, children }: { start?: R
   const [host, setHost] = useState<HTMLElement | null>(null);
   return (
     <PageToolsContext.Provider value={host}>
-      <div className={cx('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', className)}>
+      <div className={cx('page-tools-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2', className)}>
         {start ?? <span />}
         <div ref={setHost} className={cx('flex min-w-0 flex-wrap items-center gap-2 empty:hidden', hidden && 'hidden')} />
       </div>

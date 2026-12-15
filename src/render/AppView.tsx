@@ -217,6 +217,8 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
           </Link>
         }
         items={navItems(menu, hrefOf)}
+        // Phones: the menu as a tab bar along the bottom.
+        phoneTabs
         activeUrl={current ? hrefOf(current) : undefined}
       >
         {children ? (

@@ -70,7 +70,7 @@ export function forgetReads(): void {
  * that say how they went on the screen already; every other write that works shows a toast.
  */
 const QUIET = [
-  /^\/(login|logout|register|auth\/|user\/(locale|theme)|user\/session\/refresh|session-values\/test)/,
+  /^\/(login|logout|register|forgot-password|auth\/|user\/(locale|theme)|user\/session\/refresh|session-values\/test)/,
   /^\/notifications\//,
   /\/(preview|check)(\?|$)/,
   /^\/excel-structure(\/[^/?]+(\/columns)?)?(\?|$)/,
