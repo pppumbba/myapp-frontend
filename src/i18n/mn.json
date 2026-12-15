@@ -3804,5 +3804,6 @@
   "Remove duplicates": "Давхардлыг арилгах",
   "A new record whose unique fields all match one already there updates that one instead.": "Давтагдашгүй талбарууд нь бүгд тохирох бичлэг байвал шинээр нэмэхгүй, тэр бичлэгийг шинэчилнэ.",
   "Update the matching record": "Тохирох бичлэгийг шинэчлэх",
-  "Saved over the existing record": "Байгаа бичлэгийг шинэчилсэн"
+  "Saved over the existing record": "Байгаа бичлэгийг шинэчилсэн",
+  "Drop to add {item} as a step": "{item}-г алхам болгон нэмэхийн тулд тавина уу"
 }

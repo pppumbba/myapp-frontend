@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { HelpCircle, Plus, Trash01, Zap } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
 import type { Meta, MetaOption } from '../../lib/metaApi';
@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal';
 import { TypeIcon } from '../../components/TypeIcon';
 import { Button } from '@/components/base/buttons/button';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
+import { CanvasFullscreen, CanvasFullscreenButton } from '../../components/CanvasFullscreen';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { MetaLookupDialog, MetaLookupField, metaChoices } from './MetaLookupField';
@@ -109,7 +110,19 @@ function toDrafts(flow: ProcessFlow): { main: Spot; steps: StepDraft[]; transiti
  * nodes are transitions: a step runs after the node it comes from, only when its conditions
  * hold. A step with no arrow into it runs right after the form saves.
  */
-export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Meta; options: MetaOption[]; /** On the project manager's canvas: no description or buttons, saves by itself, double-click adds a step. */ embedded?: boolean }) {
+export function ProcessFlowPanel({
+  meta,
+  options,
+  embedded = false,
+  dragMetaId,
+}: {
+  meta: Meta;
+  options: MetaOption[];
+  /** On the project manager's canvas: no description or buttons, saves by itself, double-click adds a step. */
+  embedded?: boolean;
+  /** The meta being dragged in from elsewhere (the project manager's explorer), if any: a form, stage query or get dropped on the canvas becomes a step there. */
+  dragMetaId?: () => number | null;
+}) {
   const choices = useMemo(() => options.filter((o) => o.type && o.type in STEP_TYPES && o.id !== meta.id), [options, meta.id]);
   const optionOf = useMemo(() => new Map(options.map((o) => [String(o.id), o])), [options]);
 
@@ -145,6 +158,11 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
   );
 
   const canvas = useRef<HTMLDivElement>(null);
+  // The canvas over the whole page (CanvasFullscreen).
+  const [full, setFull] = useState(false);
+  const exitFull = useCallback(() => setFull(false), []);
+  // A meta from the explorer held over the canvas.
+  const [dropOver, setDropOver] = useState(false);
   const drag = useRef<{ node: string; dx: number; dy: number; moved: boolean } | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -320,6 +338,12 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
     touch();
   }
 
+  /** The step a drag from the explorer would add, when it may be one. */
+  const droppable = () => {
+    const id = dragMetaId?.();
+    return id != null && choices.some((c) => c.id === id) ? id : null;
+  };
+
   function addSteps(processIds: string[]) {
     const right = Math.max(...nodes.map((n) => spotOf(n).x + NODE_W));
     setSteps((list) => [...list!, ...processIds.map((processId, i) => ({ key: newKey(), process_id: processId, at: { x: right + 100 + i * (NODE_W + 60), y: main.y }, values: [] }))]);
@@ -403,7 +427,11 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
           <TypeIcon code={isMain ? 'form' : option?.type} size="sm" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-primary">{nodeName(node)}</span>
-            <span className="block truncate text-[11px] text-quaternary">{isMain ? t('Saved by people') : option?.type ? t(STEP_TYPES[option.type] ?? option.type) : t('Double-click to pick')}</span>
+            <span className="block truncate text-[11px] text-quaternary">
+              {isMain ? t('Saved by people') : option?.type ? t(STEP_TYPES[option.type] ?? option.type) : t('Double-click to pick')}
+              {/* The meta's id, to find it on the Metas page or in scripts. */}
+              {(isMain || step?.process_id) && <span className="tabular-nums"> · #{isMain ? meta.id : step!.process_id}</span>}
+            </span>
           </span>
           {!isMain && <span className="absolute top-1/2 -left-1.5 size-3 -translate-y-1/2 rounded-full bg-fg-quaternary ring-2 ring-bg-primary" aria-hidden="true" />}
           <span
@@ -471,6 +499,22 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
   const editingValueStep = editingValue ? stepByKey.get(editingValue.step) : undefined;
   saveRef.current = () => void save();
   canSaveRef.current = dirty && !saving && !!steps && steps.every((s) => s.process_id);
+  // Shown in the header, and again above the canvas when it is full screen.
+  const buttons = (
+    <>
+        {savedNote && !auto && <span className="text-sm text-success-primary">{t('Saved.')}</span>}
+        {!embedded && (
+          <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
+            {t('Add a step')}
+          </Button>
+        )}
+        {!auto && (
+          <SaveButton size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
+            {t('Save flow')}
+          </SaveButton>
+        )}
+    </>
+  );
 
   return (
     <section className="rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-labelledby="process-flow-title">
@@ -500,26 +544,36 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
             })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {savedNote && !auto && <span className="text-sm text-success-primary">{t('Saved.')}</span>}
-          {!embedded && (
-            <Button size="sm" color="secondary" iconLeading={Plus} onPress={() => setAdding(true)}>
-              {t('Add a step')}
-            </Button>
-          )}
-          {!auto && (
-            <SaveButton size="sm" isDisabled={!dirty || steps.some((s) => !s.process_id)} isLoading={saving} showTextWhileLoading onPress={save}>
-              {t('Save flow')}
-            </SaveButton>
-          )}
-        </div>
+        <div className="flex items-center gap-2">{buttons}</div>
       </div>
 
-      <div className="space-y-3 px-4 py-4 sm:px-5">
+      <CanvasFullscreen full={full} onExit={exitFull} title={t('Process flow')} actions={buttons}>
+      <div className={full ? 'flex min-h-0 flex-1 flex-col gap-3' : 'space-y-3 px-4 py-4 sm:px-5'}>
         {error && <Alert>{error}</Alert>}
+        <div className={full ? 'relative min-h-0 flex-1' : 'relative'}>
+        <CanvasFullscreenButton full={full} onToggle={() => setFull((on) => !on)} />
         <div
           ref={canvas}
-          className="relative h-[24rem] overflow-auto rounded-xl bg-secondary_alt ring-1 ring-secondary select-none"
+          className={`relative ${full ? 'h-full' : 'h-[24rem]'} overflow-auto rounded-xl bg-secondary_alt select-none ${dropOver ? 'ring-2 ring-brand' : 'ring-1 ring-secondary'}`}
+          onDragOver={(e) => {
+            if (droppable() === null) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            if (!dropOver) setDropOver(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOver(false);
+          }}
+          onDrop={(e) => {
+            setDropOver(false);
+            const id = droppable();
+            if (id === null) return;
+            // Handled here: the page around doesn't also add it to the form.
+            e.preventDefault();
+            const at = point(e);
+            setSteps((list) => [...list!, { key: newKey(), process_id: String(id), at: { x: Math.max(0, Math.round(at.x - NODE_W / 2)), y: Math.max(0, Math.round(at.y - HEAD / 2)) }, values: [] }]);
+            touch();
+          }}
           style={{ backgroundImage: 'radial-gradient(var(--color-border-secondary) 1px, transparent 1px)', backgroundSize: '20px 20px' }}
         >
           <div
@@ -630,7 +684,9 @@ export function ProcessFlowPanel({ meta, options, embedded = false }: { meta: Me
             {!steps.length && <p className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-sm text-tertiary">{embedded ? t('Double-click the canvas to add a step.') : t('Add a step to start building the flow.')}</p>}
           </div>
         </div>
+        </div>
       </div>
+      </CanvasFullscreen>
 
       {adding && (
         <MetaLookupDialog

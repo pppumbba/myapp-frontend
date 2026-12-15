@@ -925,6 +925,17 @@ export default function ProjectPage() {
       ? metaComponent(frontMeta.type, byId.get(metaId))
       : null);
   const canvasItem = itemFor(compDrag, dragMetaId);
+  /** The meta of the explorer row being dragged now, even before the drag has been drawn. */
+  const draggedMetaId = () => {
+    const row = dragNow.current.row ?? dragRow;
+    return row !== null ? (all.find((r) => r.id === row)?.ref_meta_id ?? null) : null;
+  };
+  // A form whose process flow is in front takes forms, stage queries and gets as steps.
+  const flowStep =
+    frontMeta && selected !== null && flowOf(selected, frontMeta.type) && dragMetaId && dragMetaId !== frontMeta.id
+      ? byId.get(dragMetaId)
+      : undefined;
+  const flowStepOk = !!flowStep && ["form", "stage_query", "get"].includes(flowStep.type ?? "");
   /** What is being dragged now, even before the drag has been drawn. */
   const draggedNow = () =>
     canvasItem ??
@@ -2566,13 +2577,15 @@ export default function ProjectPage() {
                     setCanvasOver(false);
                   }}
                 >
-                  {canvasItem && frontMeta && (
+                  {(flowStepOk || (canvasItem && !flowStep)) && frontMeta && (
                     <div className="pointer-events-none sticky top-0 z-10 flex justify-center pt-3">
                       <span className="rounded-full bg-brand-solid px-3 py-1 text-xs font-semibold text-white shadow-md">
-                        {t("Drop to add {item} to {name}", {
-                          item: canvasItem.label,
-                          name: frontMeta.name,
-                        })}
+                        {flowStepOk
+                          ? t("Drop to add {item} as a step", { item: flowStep!.name })
+                          : t("Drop to add {item} to {name}", {
+                              item: canvasItem!.label,
+                              name: frontMeta.name,
+                            })}
                       </span>
                     </div>
                   )}
@@ -2664,6 +2677,7 @@ export default function ProjectPage() {
                                 meta={{ ...m } as unknown as Meta}
                                 options={options}
                                 embedded
+                                dragMetaId={tid === selected ? draggedMetaId : undefined}
                               />
                             </div>
                           ) : m && designOf(tid, m.type) ? (

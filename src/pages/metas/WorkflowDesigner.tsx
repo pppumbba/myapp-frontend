@@ -6,6 +6,7 @@ import { InspectorSection, InspectorTabs } from '../studio/StudioInspector';
 import { ComboField } from '../../components/ComboField';
 import { StatusBadge } from '../../render/StatusDialog';
 import { Tooltip, TooltipTrigger } from '@/components/base/tooltip/tooltip';
+import { CanvasFullscreen, CanvasFullscreenButton } from '../../components/CanvasFullscreen';
 import { ApiError } from '../../lib/api';
 import type { Meta, MetaOption } from '../../lib/metaApi';
 import { PendingSaves, usePendingSave } from './PendingSaves';
@@ -177,6 +178,9 @@ export function WorkflowDesigner({
 
   const canvas = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  // The canvas over the whole page (CanvasFullscreen).
+  const [full, setFull] = useState(false);
+  const exitFull = useCallback(() => setFull(false), []);
   const drag = useRef<{ id: number | 'start'; dx: number; dy: number; moved: boolean } | null>(null);
   const [drawing, setDrawing] = useState<{ from: number | null; to: Point } | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -501,6 +505,18 @@ export function WorkflowDesigner({
   const forms = options.filter((o) => o.type === 'form');
   const statusName = (id: number | null) => (id ? (statuses.find((s) => s.id === id)?.name ?? `#${id}`) : 'Start');
 
+  // Shown in the header, and again above the canvas when it is full screen.
+  const actions = (
+    <>
+        {saved && <span className="text-xs text-tertiary">{saved === 'saving' ? t("Saving layout…") : t("Layout saved")}</span>}
+        {!tipped && (
+          <Button size="sm" iconLeading={Plus} onPress={() => setEditingStatus('new')}>
+            {t("Add status")}
+          </Button>
+        )}
+    </>
+  );
+
   return (
     <section aria-labelledby="workflow-heading">
       <div className={tipped ? 'sr-only' : 'mb-3 flex flex-wrap items-end justify-between gap-3'}>
@@ -524,16 +540,10 @@ export function WorkflowDesigner({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          {saved && <span className="text-xs text-tertiary">{saved === 'saving' ? t("Saving layout…") : t("Layout saved")}</span>}
-          {!tipped && (
-            <Button size="sm" iconLeading={Plus} onPress={() => setEditingStatus('new')}>
-              {t("Add status")}
-            </Button>
-          )}
-        </div>
+        <div className="flex items-center gap-3">{actions}</div>
       </div>
 
+      <CanvasFullscreen full={full} onExit={exitFull} title={meta.name || t("Workflow")} actions={actions}>
       {error && (
         <div className="mb-3">
           <Alert>{error}</Alert>
@@ -545,9 +555,11 @@ export function WorkflowDesigner({
         </div>
       )}
 
+      <div className={full ? 'relative min-h-0 flex-1' : 'relative'}>
+      <CanvasFullscreenButton full={full} onToggle={() => setFull((on) => !on)} />
       <div
         ref={canvas}
-        className={`relative ${tipped ? 'flex h-[calc(100dvh-10.25rem)] min-h-[16rem]' : fill ? 'h-[calc(100dvh-20rem)] min-h-[16rem]' : 'h-[30rem]'} overflow-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] select-none`}
+        className={`relative ${full ? `h-full${tipped ? ' flex' : ''}` : tipped ? 'flex h-[calc(100dvh-10.25rem)] min-h-[16rem]' : fill ? 'h-[calc(100dvh-20rem)] min-h-[16rem]' : 'h-[30rem]'} overflow-auto rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] select-none`}
         style={{ backgroundImage: 'radial-gradient(var(--color-border-secondary) 1px, transparent 1px)', backgroundSize: '20px 20px' }}
         onDoubleClick={(e) => {
           if (tipped && e.target === e.currentTarget) {
@@ -765,6 +777,8 @@ export function WorkflowDesigner({
           )}
         </div>
       </div>
+      </div>
+      </CanvasFullscreen>
 
       {keyDelete && (
         <ConfirmDialog
