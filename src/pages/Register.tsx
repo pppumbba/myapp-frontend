@@ -46,7 +46,7 @@ export default function Register() {
   const fe = (field: string) => fieldErrors[field]?.[0];
 
   return (
-    <AuthLayout title={t("Create your account")} subtitle={t("Start building apps in minutes.")}>
+    <AuthLayout title={t("Get started")} subtitle={t("Create a new account")}>
       <GoogleSignIn />
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         {error && !Object.keys(fieldErrors).length && <Alert>{error}</Alert>}
