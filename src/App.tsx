@@ -4,7 +4,7 @@ import SetPassword from './pages/SetPassword';
 import ForgotPassword from './pages/ForgotPassword';
 import { AppShell } from './components/AppShell';
 import { ScreenApp } from './render/ScreenApp';
-import AdminPage, { AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
+import AdminPage, { AdminBankPage, AdminIntegrationsPage, AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
 import { MetaPermissionsPage, StatusPermissionsPage, UserRolesPage, WorkflowsPage } from './pages/AccessListPages';
 import WorkflowWorkspacePage from './pages/WorkflowWorkspacePage';
 import UserWorkspacePage from './pages/UserWorkspacePage';
@@ -16,7 +16,7 @@ import Login from './pages/Login';
 import NotificationsPage from './pages/NotificationsPage';
 import ProfilePage from './pages/ProfilePage';
 import Register from './pages/Register';
-import RunPage from './pages/RunPage';
+import RunPage, { OldRunPath } from './pages/RunPage';
 import RoleWorkspacePage from './pages/RoleWorkspacePage';
 import SchedulesPage from './pages/SchedulesPage';
 import PatchesPage from './pages/PatchesPage';
@@ -120,6 +120,8 @@ export default function App() {
         <Route path="/admin/roles" element={<AdminRoute><AdminRolesPage /></AdminRoute>} />
         <Route path="/admin/invites" element={<AdminRoute><MultiOnlyRoute><AdminInvitesPage /></MultiOnlyRoute></AdminRoute>} />
         <Route path="/admin/languages" element={<AdminRoute><AdminLanguagesPage /></AdminRoute>} />
+        <Route path="/admin/integrations" element={<AdminRoute><AdminIntegrationsPage /></AdminRoute>} />
+        <Route path="/admin/bank" element={<AdminRoute><AdminBankPage /></AdminRoute>} />
         <Route path="/admin/roles/:id" element={<AdminRoute><RoleWorkspacePage /></AdminRoute>} />
         <Route path="/admin/market-reviews" element={<AdminRoute><MarketReviewsPage /></AdminRoute>} />
         <Route path="/admin/market-disputes" element={<AdminRoute><MarketDisputesPage /></AdminRoute>} />
@@ -150,7 +152,11 @@ export default function App() {
       <Route path="/page-builder/:id" element={<BuilderRoute><PageBuilderPage /></BuilderRoute>} />
       <Route path="/draw/:id" element={<AdminRoute><DrawingEditorPage /></AdminRoute>} />
       <Route path="/site-preview/:id/*" element={<AdminRoute><SitePreviewPage /></AdminRoute>} />
-      <Route path="/run/:id" element={<ProtectedRoute><RunPage /></ProtectedRoute>} />
+      <Route path="/app/:id" element={<ProtectedRoute><RunPage /></ProtectedRoute>} />
+      {/* A screen of an app: /app/{app code}/{menu item's field_path}. */}
+      <Route path="/app/:id/:screen" element={<ProtectedRoute><RunPage /></ProtectedRoute>} />
+      {/* The old address (still what the backend links to, for the phone app): moves to /app. */}
+      <Route path="/run/*" element={<OldRunPath />} />
       {/* Public metas, for anyone: no sign-in needed. */}
       <Route path="/portal/:id" element={<PortalPage />} />
       {/* Websites' published pages, before they have (or besides) their own domain. */}
@@ -158,7 +164,7 @@ export default function App() {
       {/* The same, of a named customer: links made after customers came in carry its code. */}
       <Route path="/c/:customer/portal/:id" element={<PortalPage />} />
       <Route path="/c/:customer/site/:code/*" element={<PublicSitePage />} />
-      {/* Any other address: a 404 page (inside the sidebar when signed in), not a silent trip home. */}
+      {/* Any other address: a 404 page (home page's top bar when signed in, no sidebar), not a silent trip home. */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

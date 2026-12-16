@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { metaApi, type Meta } from '../lib/metaApi';
 import { useScreens } from '../lib/screenApi';
-import { MENU_ICONS, allowedMenu, menuLabel, screens, trail } from '../render/AppView';
+import { MENU_ICONS, allowedMenu, menuLabel, screenParts, screenPath, screens, trail } from '../render/AppView';
 import { loadDef, type MetaDef } from '../render/definitions';
 import { AppImage } from './AppArt';
 import { CommandPalette, useCommandKey, type PaletteHit } from './CommandPalette';
@@ -97,6 +97,7 @@ function AppPalette({ openMetas, onOpenChange }: { openMetas: OpenMeta[]; onOpen
     for (const [appId, def] of menus) {
       if (def === 'error') continue;
       const menu = allowedMenu(def.params, (id) => can(id, 'view'));
+      const parts = screenParts(def.params);
       rows.set(
         appId,
         screens(menu).map((p) => ({
@@ -105,7 +106,7 @@ function AppPalette({ openMetas, onOpenChange }: { openMetas: OpenMeta[]; onOpen
           supportingText: (trail(menu, p.id) ?? []).slice(0, -1).map(menuLabel).join(' / ') || undefined,
           icon: (p.icon_cls && MENU_ICONS[p.icon_cls]) || Circle,
           indent: true,
-          href: (p.ref_meta_id && paths.get(p.ref_meta_id)) || `/run/${appId}?screen=${p.id}`,
+          href: (p.ref_meta_id && paths.get(p.ref_meta_id)) || screenPath(def.meta, parts.get(p.id) ?? String(p.id)),
           newTab: true,
         })),
       );

@@ -1,5 +1,5 @@
 import { useMemo, type FC, type ReactNode } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Circle, LogIn01 } from '@untitledui/icons';
 import * as Menu from '../components/animated-icons/menu';
 import type { MetaParam } from '../lib/metaApi';
@@ -19,7 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useAppTheme } from '../components/ThemeProvider';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
-import { appLinkOf } from '../lib/appLink';
+import { appLinkOf, runPath } from '../lib/appLink';
 
 // icon_cls on a menu item picks one of these: lucide-animated icons, which play once when their row is clicked.
 // Exported for the studio's icon picker.
@@ -114,6 +114,27 @@ export const MENU_ICONS: Record<string, FC<{ className?: string }>> = {
 
 export const menuLabel = (p: MetaParam) => p.label_name || p.param_name;
 
+/**
+ * Each screen's part of its address, /app/{app}/{part}: the menu item's field_path (e.g.
+ * asset_register). Taken from the whole menu, not what this person may see, so a link is the same
+ * for everyone. An item whose field_path is blank, all digits or used by an earlier item goes by its
+ * param id instead (/app/{app}/2047), which is also how an id-only link finds it.
+ */
+export function screenParts(params: MetaParam[]): Map<number, string> {
+  const parts = new Map<number, string>();
+  const taken = new Set<string>();
+  for (const p of screens(params)) {
+    const name = p.field_path?.trim();
+    const own = !!name && !/^\d+$/.test(name) && !taken.has(name);
+    if (own) taken.add(name);
+    parts.set(p.id, own ? name : String(p.id));
+  }
+  return parts;
+}
+
+/** The address of a screen in an app at /app/{code}: /app/{code}/{part}. */
+export const screenPath = (app: MetaDef['meta'], part: string) => `${runPath(app)}/${encodeURIComponent(part)}`;
+
 /** Menu items that open something, in menu order, for picking the first screen. */
 export function screens(items: MetaParam[]): MetaParam[] {
   return items.flatMap((p) => (p.is_show ? [...(p.ref_meta_id ? [p] : []), ...screens(p.children ?? [])] : []));
@@ -143,16 +164,20 @@ export function trail(items: MetaParam[], id: number): MetaParam[] | null {
 
 /**
  * An app meta: its params are the menu. Items with ref_meta_id open that screen; items
- * without one but with children are collapsible groups. The open screen is kept in ?screen=.
+ * without one but with children are collapsible groups. The open screen is in the address:
+ * /app/{app}/{screen} (see screenParts); an old ?screen={param id} link moves there. On a portal
+ * (paths false) it stays in ?screen=.
  * home is where its logo leads: the builder's start page, or on a portal the portal itself.
  *
  * Items that open a screen meta (a built-in page) link to the page's own address. Such a page
  * shows inside the app as children, with activePath naming its screen (see ScreenApp).
  */
-export function AppView({ def, home = '/', children, activePath }: { def: MetaDef; home?: string; children?: ReactNode; activePath?: string }) {
+export function AppView({ def, home = '/', children, activePath, paths: screenPaths = true }: { def: MetaDef; home?: string; children?: ReactNode; activePath?: string; paths?: boolean }) {
   const { user, can } = useAuth();
   useAppTheme(def.meta.id);
   const [search] = useSearchParams();
+  const { screen: openPart } = useParams();
+  const parts = useMemo(() => screenParts(def.params), [def.params]);
   const screenList = useScreens();
   const menuStyles = useMenuStyles();
   // A picked menu style that is gone or turned off falls back to the built-in style.
@@ -163,10 +188,27 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
   const paths = useMemo(() => new Map((screenList ?? []).map((s) => [s.id, s.path])), [screenList]);
   const pathOf = (p: MetaParam) => (p.ref_meta_id ? paths.get(p.ref_meta_id) : undefined);
   // Inside a built-in page, the other items lead back to the app's own address.
-  const hrefOf = (p: MetaParam) => pathOf(p) ?? (children ? `/run/${def.meta.id}?screen=${p.id}` : screenUrl(p));
+  const hrefOf = (p: MetaParam) => pathOf(p) ?? (screenPaths ? screenPath(def.meta, parts.get(p.id) ?? String(p.id)) : screenUrl(p));
+  // An old link: ?screen={param id}.
+  const oldScreen = screenPaths && !children ? search.get('screen') : null;
   const current = children
     ? all.find((p) => activePath !== undefined && pathOf(p) === activePath)
-    : (all.find((p) => String(p.id) === search.get('screen')) ?? all[0]);
+    : screenPaths
+      ? (all.find((p) => openPart !== undefined && (parts.get(p.id) === openPart || String(p.id) === openPart)) ??
+        all.find((p) => String(p.id) === oldScreen) ??
+        all[0])
+      : (all.find((p) => String(p.id) === search.get('screen')) ?? all[0]);
+  // The address names the screen by its part: an old ?screen= link or a bare param id moves there,
+  // keeping the rest of the query (e.g. ?record=).
+  const movedTo = (() => {
+    if (!current || children || !screenPaths || pathOf(current)) return null;
+    const part = parts.get(current.id);
+    if (!(oldScreen || (openPart !== undefined && openPart !== part && openPart === String(current.id)))) return null;
+    const rest = new URLSearchParams(search);
+    rest.delete('screen');
+    const query = rest.toString();
+    return hrefOf(current) + (query ? `?${query}` : '');
+  })();
   const currentPath = current ? pathOf(current) : undefined;
   // The command palette offers to edit the open screen, then the app itself.
   useOpenMetas([...(current?.ref_meta_id ? [{ id: current.ref_meta_id, label: menuLabel(current) }] : []), { id: def.meta.id, label: title(def.meta), app: true }]);
@@ -223,6 +265,8 @@ export function AppView({ def, home = '/', children, activePath }: { def: MetaDe
       >
         {children ? (
           children
+        ) : movedTo ? (
+          <Navigate to={movedTo} replace />
         ) : current?.ref_meta_id && !screenList ? (
           <div className="h-64" aria-busy="true" />
         ) : currentPath ? (
@@ -284,7 +328,7 @@ export function RunMeta({ metaId, portal = false, frame }: { metaId: number; por
   useOpenMetas(def && def.meta.type?.code !== 'app' ? [{ id: metaId, label: title(def.meta) }] : []);
 
   if (def?.meta.type?.code === 'app' && !portal && appLinkOf(def.meta)) return <Navigate to={appLinkOf(def.meta)!} replace />;
-  if (def?.meta.type?.code === 'app') return <AppView def={def} home={portal ? `/portal/${metaId}` : '/'} />;
+  if (def?.meta.type?.code === 'app') return <AppView def={def} home={portal ? `/portal/${metaId}` : '/'} paths={!portal} />;
   // A built-in page lives at its own address.
   if (def?.meta.type?.code === 'screen' && typeof def.meta.json_config?.path === 'string') return <Navigate to={def.meta.json_config.path} replace />;
   // A project opens in the project manager.

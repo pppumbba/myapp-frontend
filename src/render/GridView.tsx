@@ -39,6 +39,7 @@ import {
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { isRunPathOf } from "../lib/appLink";
 import { useAuth } from "../auth/AuthContext";
 import { actionFits } from "./actionWhen";
 import { useUserVars } from "./useUserVars";
@@ -883,11 +884,11 @@ export function GridView({
   const [showColumns, setShowColumns] = useState(false);
   const [sharing, setSharing] = useState<SharedRecord | null>(null);
 
-  // A notification links to /run/{grid}?record={id}: open that record's status straight away.
+  // A notification links to /app/{grid}?record={id} (or /run/..., moved there): open that record's status straight away.
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedRecord =
-    pathname === `/run/${meta.id}` ? searchParams.get("record") : null;
+    isRunPathOf(pathname, meta) ? searchParams.get("record") : null;
   const closeLinked = () =>
     setSearchParams(
       (p) => {
@@ -1286,9 +1287,9 @@ export function GridView({
     }
   };
 
-  // A record shared in a chat links to /run/{grid}?row={id}: pick that row and open it.
+  // A record shared in a chat links to /app/{grid}?row={id}: pick that row and open it.
   // One not on the first page is looked up by its key.
-  const sharedRow = pathname === `/run/${meta.id}` ? searchParams.get("row") : null;
+  const sharedRow = isRunPathOf(pathname, meta) ? searchParams.get("row") : null;
   useEffect(() => {
     if (!sharedRow || !result) return;
     const open = (row: DataRow) => {

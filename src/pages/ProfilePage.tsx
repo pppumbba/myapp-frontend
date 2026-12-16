@@ -31,6 +31,8 @@ import { DATE_FORMATS, TIME_FORMATS } from '../lib/dateFormat';
 import { SideSections, type SideSection } from './metas/SideSections';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
+import { myAiKeyApi, type AiProvider, type MyAiKey } from '../lib/integrationsApi';
+import { formatLocale } from '../lib/dateFormat';
 
 /** The profile's sections, in menu order. Labels are translation keys, translated when shown. */
 const SECTIONS: SideSection[] = [
@@ -40,6 +42,7 @@ const SECTIONS: SideSection[] = [
   { id: 'appearance', label: 'Appearance', group: 'Preferences', node: <AppearanceCard /> },
   { id: 'forms', label: 'Forms', group: 'Preferences', node: <FormsCard /> },
   { id: 'language', label: 'Language', group: 'Preferences', node: <LanguageCard /> },
+  { id: 'assistant', label: 'AI assistant', group: 'Preferences', node: <AiKeyCard /> },
 ];
 
 /**
@@ -726,5 +729,276 @@ function LanguageCard() {
         </SettingRow>
       </div>
     </Panel>
+  );
+}
+
+const KEY_SOURCES: Record<NonNullable<MyAiKey["uses"]>["source"], string> = {
+  user: "Your own key",
+  company: "Your company’s key",
+  platform: "The app’s key",
+};
+
+const AI_PROVIDERS: { value: AiProvider; label: string }[] = [
+  { value: "claude", label: "Claude" },
+  {
+    value: "openai_compatible",
+    label: "OpenAI-compatible (OpenAI, Mistral, OpenRouter, Gemini…)",
+  },
+];
+
+/**
+ * The person's own AI key for the assistant: Claude, or any OpenAI-compatible server with its
+ * model. Kept with them in every company and used before the company's key. Checked with the AI's
+ * server before it is kept; only its last four characters are ever shown.
+ */
+function AiKeyCard() {
+  const { refreshAccess } = useAuth();
+  const [state, setState] = useState<MyAiKey | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [provider, setProvider] = useState<AiProvider>("claude");
+  const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
+  const [model, setModel] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const save = useSave();
+
+  function show(next: MyAiKey) {
+    setState(next);
+    if (next.mine) {
+      setProvider(next.mine.provider);
+      if (next.mine.base_url) setBaseUrl(next.mine.base_url);
+      setModel(next.mine.model ?? "");
+    }
+  }
+
+  useEffect(() => {
+    myAiKeyApi
+      .get()
+      .then(show, (err) =>
+        setLoadError(
+          err instanceof ApiError ? err.message : t("That did not work."),
+        ),
+      );
+  }, []);
+
+  const mine = state?.mine;
+  const compatible = provider === "openai_compatible";
+  // A saved key of the same kind can stay: only the address or model changes.
+  const keepsKey = mine?.provider === provider;
+  const changed =
+    !!key.trim() ||
+    (compatible &&
+      (!keepsKey ||
+        baseUrl !== (mine?.base_url ?? "") ||
+        model !== (mine?.model ?? "")));
+  const ready =
+    changed &&
+    (key.trim() !== "" || keepsKey || compatible) &&
+    (!compatible || (baseUrl.trim() !== "" && model.trim() !== ""));
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void save.run(async () => {
+      show(
+        await myAiKeyApi.save({
+          provider,
+          api_key: key.trim(),
+          ...(compatible
+            ? { base_url: baseUrl.trim(), model: model.trim() }
+            : {}),
+        }),
+      );
+      setKey("");
+      await refreshAccess();
+    });
+  }
+
+  async function remove() {
+    await myAiKeyApi.remove();
+    setRemoving(false);
+    setKey("");
+    show(await myAiKeyApi.get());
+    await refreshAccess();
+  }
+
+  const uses = state?.uses;
+  const usesLabel = uses
+    ? `${t(KEY_SOURCES[uses.source])} · ${uses.provider === "claude" ? "Claude" : (uses.model ?? t("OpenAI-compatible"))}`
+    : t("No key: the assistant is off for you.");
+  return (
+    <form onSubmit={onSubmit}>
+      <Panel
+        title={t("AI assistant")}
+        description={t(
+          "Use your own AI key: Claude, or any OpenAI-compatible service. Without one, the assistant uses your company’s key.",
+        )}
+        actions={
+          <>
+            {save.done && <Saved>{t("Key saved")}</Saved>}
+            <SaveButton
+              size="sm"
+              type="submit"
+              isDisabled={!ready}
+              isLoading={save.busy}
+              showTextWhileLoading
+            >
+              {mine ? t("Save changes") : t("Save key")}
+            </SaveButton>
+          </>
+        }
+      >
+        {(loadError || save.error) && (
+          <div className="mb-4">
+            <Alert>{loadError ?? save.error}</Alert>
+          </div>
+        )}
+        <div className="divide-y divide-secondary">
+          <SettingRow
+            title={t("The assistant uses")}
+            hint={t("Your own key first, then your company’s.")}
+          >
+            {state === null ? (
+              <div
+                aria-busy="true"
+                className="h-6 w-40 animate-pulse rounded-md bg-secondary motion-reduce:animate-none"
+              />
+            ) : (
+              <p className="text-sm font-medium text-primary">{usesLabel}</p>
+            )}
+          </SettingRow>
+          {mine && (
+            <SettingRow title={t("Your key")}>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-mono text-sm text-secondary">
+                  {mine.last4 ? `…${mine.last4}` : t("No key needed")}
+                </span>
+                <Button
+                  size="sm"
+                  color="link-destructive"
+                  onPress={() => setRemoving(true)}
+                >
+                  {t("Remove")}
+                </Button>
+              </div>
+              {mine.last_error ? (
+                <p className="mt-1 text-xs text-error-primary">
+                  {mine.last_error}
+                </p>
+              ) : (
+                mine.last_used_at && (
+                  <p className="mt-1 text-xs text-tertiary">
+                    {t("Last worked {date}", {
+                      date: new Date(mine.last_used_at).toLocaleString(
+                        formatLocale(),
+                      ),
+                    })}
+                  </p>
+                )
+              )}
+            </SettingRow>
+          )}
+          <SettingRow title={t("AI")}>
+            <NativeSelect
+              aria-label={t("AI")}
+              value={provider}
+              onChange={(e) => {
+                setProvider(e.target.value as AiProvider);
+                save.reset();
+              }}
+              options={AI_PROVIDERS.map((p) => ({
+                value: p.value,
+                label: t(p.label),
+              }))}
+            />
+          </SettingRow>
+          {compatible && (
+            <>
+              <SettingRow
+                title={t("Server address")}
+                hint={t(
+                  "A public https address, e.g. https://api.openai.com/v1, https://api.mistral.ai/v1, https://openrouter.ai/api/v1.",
+                )}
+              >
+                <Input
+                  aria-label={t("Server address")}
+                  name="ai-server-address"
+                  autoComplete="off"
+                  value={baseUrl}
+                  onChange={(v) => {
+                    setBaseUrl(v);
+                    save.reset();
+                  }}
+                  placeholder="https://api.openai.com/v1"
+                  isInvalid={!!save.fe("base_url")}
+                  hint={save.fe("base_url")}
+                />
+              </SettingRow>
+              <SettingRow
+                title={t("Model")}
+                hint={t(
+                  "The model’s name on that server. It must support tool (function) calling.",
+                )}
+              >
+                <Input
+                  aria-label={t("Model")}
+                  name="ai-model"
+                  autoComplete="off"
+                  value={model}
+                  onChange={(v) => {
+                    setModel(v);
+                    save.reset();
+                  }}
+                  placeholder="gpt-…"
+                  isInvalid={!!save.fe("model")}
+                  hint={save.fe("model")}
+                />
+              </SettingRow>
+            </>
+          )}
+          <SettingRow
+            title={keepsKey ? t("New key") : t("API key")}
+            hint={
+              compatible
+                ? t("From your AI service’s account. Usage is billed to it.")
+                : t(
+                    "Make one at console.anthropic.com → API keys. Usage is billed to that account.",
+                  )
+            }
+          >
+            <Input
+              aria-label={t("API key")}
+              type="password"
+              // Not a login: keeps the browser from filling the email into the fields above.
+              autoComplete="new-password"
+              value={key}
+              onChange={(v) => {
+                setKey(v);
+                save.reset();
+              }}
+              placeholder={
+                keepsKey
+                  ? t("Saved — type to replace")
+                  : compatible
+                    ? "sk-…"
+                    : "sk-ant-…"
+              }
+              isInvalid={!!save.fe("api_key")}
+              hint={save.fe("api_key")}
+            />
+          </SettingRow>
+        </div>
+      </Panel>
+      {removing && (
+        <ConfirmDialog
+          title={t("Remove your API key?")}
+          message={t(
+            "The assistant goes back to your company’s key, if it has one.",
+          )}
+          confirmLabel={t("Remove key")}
+          onConfirm={remove}
+          onCancel={() => setRemoving(false)}
+        />
+      )}
+    </form>
   );
 }

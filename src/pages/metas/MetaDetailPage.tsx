@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../../lib/metaApi';
+import { runPath } from '../../lib/appLink';
 import { libraryApi } from '../../lib/libraryApi';
 import { ArrowLeft, Dataflow03, PlayCircle, Trash01 } from '@untitledui/icons';
 import { Alert } from '../../components/ui';
@@ -47,6 +48,7 @@ import { TranslationsPanel } from './TranslationsPanel';
 import { MetaPermissionsPanel, StatusPermissionsPanel } from './PermissionsPanel';
 import { WidgetDesigner } from './WidgetDesigner';
 import { WorkflowDesigner } from './WorkflowDesigner';
+import { SheetSyncsPanel } from './SheetSyncsPanel';
 import { useAuth } from '../../auth/AuthContext';
 import { t } from '@/i18n';
 
@@ -168,7 +170,7 @@ export default function MetaDetailPage() {
               </Button>
             )}
             {meta.type?.code && meta.type.code !== 'website' && (
-              <Button size="sm" color="secondary" iconLeading={PlayCircle} onPress={() => navigate(`/run/${meta.id}`)}>
+              <Button size="sm" color="secondary" iconLeading={PlayCircle} onPress={() => navigate(runPath(meta))}>
                 {t('Open')}
               </Button>
             )}
@@ -396,6 +398,7 @@ function sectionsFor(
     add('styles', 'Styles', <GridStylesPanel meta={meta} />);
     add('widget_views', 'Widget views', <GridWidgetViewsPanel meta={meta} />);
   }
+  if (code === 'datagrid' || code === 'statement') add('google-sheets', 'Google Sheets', <SheetSyncsPanel meta={meta} />);
   if (code === 'gantt') add('timeline', 'Timeline', <GanttFieldsPanel meta={meta} />);
   // Buttons and a drilldown as a grid's: in the toolbar, and on a record's click and right-click menu.
   if (code === 'gantt' || code === 'calendar') {

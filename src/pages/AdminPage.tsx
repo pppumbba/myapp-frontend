@@ -11,6 +11,8 @@ import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { LanguagesCard } from './LanguagesCard';
+import { IntegrationsCard } from './IntegrationsCard';
+import { BankCard } from './BankCard';
 import { InvitesCard } from './InvitesCard';
 import { RoleLines } from '../components/RoleLines';
 import { LIST_HEIGHT } from './AccessListPages';
@@ -100,6 +102,24 @@ export function AdminLanguagesPage() {
   return (
     <AdminScreen title={t('Languages')} subtitle={t('The languages people can pick for screens, labels and buttons.')}>
       <LanguagesCard />
+    </AdminScreen>
+  );
+}
+
+/** Integrations (/admin/integrations): the company's Telegram, Slack, SMS, email and other outside services. */
+export function AdminIntegrationsPage() {
+  return (
+    <AdminScreen title={t('Integrations')} subtitle={t('Connect outside services with your own keys: chat apps, your SMS gateway, your email sender.')}>
+      <IntegrationsCard />
+    </AdminScreen>
+  );
+}
+
+/** Bank (/admin/bank): statements read from the company's banks, and incoming money matched to records. */
+export function AdminBankPage() {
+  return (
+    <AdminScreen title={t('Bank')} subtitle={t('Statements read from your banks every morning, and incoming money matched to what it pays.')}>
+      <BankCard />
     </AdminScreen>
   );
 }

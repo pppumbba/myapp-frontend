@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { FullPageLoader } from '../components/LogoLoader';
+import { clearRenderCache } from '../render/definitions';
 import { api, ApiError, tokenStore, whenCustomerLost } from '../lib/api';
 import type { Customer, MyCustomer, OpenedCustomer } from '../lib/customerApi';
 import { accessApi, type Ability, type Access, type Feature } from '../lib/accessApi';
@@ -102,6 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<SessionValues>({});
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [customers, setCustomers] = useState<MyCustomer[]>([]);
+  // Opening another customer: everything below is taken down while it loads, then mounted fresh.
+  const [switching, setSwitching] = useState(false);
+  const navigate = useNavigate();
 
   // Kept in step for code outside React (default values, presets, form scripts).
   const keepSession = useCallback((u: User | null, values: SessionValues) => {
@@ -166,12 +172,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadMe],
   );
 
+  // Nothing kept from the last customer may show: its pages, menus, grids and cached metas all go,
+  // and the app starts again on the new customer's home page.
   const openCustomer = useCallback(
     async (opened: OpenedCustomer) => {
       tokenStore.set(opened.token);
-      await loadMe();
+      setSwitching(true);
+      navigate('/', { replace: true });
+      try {
+        await loadMe();
+      } finally {
+        clearRenderCache();
+        setSwitching(false);
+      }
     },
-    [loadMe],
+    [loadMe, navigate],
   );
 
   const login = useCallback(
@@ -271,7 +286,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshSession,
       }}
     >
-      {children}
+      {/* Keyed on the open customer: changing it mounts the whole app again, so no page keeps
+          data it loaded for the last one. */}
+      {switching ? <FullPageLoader /> : <Fragment key={customer?.id ?? 0}>{children}</Fragment>}
     </AuthContext.Provider>
   );
 }

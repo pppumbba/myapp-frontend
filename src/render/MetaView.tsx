@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { isRunPathOf } from '../lib/appLink';
 import type { MetaParam } from '../lib/metaApi';
 import { Alert } from '../components/ui';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
@@ -39,10 +40,10 @@ export function MetaView({ metaId, depth = 0, preset: given, fill }: { metaId: n
   // Kept by value: a new object each render would reload the form it gives fixed values to.
   const presetKey = JSON.stringify(given ?? null);
   const preset = useMemo(() => given, [presetKey]);
-  // A link like /run/{form or report}?record=12 (e.g. from a notification) opens that record.
+  // A link like /app/{form or report}?record=12 (e.g. from a notification) opens that record.
   const { pathname } = useLocation();
   const [search] = useSearchParams();
-  const linked = pathname === `/run/${metaId}` ? search.get('record') : null;
+  const linked = isRunPathOf(pathname, def?.meta ?? { id: metaId }) ? search.get('record') : null;
 
   if (error) return <Alert>{error}</Alert>;
   if (!def) return <div className="h-64" aria-busy="true" />;

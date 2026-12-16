@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type Ke
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronRight, Copy01, Download01, Eye, LayersTwo01, Link03, LinkExternal01, Plus, SearchLg, SwitchHorizontal01, Tag01, Share07, Star01, Trash01 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
+import { runPath } from '../../lib/appLink';
 import { metaApi, type Meta, type Tag } from '../../lib/metaApi';
 import { Modal } from '../../components/Modal';
 import { Alert } from '../../components/ui';
@@ -188,7 +189,7 @@ export function MetaContextMenu({ meta, at, tags, onClose, full, starred = false
           {meta.name}
         </p>
         <Item icon={LinkExternal01} label={t('Open')} hint={onOpen ? t('design') : 'builder'} onSelect={() => (onOpen ? (onClose(), onOpen()) : go(`/metas/${meta.id}`))} onHover={() => setSub(null)} />
-        <Item icon={Eye} label={t('View')} hint={t('as users see it')} onSelect={() => (onView ? (onClose(), onView()) : go(`/run/${meta.id}`))} onHover={() => setSub(null)} />
+        <Item icon={Eye} label={t('View')} hint={t('as users see it')} onSelect={() => (onView ? (onClose(), onView()) : go(runPath(meta)))} onHover={() => setSub(null)} />
         {full && (
           <>
             <Separator />

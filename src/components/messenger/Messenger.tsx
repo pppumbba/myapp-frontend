@@ -8,6 +8,7 @@ import { Input } from '@/components/base/input/input';
 import { cx } from '@/utils/cx';
 import { useAuth, type User } from '../../auth/AuthContext';
 import { api, ApiError } from '../../lib/api';
+import { runPath } from '../../lib/appLink';
 import { Link, useNavigate } from 'react-router-dom';
 import { chatApi, chatAvatarOwner, SHOW_CHAT, type ChatMessage, type ChatSummary, type Person, type SharedRecord, type ShowChatTarget } from '../../lib/chatApi';
 import { initials } from '../../lib/initials';
@@ -777,7 +778,7 @@ function messageText(msg: ChatMessage) {
 function RecordCard({ record }: { record: SharedRecord }) {
   return (
     <Link
-      to={`/run/${record.meta_id}?row=${encodeURIComponent(record.record_id)}`}
+      to={`${runPath({ id: record.meta_id })}?row=${encodeURIComponent(record.record_id)}`}
       className="block w-[85%] max-w-72 rounded-xl bg-primary px-3 py-2.5 text-left ring-1 ring-secondary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover focus-visible:outline-2"
     >
       <span className="flex items-center justify-between gap-2">

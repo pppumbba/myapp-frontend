@@ -14,7 +14,7 @@ export interface ChatMessage {
   created_at: string;
 }
 
-/** A grid row shared into a chat: the values as the sender saw them, and where to open it (/run/{meta_id}?row={record_id}). */
+/** A grid row shared into a chat: the values as the sender saw them, and where to open it (/app/{meta_id}?row={record_id}). */
 export interface SharedRecord {
   meta_id: number;
   record_id: string;

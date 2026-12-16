@@ -35,6 +35,7 @@ import {
 } from '@untitledui/icons';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
+import { runPath } from '../lib/appLink';
 import { dataApi, onDataWrite, type DataRow, type Page as RecordsPage } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { pageApi, propValues, type Page, type PageItem, type Widget } from '../lib/pageApi';
@@ -127,7 +128,7 @@ export function useOpen() {
       const id = metaId(values.meta_id);
       if (id) {
         if (drill) drill({ metaId: id, params: {}, label });
-        else navigate(`/run/${id}`);
+        else navigate(runPath({ id }));
       } else if (typeof values.url === 'string' && values.url.trim()) {
         const url = values.url.trim();
         if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');

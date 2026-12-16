@@ -7,7 +7,6 @@ import { Building07, Check, ChevronSelectorVertical, Download01, Grid01, HomeLin
 import { useAuth } from '../auth/AuthContext';
 import { customerApi } from '../lib/customerApi';
 import { installApp, useCanInstall } from '../lib/pwa';
-import { clearRenderCache } from '../render/definitions';
 import { useProfileHref } from '../render/appContext';
 import { CustomerModal } from './CustomerForms';
 import { initials } from '../lib/initials';
@@ -39,10 +38,8 @@ export const UserMenu = memo(function UserMenu({ collapsed = false, below = fals
     if (key === 'install') return void (await installApp());
     if (other) {
       if (Number(other[1]) === customer?.id) return;
+      // Opening it mounts the app again on the new customer's home page (AuthContext).
       await openCustomer(await customerApi.open(Number(other[1])));
-      // Another customer's metas: nothing kept from this one may show.
-      clearRenderCache();
-      navigate('/', { replace: true });
     } else if (key === 'logout') {
       await logout();
       navigate('/login', { replace: true });

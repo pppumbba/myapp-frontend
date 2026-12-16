@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle, ClockRewind, Plus, Printer } from '@untitledui/icons';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle, ClockRewind, CreditCard02, Plus, Printer } from '@untitledui/icons';
+import { PayModal } from './PayModal';
+import type { PaySettings } from '../lib/paymentsApi';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
 import { cx } from '@/utils/cx';
 import { Modal } from '../components/Modal';
@@ -145,6 +147,9 @@ export function FormView({
   const [editing, setEditing] = useState<MetaParam | null>(null);
   const { def: editingDef } = useMetaDef(editing?.ref_meta_id ?? null);
   const [showHistory, setShowHistory] = useState(false);
+  // A payment being taken for this record (json_config.pay).
+  const [paying, setPaying] = useState(false);
+  const pay = (config.pay ?? null) as PaySettings | null;
   const fields = useMemo(() => (def ? visibleParams(def.params, { buttons: true, primary: true }).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
   // The details, each with its line form and the details of its lines.
   const { tree, error: lineDefError } = useDetailTree(def);
@@ -155,6 +160,10 @@ export function FormView({
   const userVars = useUserVars();
 
   const [values, setValues] = useState<Values | null>(null);
+  // Paid on the server: the form's own copy follows, so a later save can't undo it.
+  const paidHere = useCallback(() => {
+    if (pay) setValues((v) => (v && pay.set_field in v ? { ...v, [pay.set_field]: pay.set_value } : v));
+  }, [pay]);
   const [lines, setLines] = useState<Record<string, Line[]>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -753,6 +762,11 @@ export function FormView({
             {t('History')}
           </Button>
         )}
+        {currentId && pay?.amount_field && !midStep && String(values?.[pay.set_field] ?? '') !== pay.set_value && (
+          <Button size="xs" color="secondary" iconLeading={CreditCard02} className={def?.meta.is_log ? undefined : 'mr-auto'} onPress={() => setPaying(true)}>
+            {t('Take payment')}
+          </Button>
+        )}
         {onCancel && (
           <Button size="xs" color="secondary" onPress={onCancel}>
             {t('Cancel')}
@@ -791,6 +805,7 @@ export function FormView({
           </Button>
         )}
       </div>
+      {paying && currentId && def && <PayModal metaId={def.meta.id} recordId={currentId} onClose={() => setPaying(false)} onPaid={paidHere} />}
       {showHistory && currentId && def && <RecordHistory metaId={def.meta.id} recordId={currentId} params={def.params} tree={tree ?? []} onClose={() => setShowHistory(false)} />}
       {editing && (
         <DocumentEditor

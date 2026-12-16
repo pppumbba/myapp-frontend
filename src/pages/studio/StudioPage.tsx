@@ -25,6 +25,7 @@ import {
   Trash01,
 } from '@untitledui/icons';
 import { ApiError } from '../../lib/api';
+import { runPath } from '../../lib/appLink';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../../lib/metaApi';
 import { pageApi, type PageItem, type Widget } from '../../lib/pageApi';
 import { studioApi } from '../../lib/studioApi';
@@ -674,7 +675,7 @@ export default function StudioPage() {
   const canUndo = h.past.length > 0;
   const canRedo = h.future.length > 0;
   const runId = screen ? screen.id : doc?.app.id;
-  const runUrl = runId ? `/run/${runId}` : null;
+  const runUrl = runId ? runPath({ id: runId }) : null;
 
   function act(key: string) {
     if (key.startsWith('insert-')) {

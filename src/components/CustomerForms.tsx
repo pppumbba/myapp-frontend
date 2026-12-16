@@ -5,7 +5,6 @@ import { cx } from '@/utils/cx';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../lib/api';
 import { customerApi, type OpenedCustomer } from '../lib/customerApi';
-import { clearRenderCache } from '../render/definitions';
 import { Modal } from './Modal';
 import { Alert } from './ui';
 import { t } from '@/i18n';
@@ -29,8 +28,6 @@ export function useOpenCustomer(opened: () => void) {
     setBusy(key);
     try {
       await openCustomer(await load());
-      // Another customer's metas: nothing kept from the last one may show.
-      clearRenderCache();
       opened();
     } catch (err) {
       if (err instanceof ApiError) {
