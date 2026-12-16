@@ -19,6 +19,7 @@ import { PAGE_WIDTHS, PageGrid, PageItems, WidgetBlock, clearTemplate, fillSetti
 import { t } from '@/i18n';
 import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
+import { DesignPickButton } from '../../components/DesignPickerModal';
 
 /** A composite's own setting, offered to its parts as {{key}}. */
 type Binding = { key: string; label: string; type: string };
@@ -690,13 +691,20 @@ export function PropField({
     }
     case 'list':
       return <ListField prop={prop} value={value} options={options} pageId={pageId} bindings={bindings} onChange={onChange} />;
+    case 'image':
+      return (
+        <div>
+          <Input label={prop.label} size="sm" type="url" placeholder="https://…/picture.jpg" value={text} onChange={onChange} hint={hint} />
+          <DesignPickButton className="mt-1" onPick={(picture) => onChange(picture.url)} />
+        </div>
+      );
     default:
       return (
         <Input
           label={prop.label}
           size="sm"
-          type={prop.type === 'url' || prop.type === 'image' ? 'url' : 'text'}
-          placeholder={prop.type === 'url' ? 'https://…' : prop.type === 'image' ? 'https://…/picture.jpg' : undefined}
+          type={prop.type === 'url' ? 'url' : 'text'}
+          placeholder={prop.type === 'url' ? 'https://…' : undefined}
           value={text}
           onChange={onChange}
           hint={hint}

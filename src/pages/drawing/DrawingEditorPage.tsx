@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { Database01, FlipBackward, FlipForward, Hand, Cursor01, ZoomIn, ZoomOut } from '@untitledui/icons';
+import { Database01, Figma, FlipBackward, FlipForward, Hand, Cursor01, ZoomIn, ZoomOut } from '@untitledui/icons';
+import { useDesignConnected } from '../../components/DesignPickerModal';
+import { FigmaImportModal } from './FigmaImportModal';
 import { ApiError } from '../../lib/api';
 import { metaApi, type Meta, type MetaOption } from '../../lib/metaApi';
 import { pageApi, propValues, type Widget } from '../../lib/pageApi';
@@ -113,6 +115,8 @@ export function DrawingEditor({ templateId, embed }: { templateId: number; embed
   const [entered, setEntered] = useState<string | null>(null);
   const [editingText, setEditingText] = useState<string | null>(null);
   const [withData, setWithData] = useState(false);
+  const [figmaOpen, setFigmaOpen] = useState(false);
+  const figmaConnected = useDesignConnected();
   const [spaceDown, setSpaceDown] = useState(false);
 
   // Undo: the drawings before each change. A change with a key (typing in a box) that repeats
@@ -577,6 +581,7 @@ export function DrawingEditor({ templateId, embed }: { templateId: number; embed
           <HeaderButton label={t('Zoom in (Ctrl+=)')} icon={ZoomIn} onPress={() => zoomBy(1.25)} />
           <span className="mx-1 h-5 w-px bg-border-secondary" />
           <HeaderButton label={withData ? t('Show placeholders') : t('Show with data')} icon={Database01} onPress={() => setWithData((v) => !v)} pressed={withData} />
+          {figmaConnected && <HeaderButton label={t('Import from Figma')} icon={Figma} onPress={() => setFigmaOpen(true)} isDisabled={!doc} />}
           {!holding && (
             <SaveButton size="xs" className="ml-1" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
               {dirty ? t('Save') : t('Saved')}
@@ -584,6 +589,24 @@ export function DrawingEditor({ templateId, embed }: { templateId: number; embed
           )}
         </div>
       </header>
+
+      {figmaOpen && doc && (
+        <FigmaImportModal
+          onClose={() => setFigmaOpen(false)}
+          onImport={(frame) => {
+            setFigmaOpen(false);
+            // An empty drawing becomes the frame; otherwise the frame comes in as a new frame shape.
+            if (!doc.shapes.length) {
+              const { shapes, w, h, fill, radius, clip, shadow } = frame;
+              commit({ ...doc, shapes, w, h, fill, radius, clip, shadow });
+            } else {
+              const id = newId();
+              commit({ ...doc, shapes: [...doc.shapes, { id, type: 'frame', name: t('Figma frame'), x: 0, y: 0, w: frame.w, h: frame.h, fill: frame.fill, radius: frame.radius, clip: frame.clip, shadow: frame.shadow, children: frame.shapes }] });
+              setSelection([id]);
+            }
+          }}
+        />
+      )}
 
       {error && (
         <div className="border-b border-secondary p-3">

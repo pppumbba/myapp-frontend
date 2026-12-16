@@ -10,7 +10,7 @@ import { useAuth, type User } from '../../auth/AuthContext';
 import { api, ApiError } from '../../lib/api';
 import { runPath } from '../../lib/appLink';
 import { Link, useNavigate } from 'react-router-dom';
-import { chatApi, chatAvatarOwner, SHOW_CHAT, type ChatMessage, type ChatSummary, type Person, type SharedRecord, type ShowChatTarget } from '../../lib/chatApi';
+import { chatApi, chatAvatarOwner, isOwnSide, SHOW_CHAT, type ChatMessage, type ChatSummary, type Person, type SharedRecord, type ShowChatTarget } from '../../lib/chatApi';
 import { initials } from '../../lib/initials';
 import { avatarUrl } from '../../lib/avatarApi';
 import { useMessenger, type OpenState } from './useMessenger';
@@ -19,6 +19,7 @@ import { AssistantThread, useAssistantChat } from '../assistant/AssistantChat';
 import { panelPlace, useChatPosition } from './useChatPosition';
 import { t } from '@/i18n';
 import { EmptyArt } from '../EmptyArt';
+import { WhatsAppTemplateModal } from './WhatsAppTemplateModal';
 
 type View = { kind: 'list' } | { kind: 'chat' } | { kind: 'group'; addTo?: ChatSummary } | { kind: 'assistant' };
 
@@ -55,6 +56,7 @@ function Sender({ msg }: { msg: ChatMessage }) {
 
 function ChatAvatar({ chat, size = 'sm' }: { chat: ChatSummary; size?: 'xs' | 'sm' | 'md' }) {
   const { user } = useAuth();
+  if (chat.type === 'social') return <Avatar size={size} src={chat.social?.picture ?? undefined} initials={initials(chat.name)} alt={chat.name} />;
   return chat.type === 'group' ? <Avatar size={size} placeholderIcon={Users01} alt={chat.name} /> : <Avatar size={size} src={avatarUrl(chatAvatarOwner(chat, user?.id))} initials={initials(chat.name)} alt={chat.name} />;
 }
 
@@ -507,6 +509,7 @@ export function Conversation({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [mode, setMode] = useState<'view' | 'rename' | 'leave'>('view');
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -573,7 +576,14 @@ export function Conversation({
   const seenBy = mineLast && chat ? chat.members.filter((p) => p.id !== userId && (open.read[p.id] ?? 0) >= mineLast.id).map((p) => p.name) : [];
   const seenText = !seenBy.length ? '' : chat?.type === 'direct' ? t('Seen') : t('Seen by {names}', { names: seenBy.join(', ') });
 
-  const sub = open.typing.length ? <span className="text-brand-secondary">{typingLine(open.typing)}</span> : chat?.type === 'group' ? t('{count} members', { count: chat.members.length }) : null;
+  const social = chat?.type === 'social' ? chat.social ?? null : null;
+  const sub = open.typing.length ? (
+    <span className="text-brand-secondary">{typingLine(open.typing)}</span>
+  ) : chat?.type === 'group' ? (
+    t('{count} members', { count: chat.members.length })
+  ) : social ? (
+    [{ instagram: 'Instagram', viber: 'Viber', whatsapp: 'WhatsApp', facebook: 'Facebook Messenger' }[social.platform], social.username ? (social.platform === 'whatsapp' ? social.username : `@${social.username}`) : null].filter(Boolean).join(' · ')
+  ) : null;
 
   return (
     <>
@@ -657,7 +667,7 @@ export function Conversation({
               </div>
             )}
             {open.messages.length === 0 && <div className="py-8 text-center text-sm text-tertiary"><EmptyArt kind="chat" size="sm" className="mb-2" />{t('Say hello to start the chat.')}</div>}
-            <Messages messages={open.messages} userId={userId} group={chat?.type === 'group'} seenId={seenText ? mineLast?.id : undefined} seenText={seenText} />
+            <Messages messages={open.messages} userId={userId} group={chat?.type === 'group'} social={chat?.type === 'social'} seenId={seenText ? mineLast?.id : undefined} seenText={seenText} />
             {open.typing.length > 0 && (
               <div className="mt-2 flex items-center gap-2" aria-label={typingLine(open.typing)}>
                 <span className="flex gap-1 rounded-2xl bg-secondary px-3 py-2.5" aria-hidden="true">
@@ -671,6 +681,24 @@ export function Conversation({
         )}
       </div>
 
+      {chat?.type === 'social' && !social?.can_reply ? (
+        // Meta allows an answer only for a while after the person's last message.
+        <div className="flex shrink-0 items-center gap-3 border-t border-secondary px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-tertiary">
+            {social?.platform === 'viber'
+              ? t('This conversation can’t be answered now: its connection is switched off.')
+              : social?.platform === 'whatsapp'
+                ? t('More than 24 hours have passed since they last wrote. Only an approved template can be sent now.')
+                : t('More than 24 hours have passed since they last wrote. You can answer when they write again.')}
+          </p>
+          {social?.platform === 'whatsapp' && (
+            <Button size="xs" color="secondary" iconLeading={Send01} onPress={() => setTemplateOpen(true)}>
+              {t('Send template')}
+            </Button>
+          )}
+          {templateOpen && chat && social && <WhatsAppTemplateModal chatId={chat.id} integrationId={social.integration_id} onClose={() => setTemplateOpen(false)} onSent={() => (atBottom.current = true)} />}
+        </div>
+      ) : (
       <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-secondary px-3 py-2.5">
         <textarea
           ref={input}
@@ -695,12 +723,13 @@ export function Conversation({
           <Send01 className="size-4" />
         </AriaButton>
       </form>
+      )}
     </>
   );
 }
 
 /** The messages with day lines between days, the sender's name over each run in a group, and the time under each run. */
-function Messages({ messages, userId, group, seenId, seenText }: { messages: ChatMessage[]; userId: number; group: boolean; seenId?: number; seenText: string }) {
+function Messages({ messages, userId, group, social = false, seenId, seenText }: { messages: ChatMessage[]; userId: number; group: boolean; social?: boolean; seenId?: number; seenText: string }) {
   return (
     <ol className="flex flex-col">
       {messages.map((msg, i) => {
@@ -719,13 +748,13 @@ function Messages({ messages, userId, group, seenId, seenText }: { messages: Cha
             </FragmentLi>
           );
         }
-        const mine = msg.user_id === userId;
+        const mine = isOwnSide(msg, userId, social);
         if (msg.kind === 'record' && msg.data) {
           return (
             <FragmentLi key={msg.id} day={day}>
               <li className={cx('mt-2 flex flex-col', mine ? 'items-end' : 'items-start')}>
                 {group && !mine && <Sender msg={msg} />}
-                <RecordCard record={msg.data} />
+                <RecordCard record={msg.data as SharedRecord} />
                 {msg.body && <p className={cx('mt-0.5 max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap', mine ? 'bg-brand-solid text-white' : 'bg-secondary text-primary')}>{msg.body}</p>}
                 <span className="mt-0.5 px-1 text-xs text-quaternary">
                   {time(msg.created_at)}
@@ -771,7 +800,7 @@ function Messages({ messages, userId, group, seenId, seenText }: { messages: Cha
 
 /** A message as one line of text: a shared record reads as its note, else its title. */
 function messageText(msg: ChatMessage) {
-  return msg.kind === 'record' && msg.data ? msg.body || `${t('Shared')}: ${msg.data.title}` : msg.body;
+  return msg.kind === 'record' && msg.data ? msg.body || `${t('Shared')}: ${(msg.data as SharedRecord).title}` : msg.body;
 }
 
 /** A shared grid row: its title and values as the sender saw them; opening it goes to the grid with that row. */

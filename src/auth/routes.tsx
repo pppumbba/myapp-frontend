@@ -54,6 +54,19 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   return <Arrived>{children}</Arrived>;
 }
 
+/**
+ * Home (/): signed in, the user's home as ProtectedRoute gives it; signed out, the public front
+ * page, except in the single edition (no sign-up), where it goes to sign in as before.
+ */
+export function HomeRoute({ children, landing }: { children: ReactNode; landing: ReactNode }) {
+  const { user, loading } = useAuth();
+  const providers = useAuthProviders();
+  if (loading) return <FullPageSpinner />;
+  if (user) return <ProtectedRoute>{children}</ProtectedRoute>;
+  if (!providers) return <FullPageSpinner />;
+  return providers.register ? <>{landing}</> : <ToLogin />;
+}
+
 /** Signed in, with or without a customer: picking, making or joining one. */
 export function SignedInRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();

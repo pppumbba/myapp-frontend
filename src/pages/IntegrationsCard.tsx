@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Edit01, Plus, Send01, Trash01 } from '@untitledui/icons';
+import { Bank, Brush01, CreditCard02, Edit01, Inbox01, LinkExternal01, Mail01, MessageChatCircle, MessageTextSquare01, Plus, PuzzlePiece01, ReceiptCheck, SearchLg, Send01, Stars02, Table, Trash01 } from '@untitledui/icons';
+import type { FC, SVGProps } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from '../lib/notices';
 import { ApiError } from '../lib/api';
 import { integrationsApi, type Integration, type IntegrationProvider } from '../lib/integrationsApi';
 import { formatLocale } from '../lib/dateFormat';
+import { accessApi, type Role } from '../lib/accessApi';
 import { Alert, IconAction } from '../components/ui';
 import { ConfirmDialog, Modal } from '../components/Modal';
-import { EmptyArt } from '../components/EmptyArt';
 import { Badge } from '@/components/base/badges/badges';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -14,6 +17,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { LIST_HEIGHT } from './AccessListPages';
 import { useFitHeight } from '../components/AccessLooks';
+import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -26,7 +30,37 @@ const KINDS: { kind: IntegrationProvider['kind']; label: string }[] = [
   { kind: 'sheets', label: 'Spreadsheets' },
   { kind: 'ai', label: 'AI assistant' },
   { kind: 'bank', label: 'Banks' },
+  { kind: 'payment', label: 'Payments' },
+  { kind: 'receipt', label: 'Receipts' },
+  { kind: 'inbox', label: 'Inbox' },
+  { kind: 'design', label: 'Design' },
 ];
+
+const KIND_ICONS: Record<string, FC<SVGProps<SVGSVGElement>>> = {
+  chat: MessageChatCircle,
+  sms: MessageTextSquare01,
+  email: Mail01,
+  sheets: Table,
+  ai: Stars02,
+  bank: Bank,
+  payment: CreditCard02,
+  receipt: ReceiptCheck,
+  inbox: Inbox01,
+  design: Brush01,
+};
+
+/** The kind's icon on a small tile, standing in for the service's logo. */
+function KindTile({ kind }: { kind?: string }) {
+  const Icon = (kind && KIND_ICONS[kind]) || PuzzlePiece01;
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-primary_alt text-fg-brand-secondary ring-1 ring-secondary" aria-hidden="true">
+      <Icon className="size-5" />
+    </span>
+  );
+}
+
+/** Kinds where every one switched on is used (not just the first). */
+const MANY = new Set<IntegrationProvider['kind']>(['chat', 'bank', 'design']);
 
 const when = (iso: string) => new Date(iso).toLocaleString(formatLocale());
 
@@ -41,7 +75,8 @@ export function IntegrationsCard() {
   const [providers, setProviders] = useState<IntegrationProvider[]>([]);
   const [integrations, setIntegrations] = useState<Integration[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<IntegrationProvider['kind'] | null>(null);
   const [editing, setEditing] = useState<{ provider: IntegrationProvider; integration: Integration | null } | null>(null);
   const [testing, setTesting] = useState<Integration | null>(null);
   const [removing, setRemoving] = useState<Integration | null>(null);
@@ -59,6 +94,28 @@ export function IntegrationsCard() {
   useEffect(() => {
     void load();
   }, []);
+
+  // Back from Canva's sign-in: say how it went, then drop it from the address.
+  const [search, setSearch] = useSearchParams();
+  useEffect(() => {
+    const connected = search.get('connected');
+    const failed = search.get('connect_error');
+    if (!connected && !failed) return;
+    if (connected) toast(t('Connected to Canva.'));
+    else setError(failed);
+    setSearch({}, { replace: true });
+  }, [search, setSearch]);
+
+  async function connect(i: Integration) {
+    setBusy(true);
+    setError(null);
+    try {
+      window.location.assign((await integrationsApi.connect(i.id)).url);
+    } catch (err) {
+      setError(message(err, t('That did not work.')));
+      setBusy(false);
+    }
+  }
 
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
@@ -79,105 +136,145 @@ export function IntegrationsCard() {
     const seen = new Set<string>();
     for (const i of integrations ?? []) {
       const kind = byKey.get(i.provider)?.kind;
-      if (!i.is_active || !kind || kind === 'chat' || kind === 'bank' || seen.has(kind)) continue;
+      if (!i.is_active || !kind || MANY.has(kind) || seen.has(kind)) continue;
       seen.add(kind);
       used.add(i.id);
     }
     return used;
   }, [integrations, byKey]);
 
+  const q = query.trim().toLowerCase();
+  const kindLabel = (kind: string) => t(KINDS.find((k) => k.kind === kind)?.label ?? kind);
+  const shows = (p: IntegrationProvider | undefined, name = '') =>
+    (!kind || p?.kind === kind) && (!q || [name, p?.label ?? '', p ? t(p.description) : '', p ? kindLabel(p.kind) : ''].some((x) => x.toLowerCase().includes(q)));
+  const connected = (integrations ?? []).filter((i) => shows(byKey.get(i.provider), i.name));
+  const available = KINDS.flatMap((k) => providers.filter((p) => p.kind === k.kind)).filter((p) => shows(p));
+  const countOf = (key: string) => (integrations ?? []).filter((i) => i.provider === key).length;
+  const kinds = KINDS.filter((k) => providers.some((p) => p.kind === k.kind));
+
   return (
-    <section ref={fit.ref} style={fit.height ? { height: fit.height } : undefined} className={`flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ${LIST_HEIGHT}`} aria-label={t('Integrations')}>
-      <div className="flex shrink-0 justify-end border-b border-secondary px-4 py-3 sm:px-5">
-        <Button size="sm" color="secondary" iconLeading={Plus} isDisabled={!providers.length} onPress={() => setPicking(true)}>
-          {t('Add integration')}
-        </Button>
+    <section ref={fit.ref} style={fit.height ? { height: fit.height } : undefined} className={`flex flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0 ${LIST_HEIGHT}`} aria-label={t('Integrations')}>
+      <div className="flex shrink-0 flex-col gap-3 border-b border-secondary px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
+        <div className="w-full lg:w-64">
+          <Input aria-label={t('Search integrations')} placeholder={t('Search integrations')} size="sm" icon={SearchLg} value={query} onChange={setQuery} />
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Kind')}>
+          {[{ kind: null, label: 'All' }, ...kinds].map((k) => (
+            <button
+              key={k.kind ?? 'all'}
+              type="button"
+              aria-pressed={kind === k.kind}
+              onClick={() => setKind(k.kind)}
+              className={cx(
+                'rounded-md px-2 py-1 text-xs font-medium ring-1 outline-focus-ring transition duration-100 ease-linear focus-visible:outline-2',
+                kind === k.kind ? 'bg-brand-primary_alt text-brand-secondary ring-brand' : 'text-tertiary ring-secondary hover:bg-primary_hover',
+              )}
+            >
+              {t(k.label)}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
-        {error && (
-          <div className="mb-3">
-            <Alert>{error}</Alert>
+      <div className="min-h-0 flex-1 space-y-6 overflow-auto px-4 py-4 sm:px-5">
+        {error && <Alert>{error}</Alert>}
+        {integrations === null ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            {Array.from({ length: 6 }, (_, n) => (
+              <div key={n} className="h-36 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+            ))}
           </div>
+        ) : (
+          <>
+            {connected.length > 0 && (
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-secondary">{t('Connected')}</h3>
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {connected.map((i) => {
+                    const provider = byKey.get(i.provider);
+                    const otherInUse = provider && !MANY.has(provider.kind) && i.is_active && !inUse.has(i.id);
+                    return (
+                      <li key={i.id} className="flex flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0">
+                        <div className="flex items-start gap-3">
+                          <KindTile kind={provider?.kind} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-primary">{i.name}</p>
+                            <p className="truncate text-xs text-tertiary">{!provider ? i.provider : i.name === provider.label ? kindLabel(provider.kind) : provider.label}</p>
+                          </div>
+                          <Toggle aria-label={t('{name} on', { name: i.name })} size="sm" isDisabled={busy} isSelected={i.is_active} onChange={(on) => run(() => integrationsApi.update(i.id, { is_active: on }))} />
+                        </div>
+                        <div className="mt-3 mb-3 flex flex-wrap items-center gap-1.5 text-xs text-tertiary">
+                          {inUse.has(i.id) && (
+                            <Badge size="sm" type="pill-color" color="brand">
+                              {t('In use')}
+                            </Badge>
+                          )}
+                          {!i.is_active && (
+                            <Badge size="sm" type="pill-color" color="gray">
+                              {t('Off')}
+                            </Badge>
+                          )}
+                          {otherInUse && <span>{t('Not used: another one of this kind is on')}</span>}
+                          {i.settings.client_email && <span className="break-all">{t('Share sheets with {email}', { email: i.settings.client_email })}</span>}
+                          {i.provider === 'canva' && <span>{i.settings.connected_as ? t('Connected as {name}', { name: i.settings.connected_as }) : t('Not connected yet')}</span>}
+                          {i.last_error ? (
+                            <span className="line-clamp-2 text-error-primary">{t('Failed {date}: {error}', { date: when(i.last_error_at ?? ''), error: i.last_error })}</span>
+                          ) : (
+                            i.last_used_at && <span>{t('Worked {date}', { date: when(i.last_used_at) })}</span>
+                          )}
+                        </div>
+                        <div className="mt-auto flex items-center gap-3 border-t border-secondary pt-3">
+                          {i.provider === 'canva' && (
+                            <Button size="sm" color="link-gray" iconLeading={LinkExternal01} isDisabled={busy} onPress={() => void connect(i)}>
+                              {i.settings.connected_as ? t('Reconnect') : t('Connect to Canva')}
+                            </Button>
+                          )}
+                          <Button size="sm" color="link-gray" iconLeading={Send01} isDisabled={busy || !provider} onPress={() => setTesting(i)}>
+                            {t('Test')}
+                          </Button>
+                          <span className="ml-auto flex gap-1">
+                            {provider && <IconAction icon={Edit01} label={t('Edit {name}', { name: i.name })} onPress={() => setEditing({ provider, integration: i })} />}
+                            <IconAction icon={Trash01} danger label={t('Remove {name}', { name: i.name })} onPress={() => setRemoving(i)} />
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-secondary">{t('Add a service')}</h3>
+              {available.length === 0 ? (
+                <p className="py-10 text-center text-sm text-tertiary">{t('Nothing matches.')}</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {available.map((p) => {
+                    const count = countOf(p.key);
+                    return (
+                      <li key={p.key} className="flex flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0">
+                        <div className="flex items-start gap-3">
+                          <KindTile kind={p.kind} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-primary">{p.label}</p>
+                            <p className="truncate text-xs text-tertiary">{kindLabel(p.kind)}</p>
+                          </div>
+                        </div>
+                        <p className="mt-3 line-clamp-3 text-sm text-tertiary">{t(p.description)}</p>
+                        <div className="mt-auto flex items-center gap-3 pt-4">
+                          {count > 0 && <span className="text-xs text-tertiary">{t('{n} connected', { n: count })}</span>}
+                          <Button size="sm" color="secondary" iconLeading={Plus} className="ml-auto" onPress={() => setEditing({ provider: p, integration: null })}>
+                            {count > 0 ? t('Add another') : t('Add')}
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </>
         )}
-        {integrations?.length === 0 && (
-          <div className="py-14 text-center">
-            <EmptyArt kind="chat" className="mb-4" />
-            <p className="text-md font-semibold text-primary">{t('No integrations yet')}</p>
-            <p className="mt-1 text-sm text-tertiary">{t('Connect Telegram, Slack, your own SMS gateway, email sender, Google Sheets or your bank.')}</p>
-          </div>
-        )}
-        <ul className="divide-y divide-secondary">
-          {(integrations ?? []).map((i) => {
-            const provider = byKey.get(i.provider);
-            const otherInUse = provider && provider.kind !== 'chat' && provider.kind !== 'bank' && i.is_active && !inUse.has(i.id);
-            return (
-              <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <div className="min-w-48 flex-1">
-                  <p className="text-sm font-medium text-primary">
-                    {i.name} {provider && i.name !== provider.label && <span className="font-normal text-tertiary">{provider.label}</span>}
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-tertiary">
-                    {provider && (
-                      <Badge size="sm" type="pill-color" color="gray">
-                        {t(KINDS.find((k) => k.kind === provider.kind)?.label ?? provider.kind)}
-                      </Badge>
-                    )}
-                    {inUse.has(i.id) && (
-                      <Badge size="sm" type="pill-color" color="brand">
-                        {t('In use')}
-                      </Badge>
-                    )}
-                    {otherInUse && <span>{t('Not used: another one of this kind is on')}</span>}
-                    {i.settings.client_email && <span>{t('Share sheets with {email}', { email: i.settings.client_email })}</span>}
-                    {i.last_error ? (
-                      <span className="text-error-primary">{t('Failed {date}: {error}', { date: when(i.last_error_at ?? ''), error: i.last_error })}</span>
-                    ) : (
-                      i.last_used_at && <span>{t('Worked {date}', { date: when(i.last_used_at) })}</span>
-                    )}
-                  </div>
-                </div>
-                <Button size="sm" color="link-gray" iconLeading={Send01} isDisabled={busy || !provider} onPress={() => setTesting(i)}>
-                  {t('Test')}
-                </Button>
-                <Toggle aria-label={t('{name} on', { name: i.name })} label={t('On')} size="sm" isDisabled={busy} isSelected={i.is_active} onChange={(on) => run(() => integrationsApi.update(i.id, { is_active: on }))} />
-                {provider ? <IconAction icon={Edit01} label={t('Edit {name}', { name: i.name })} onPress={() => setEditing({ provider, integration: i })} /> : <span className="size-8" aria-hidden="true" />}
-                <IconAction icon={Trash01} danger label={t('Remove {name}', { name: i.name })} onPress={() => setRemoving(i)} />
-              </li>
-            );
-          })}
-        </ul>
       </div>
-      {picking && (
-        <Modal title={t('Add integration')} description={t('Pick the service to connect.')} onClose={() => setPicking(false)} size="md">
-          <div className="space-y-5">
-            {KINDS.map(({ kind, label }) => {
-              const list = providers.filter((p) => p.kind === kind);
-              if (!list.length) return null;
-              return (
-                <div key={kind}>
-                  <p className="mb-2 text-xs font-semibold tracking-wide text-tertiary uppercase">{t(label)}</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {list.map((p) => (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => {
-                          setPicking(false);
-                          setEditing({ provider: p, integration: null });
-                        }}
-                        className="rounded-lg p-3 text-left ring-1 ring-secondary outline-focus-ring transition duration-100 ease-linear hover:bg-primary_hover focus-visible:outline-2"
-                      >
-                        <p className="text-sm font-semibold text-primary">{p.label}</p>
-                        <p className="mt-0.5 text-xs text-tertiary">{t(p.description)}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Modal>
-      )}
       {editing && (
         <IntegrationModal
           provider={editing.provider}
@@ -215,6 +312,12 @@ function IntegrationModal({ provider, integration, onClose, onSaved }: { provide
     Object.fromEntries(provider.fields.filter((f) => f.type !== 'secret').map((f) => [f.key, integration?.settings[f.key] ?? f.default ?? ''])),
   );
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  // Roles, only for a connection that asks for one.
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const wantsRole = provider.fields.some((f) => f.type === 'role');
+  useEffect(() => {
+    if (wantsRole) accessApi.roles().then(setRoles, () => setRoles([]));
+  }, [wantsRole]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -259,6 +362,12 @@ function IntegrationModal({ provider, integration, onClose, onSaved }: { provide
             if (f.type === 'select') {
               return <NativeSelect key={f.key} label={t(f.label)} value={values[f.key] ?? ''} onChange={(e) => set(e.target.value)} options={(f.options ?? []).map((o) => ({ value: o, label: o }))} hint={help} />;
             }
+            if (f.type === 'role') {
+              return <NativeSelect key={f.key} label={t(f.label)} value={values[f.key] ?? ''} onChange={(e) => set(e.target.value)} options={[{ value: '', label: t('—') }, ...(roles ?? []).map((r) => ({ value: String(r.id), label: r.name }))]} hint={help} />;
+            }
+            if (f.type === 'readonly') {
+              return <Input key={f.key} label={t(f.label)} isReadOnly value={values[f.key] || t('Filled in when saved')} hint={help} />;
+            }
             if (f.type === 'textarea') {
               return <TextArea key={f.key} label={t(f.label)} value={values[f.key] ?? ''} onChange={set} placeholder={f.placeholder} hint={help} rows={3} />;
             }
@@ -299,7 +408,7 @@ function TestModal({ integration, provider, onClose, onTried }: { integration: I
   }
 
   return (
-    <Modal title={t('Test {name}', { name: integration.name })} description={provider.kind === 'sheets' ? t('Checks the key with Google, and that it can open a spreadsheet.') : provider.kind === 'bank' ? t('Signs in to the bank and lists your accounts. Nothing is changed.') : t('Sends a real message, so you can see it arrive.')} onClose={onClose} size="sm">
+    <Modal title={t('Test {name}', { name: integration.name })} description={provider.kind === 'sheets' ? t('Checks the key with Google, and that it can open a spreadsheet.') : provider.kind === 'bank' ? t('Signs in to the bank and lists your accounts. Nothing is changed.') : provider.kind === 'payment' ? t('Signs in to the payment gateway. No invoice is made.') : provider.kind === 'receipt' ? t('Asks PosAPI whether it runs and your company approved it. No receipt is issued.') : provider.kind === 'inbox' ? t('Checks the Page token with Meta. No message is sent.') : provider.kind === 'design' ? t('Signs in to check the connection. Nothing is changed.') : t('Sends a real message, so you can see it arrive.')} onClose={onClose} size="sm">
       <form onSubmit={send} className="modal-split space-y-4">
         <div className="modal-scroll space-y-4">
           {provider.test_to && <Input label={t(provider.test_to.label)} autoFocus isRequired={provider.test_to.required} value={to} onChange={setTo} placeholder={provider.test_to.placeholder ? t(provider.test_to.placeholder) : undefined} />}
@@ -317,7 +426,7 @@ function TestModal({ integration, provider, onClose, onTried }: { integration: I
             {t('Close')}
           </Button>
           <Button size="xs" type="submit" iconLeading={Send01} isLoading={busy} showTextWhileLoading isDisabled={!!provider.test_to?.required && !to.trim()}>
-            {provider.kind === 'sheets' || provider.kind === 'bank' ? t('Check') : t('Send test')}
+            {provider.kind === 'sheets' || provider.kind === 'bank' || provider.kind === 'payment' || provider.kind === 'receipt' || provider.kind === 'inbox' || provider.kind === 'design' ? t('Check') : t('Send test')}
           </Button>
         </div>
       </form>

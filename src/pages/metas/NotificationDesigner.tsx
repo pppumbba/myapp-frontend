@@ -4,7 +4,7 @@ import { ApiError, api } from '../../lib/api';
 import { accessApi, type Role, type UserWithRoles } from '../../lib/accessApi';
 import { metaApi, type Meta, type MetaOption, type MetaParam } from '../../lib/metaApi';
 import { workflowApi, type WfmStatus } from '../../lib/workflowApi';
-import { integrationsApi, type ChatIntegration } from '../../lib/integrationsApi';
+import { integrationsApi, renderTemplate, type ChatIntegration, type WhatsAppTemplate } from '../../lib/integrationsApi';
 import { ComboField } from '../../components/ComboField';
 import { MetaLookupField, metaChoices } from './MetaLookupField';
 import { ConfirmDialog } from '../../components/Modal';
@@ -44,6 +44,16 @@ interface Config {
   email: boolean;
   /** Also into a Telegram or Slack chat (json_config.post; backend: Notifier::posts, chat_posts). */
   post: { integration_id: number | null; chat: string };
+  /** Also a WhatsApp template to the record's phone number (json_config.whatsapp; backend: Notifier::whatsapp). */
+  whatsapp: WhatsAppConfig;
+}
+
+interface WhatsAppConfig {
+  integration_id: number | null;
+  phone_field: string;
+  template: string;
+  language: string;
+  values: string[];
 }
 
 interface Preview {
@@ -120,7 +130,14 @@ function toConfig(c: Record<string, unknown> | null): Config {
     exclude_actor: c?.exclude_actor !== false,
     email: c?.email === true,
     post: toPost(c?.post),
+    whatsapp: toWhatsApp(c?.whatsapp),
   };
+}
+
+function toWhatsApp(w: unknown): WhatsAppConfig {
+  const o = w && typeof w === 'object' ? (w as Record<string, unknown>) : {};
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  return { integration_id: num(o.integration_id), phone_field: text(o.phone_field), template: text(o.template), language: text(o.language), values: Array.isArray(o.values) ? o.values.map(String) : [] };
 }
 
 function toPost(p: unknown): Config['post'] {
@@ -168,6 +185,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
   const [focus, setFocus] = useState<'title' | 'body' | 'link_url'>('body');
   const [version, setVersion] = useState(0);
   const [chats, setChats] = useState<ChatIntegration[] | null>(null);
+  const [whatsapps, setWhatsapps] = useState<{ id: number; name: string }[] | null>(null);
 
   const set = <K extends keyof Config>(k: K, v: Config[K]) => setConfig((c) => ({ ...c, [k]: v }));
 
@@ -181,6 +199,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
     accessApi.roles().then(setRoles, () => setRoles([]));
     accessApi.users().then((r) => setUsers(r.data), () => setUsers([]));
     integrationsApi.chats().then(setChats, () => setChats([]));
+    integrationsApi.whatsapp().then(setWhatsapps, () => setWhatsapps([]));
   }, [meta.id, meta.json_config]);
 
   useEffect(() => {
@@ -212,7 +231,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
     setBusy(true);
     setError(null);
     try {
-      const { changed_field, link_url, post, ...rest } = config;
+      const { changed_field, link_url, post, whatsapp, ...rest } = config;
       await metaApi.update(meta.id, {
         json_config: {
           ...(meta.json_config ?? {}),
@@ -221,6 +240,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
           link_url: link_url.trim() || null,
           conditions: config.conditions.filter((c) => c.field),
           post: post.integration_id ? { integration_id: post.integration_id, chat: post.chat.trim() || null } : null,
+          whatsapp: whatsapp.integration_id && whatsapp.phone_field && whatsapp.template ? whatsapp : null,
         },
       });
       // Recipients are the meta's params: replaced as a whole.
@@ -414,6 +434,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
                   onChange={(v) => set('email', v)}
                 />
                 <PostTo chats={chats} value={config.post} onChange={(v) => set('post', v)} />
+                <WhatsAppTo connections={whatsapps} fields={fields} tokens={tokens} value={config.whatsapp} onChange={(v) => set('whatsapp', v)} />
               </>
             )}
           </Panel>
@@ -604,6 +625,103 @@ function PostTo({ chats, value, onChange }: { chats: ChatIntegration[] | null; v
       {picked?.provider === 'telegram' && (
         <Input label={t('Chat')} value={value.chat} onChange={(chat) => onChange({ ...value, chat })} placeholder="@channel" hint={t('Leave empty for the chat set on the integration.')} />
       )}
+    </div>
+  );
+}
+
+/**
+ * Also sends an approved WhatsApp template to the phone number in one of the record's fields,
+ * its variables filled from the record ({field} placeholders, like the title).
+ */
+function WhatsAppTo({
+  connections,
+  fields,
+  tokens,
+  value,
+  onChange,
+}: {
+  connections: { id: number; name: string }[] | null;
+  fields: { id: string; label: string }[];
+  tokens: { token: string; label: string }[];
+  value: WhatsAppConfig;
+  onChange: (v: WhatsAppConfig) => void;
+}) {
+  const [templates, setTemplates] = useState<WhatsAppTemplate[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const id = value.integration_id;
+
+  useEffect(() => {
+    setTemplates(null);
+    setError(null);
+    if (!id) return;
+    integrationsApi.templates(id).then(setTemplates, (err) => {
+      setTemplates([]);
+      setError(err instanceof ApiError ? err.message : t('The templates could not be read.'));
+    });
+  }, [id]);
+
+  if (connections === null) return null;
+  const gone = id !== null && !connections.some((c) => c.id === id);
+  if (!connections.length && !gone) return null;
+  const key = value.template ? `${value.template}|${value.language}` : '';
+  const template = templates?.find((x) => `${x.name}|${x.language}` === key) ?? null;
+  const missing = !!value.template && templates !== null && !template && !error;
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <NativeSelect
+          label={t('Also send on WhatsApp')}
+          value={id ? String(id) : ''}
+          onChange={(e) => onChange({ ...value, integration_id: Number(e.target.value) || null, template: '', language: '', values: [] })}
+          options={[
+            { value: '', label: t('No') },
+            ...connections.map((c) => ({ value: String(c.id), label: c.name })),
+            ...(gone ? [{ value: String(id), label: t('Switched off or removed') }] : []),
+          ]}
+          hint={t('An approved template, sent once to the phone number in the record.')}
+        />
+        {id && (
+          <NativeSelect
+            label={t('Phone number field')}
+            value={value.phone_field}
+            onChange={(e) => onChange({ ...value, phone_field: e.target.value })}
+            options={[{ value: '', label: t('Pick a field') }, ...fields.map((f) => ({ value: f.id, label: f.label }))]}
+          />
+        )}
+      </div>
+      {id && error && <Alert>{error}</Alert>}
+      {id && templates && (
+        <NativeSelect
+          label={t('Template')}
+          value={key}
+          onChange={(e) => {
+            const [template = '', language = ''] = e.target.value.split('|');
+            onChange({ ...value, template, language, values: [] });
+          }}
+          options={[
+            { value: '', label: t('Pick a template') },
+            ...templates.map((x) => ({ value: `${x.name}|${x.language}`, label: `${x.name} (${x.language})` })),
+            ...(missing ? [{ value: key, label: t('{name} — no longer approved', { name: value.template }) }] : []),
+          ]}
+          hint={missing ? t('Meta no longer lists this template as approved: nothing is sent.') : undefined}
+        />
+      )}
+      {template && template.variables.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {template.variables.map((v, i) => (
+            <Input
+              key={`${key}-${v}`}
+              label={`{{${v}}}`}
+              value={value.values[i] ?? ''}
+              placeholder={tokens[0]?.token}
+              onChange={(text) => onChange({ ...value, values: Object.assign([...value.values], { [i]: text }) })}
+              hint={i === 0 ? t('Text, or {field} placeholders from the record.') : undefined}
+            />
+          ))}
+        </div>
+      )}
+      {template && <p className="whitespace-pre-wrap rounded-lg bg-secondary px-3 py-2 text-sm text-secondary">{renderTemplate(template, value.values)}</p>}
     </div>
   );
 }

@@ -54,6 +54,8 @@ import { RecordPicker } from '../../render/ReportView';
 import { PdfImportModal } from './PdfImportModal';
 import { useDocumentAsset } from '../../render/documentAssets';
 import { t, tLabels } from '@/i18n';
+import { DesignPickButton } from '../../components/DesignPickerModal';
+import { designSrc } from '../../lib/designApi';
 import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
@@ -1147,6 +1149,7 @@ function ImageUpload({ metaId, src, onChange, label }: { metaId: number; src: st
           </Button>
         )}
       </div>
+      <DesignPickButton onPick={(picture) => onChange(designSrc(picture))} />
       <input ref={input} type="file" accept="image/png,image/jpeg,image/gif" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
       <p className="text-xs text-tertiary">{label}</p>
       {error && <p className="text-xs text-error-primary">{error}</p>}

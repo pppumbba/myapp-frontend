@@ -1,5 +1,6 @@
 import { dataApi, onDataWrite, type DataRow } from '../lib/dataApi';
 import { tokenStore } from '../lib/api';
+import { exchangeRatesApi } from '../lib/exchangeRatesApi';
 import { sessionValue } from '../lib/sessionApi';
 import type { Meta, MetaParam } from '../lib/metaApi';
 import type { Values } from './formValues';
@@ -113,7 +114,7 @@ const compiled = new Map<string, (...args: unknown[]) => Promise<unknown>>();
 const NAMES = [
   'values', 'get', 'set', 'lines', 'line', 'sum', 'setLine', 'removeLine', 'header',
   'num', 'round', 'today', 'hide', 'show', 'readonly', 'message', 'error', 'fill', 'session', 'run',
-  'exec', 'getConfig', 'required', 'setLookupCriteria', 'datediff', 'modifydate', 'getLookupValue', 'change', 'click', 'dblclick', 'trigger', 'call',
+  'exec', 'getConfig', 'required', 'setLookupCriteria', 'datediff', 'modifydate', 'getLookupValue', 'change', 'click', 'dblclick', 'trigger', 'call', 'rate',
   'field', 'value', 'detail', 'index', 'row', 'mode',
 ] as const;
 
@@ -644,6 +645,12 @@ export async function runScript(
     exec: (code: string, params: Record<string, unknown> = {}) => void dataApi.exec(code, params),
     // getConfig(code, fallback?): a setting from the config tables, as text (this person's own, else everyone's).
     getConfig: (code: string, fallback: unknown = null) => settings[code] ?? fallback,
+    // rate(currency, date?): MNT per unit on that day, or the last day before it (exchange rates); null without one.
+    rate: (currency: string, date?: string | null) =>
+      exchangeRatesApi.rate(String(currency ?? ''), date ? String(date).slice(0, 10) : undefined).then(
+        (r) => r.rate,
+        () => null,
+      ),
     getLookupValue,
     /**
      * trigger(path, index?): runs On change as if this field had just changed, and goes on with

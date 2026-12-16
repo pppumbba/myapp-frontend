@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle, ClockRewind, CreditCard02, Plus, Printer } from '@untitledui/icons';
+import { ArrowLeft, ArrowRight, Brush01, Check, CheckCircle, ClockRewind, CreditCard02, Plus, Printer, ReceiptCheck } from '@untitledui/icons';
+import { CanvaFillModal } from './CanvaFillModal';
+import { filesOf } from './FileField';
+import type { CanvaSettings } from '../lib/designApi';
+import type { FileInfo } from '../lib/contentApi';
 import { PayModal } from './PayModal';
+import { EBarimtModal } from './EBarimtModal';
 import type { PaySettings } from '../lib/paymentsApi';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
 import { cx } from '@/utils/cx';
@@ -149,7 +154,12 @@ export function FormView({
   const [showHistory, setShowHistory] = useState(false);
   // A payment being taken for this record (json_config.pay).
   const [paying, setPaying] = useState(false);
+  const [receipting, setReceipting] = useState(false);
+  const [canvaOpen, setCanvaOpen] = useState(false);
   const pay = (config.pay ?? null) as PaySettings | null;
+  // A Canva brand template filled from the saved record (json_config.canva).
+  const canva = (config.canva ?? null) as CanvaSettings | null;
+  const canvaField = canva ? def?.params.find((p) => p.field_path === canva.file_field) : undefined;
   const fields = useMemo(() => (def ? visibleParams(def.params, { buttons: true, primary: true }).filter((p) => !(fixed && p.field_path in fixed)) : []), [def, fixed]);
   // The details, each with its line form and the details of its lines.
   const { tree, error: lineDefError } = useDetailTree(def);
@@ -164,6 +174,15 @@ export function FormView({
   const paidHere = useCallback(() => {
     if (pay) setValues((v) => (v && pay.set_field in v ? { ...v, [pay.set_field]: pay.set_value } : v));
   }, [pay]);
+  // The file Canva made is on the record already: the form's copy of the field follows.
+  const canvaMade = useCallback(
+    (file: FileInfo) => {
+      if (!canvaField) return;
+      const key = canvaField.field_path;
+      setValues((v) => (v ? { ...v, [key]: JSON.stringify(canvaField.data_type === 'multifile' ? [...filesOf(v[key]), file] : file) } : v));
+    },
+    [canvaField],
+  );
   const [lines, setLines] = useState<Record<string, Line[]>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -469,6 +488,7 @@ export function FormView({
   const active = Math.min(step, Math.max(0, groups.length - 1));
   // A wizard step before the last: Next instead of the save buttons.
   const midStep = grouped && layout === 'wizard' && active < groups.length - 1;
+  const showPay = !!(currentId && pay?.amount_field && !midStep && String(values?.[pay.set_field] ?? '') !== pay.set_value);
 
   const goTo = (i: number) => {
     setStep(i);
@@ -762,9 +782,19 @@ export function FormView({
             {t('History')}
           </Button>
         )}
-        {currentId && pay?.amount_field && !midStep && String(values?.[pay.set_field] ?? '') !== pay.set_value && (
+        {showPay && (
           <Button size="xs" color="secondary" iconLeading={CreditCard02} className={def?.meta.is_log ? undefined : 'mr-auto'} onPress={() => setPaying(true)}>
             {t('Take payment')}
+          </Button>
+        )}
+        {!!currentId && !!config.ebarimt && !midStep && (
+          <Button size="xs" color="secondary" iconLeading={ReceiptCheck} className={def?.meta.is_log || showPay ? undefined : 'mr-auto'} onPress={() => setReceipting(true)}>
+            {t('E-barimt')}
+          </Button>
+        )}
+        {!!currentId && !!canva && !!canvaField && !midStep && (
+          <Button size="xs" color="secondary" iconLeading={Brush01} className={def?.meta.is_log || showPay || config.ebarimt ? undefined : 'mr-auto'} onPress={() => setCanvaOpen(true)}>
+            {t('Make in Canva')}
           </Button>
         )}
         {onCancel && (
@@ -805,6 +835,10 @@ export function FormView({
           </Button>
         )}
       </div>
+      {canvaOpen && currentId && def && canvaField && (
+        <CanvaFillModal metaId={def.meta.id} recordId={currentId} fieldLabel={canvaField.label_name || canvaField.field_path} onMade={canvaMade} onClose={() => setCanvaOpen(false)} />
+      )}
+      {receipting && currentId && def && <EBarimtModal metaId={def.meta.id} recordId={currentId} onClose={() => setReceipting(false)} />}
       {paying && currentId && def && <PayModal metaId={def.meta.id} recordId={currentId} onClose={() => setPaying(false)} onPaid={paidHere} />}
       {showHistory && currentId && def && <RecordHistory metaId={def.meta.id} recordId={currentId} params={def.params} tree={tree ?? []} onClose={() => setShowHistory(false)} />}
       {editing && (

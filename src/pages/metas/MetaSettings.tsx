@@ -34,6 +34,10 @@ import { useAutoSave, usePendingSave } from './PendingSaves';
 import { TAB_STYLES, tabStyleOf, type TabStyle } from '../../render/tabStyle';
 import { SaveButton } from '@/components/SaveButton';
 import { pageApi, type Widget } from '../../lib/pageApi';
+import { paymentsApi, type PaySettings } from '../../lib/paymentsApi';
+import { bankApi } from '../../lib/bankApi';
+import { ebarimtApi, type EBarimtSettings } from '../../lib/ebarimtApi';
+import { designApi, type CanvaSettings, type CanvaTemplate, type DesignConnection } from '../../lib/designApi';
 
 /*
  * Builder panels for the meta-level settings in json_config: a grid's drilldown, a
@@ -2366,5 +2370,330 @@ export function GridWidgetViewsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
     </Panel>
+  );
+}
+
+/**
+ * A form's payments (json_config.pay; backend: RecordPayments): the gateway, which column is the
+ * amount and the invoice's description, and what marks a record paid. Set, the form gets a Take
+ * payment button on saved records. The columns are the table's own, as a paid status is often
+ * not a field on the form.
+ */
+export function FormPaymentPanel({ meta }: { meta: Meta }) {
+  const start = (meta.json_config?.pay ?? null) as PaySettings | null;
+  const [pay, setPay] = useState<PaySettings>(start ?? { amount_field: '', set_field: '', set_value: 'paid' });
+  const [saved, setSaved] = useState(JSON.stringify(start));
+  const [gateways, setGateways] = useState<{ id: number; name: string }[]>([]);
+  const [columns, setColumns] = useState<string[]>([]);
+  const params = useParams(meta.id);
+  const { busy, error, run } = useSaving();
+
+  useEffect(() => {
+    paymentsApi.gateways().then(setGateways, () => setGateways([]));
+    bankApi.columns(meta.id).then(setColumns, () => setColumns([]));
+  }, [meta.id]);
+
+  const label = new Map((params ?? []).filter((p) => p.field_path).map((p) => [p.field_path, p.label_name || p.param_name]));
+  const choose = [{ value: '', label: t('—') }, ...columns.map((c) => ({ value: c, label: label.get(c) ? `${label.get(c)} (${c})` : c }))];
+  const on = !!(pay.amount_field && pay.set_field && pay.set_value.trim());
+  const next = on ? JSON.stringify({ ...pay, integration_id: pay.integration_id || null, description_field: pay.description_field || null }) : JSON.stringify(null);
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, { pay: JSON.parse(next) });
+      setSaved(next);
+    });
+  const set = (patch: Partial<PaySettings>) => setPay((p) => ({ ...p, ...patch }));
+
+  return (
+    <Panel
+      title={t('Payments')}
+      description={t('Take payments on saved records: a QR the customer scans, and the record marked paid when the money arrives.')}
+      actions={
+        <SaveButton size="sm" isDisabled={next === saved} isLoading={busy} showTextWhileLoading onPress={save}>
+          {next === saved ? t('Saved') : t('Save')}
+        </SaveButton>
+      }
+    >
+      <div className="space-y-4">
+        {error && <Alert>{error}</Alert>}
+        {gateways.length === 0 && (
+          <Alert>
+            {t('No payment gateway is switched on.')}{' '}
+            <Link to="/admin/integrations" className="font-semibold underline">
+              {t('Add QPay under Integrations')}
+            </Link>
+          </Alert>
+        )}
+        {!columns.length && <p className="text-sm text-tertiary">{t('This form needs a table of its own to take payments.')}</p>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <NativeSelect
+            label={t('Payment gateway')}
+            value={String(pay.integration_id ?? '')}
+            onChange={(e) => set({ integration_id: e.target.value ? Number(e.target.value) : null })}
+            options={[{ value: '', label: t('The first one switched on') }, ...gateways.map((g) => ({ value: String(g.id), label: g.name }))]}
+          />
+          <NativeSelect label={t('Amount field')} value={pay.amount_field} onChange={(e) => set({ amount_field: e.target.value })} options={choose} hint={t('Leave empty to take no payments.')} />
+          <NativeSelect label={t('Description field')} value={pay.description_field ?? ''} onChange={(e) => set({ description_field: e.target.value || null })} options={choose} hint={t('Shown to the payer, like an invoice number.')} />
+          <div className="grid grid-cols-2 gap-3">
+            <NativeSelect label={t('When paid, set')} value={pay.set_field} onChange={(e) => set({ set_field: e.target.value })} options={choose} />
+            <Input label={t('To')} value={pay.set_value} onChange={(v) => set({ set_value: v })} />
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+const TAX_TYPES = [
+  { value: 'VAT_ABLE', label: 'With VAT (10%)' },
+  { value: 'VAT_FREE', label: 'VAT free' },
+  { value: 'VAT_ZERO', label: 'VAT 0%' },
+  { value: 'NO_VAT', label: 'Not a VAT payer' },
+];
+
+/**
+ * A form's e-barimt receipts (json_config.ebarimt; backend: EBarimtReceipts): the items from a
+ * detail's lines or one item for an amount, the tax type and city tax, the product
+ * classification code, and the field with a company customer's register number. Set, saved
+ * records get an E-barimt button.
+ */
+export function FormEBarimtPanel({ meta }: { meta: Meta }) {
+  const start = (meta.json_config?.ebarimt ?? null) as EBarimtSettings | null;
+  const [s, setS] = useState<EBarimtSettings>(start ?? { tax_type: 'VAT_ABLE', city_tax: 0, measure_unit: 'ш' });
+  const [saved, setSaved] = useState(JSON.stringify(start));
+  const [connections, setConnections] = useState<{ id: number; name: string }[] | null>(null);
+  const [columns, setColumns] = useState<string[]>([]);
+  const params = useParams(meta.id);
+  const { busy, error, run } = useSaving();
+
+  useEffect(() => {
+    ebarimtApi.connections().then(setConnections, () => setConnections([]));
+    bankApi.columns(meta.id).then(setColumns, () => setColumns([]));
+  }, [meta.id]);
+
+  const details = (params ?? []).filter((p) => p.data_type === 'detail' && p.ref_meta_id);
+  const label = new Map((params ?? []).filter((p) => p.field_path).map((p) => [p.field_path, p.label_name || p.param_name]));
+  const choose = [{ value: '', label: t('—') }, ...columns.map((c) => ({ value: c, label: label.get(c) ? `${label.get(c)} (${c})` : c }))];
+  const lines = s.lines?.detail ? s.lines : null;
+  const detail = details.find((d) => d.field_path === lines?.detail) ?? null;
+  const on = (lines ? !!(lines.name_field && lines.price_field) : !!s.amount_field) && /^\d{7}$/.test(s.classification_code ?? '');
+  const clean: EBarimtSettings = { ...s, lines: lines ?? null, amount_field: lines ? null : s.amount_field || null, integration_id: s.integration_id || null };
+  const next = on ? JSON.stringify(clean) : JSON.stringify(null);
+  const set = (patch: Partial<EBarimtSettings>) => setS((p) => ({ ...p, ...patch }));
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, { ebarimt: JSON.parse(next) });
+      setSaved(next);
+    });
+
+  return (
+    <Panel
+      title={t('E-barimt')}
+      description={t('Issue VAT receipts for saved records through your PosAPI. Prices are taken as including every tax.')}
+      actions={
+        <SaveButton size="sm" isDisabled={next === saved} isLoading={busy} showTextWhileLoading onPress={save}>
+          {next === saved ? t('Saved') : t('Save')}
+        </SaveButton>
+      }
+    >
+      <div className="space-y-4">
+        {error && <Alert>{error}</Alert>}
+        {connections?.length === 0 && (
+          <Alert>
+            {t('E-barimt is not switched on.')}{' '}
+            <Link to="/admin/integrations" className="font-semibold underline">
+              {t('Add it under Integrations')}
+            </Link>
+          </Alert>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <NativeSelect
+            label={t('E-barimt connection')}
+            value={String(s.integration_id ?? '')}
+            onChange={(e) => set({ integration_id: e.target.value ? Number(e.target.value) : null })}
+            options={[{ value: '', label: t('The first one switched on') }, ...(connections ?? []).map((c) => ({ value: String(c.id), label: c.name }))]}
+          />
+          <NativeSelect
+            label={t('Items from')}
+            value={lines?.detail ?? ''}
+            onChange={(e) => set({ lines: e.target.value ? { detail: e.target.value, name_field: '', qty_field: null, price_field: '' } : null })}
+            options={[{ value: '', label: t('One item for an amount') }, ...details.map((d) => ({ value: d.field_path, label: t('Lines: {detail}', { detail: d.label_name || d.field_path }) }))]}
+          />
+          {lines && detail?.ref_meta_id ? (
+            <LineFieldSelects metaId={detail.ref_meta_id} lines={lines} onChange={(l) => set({ lines: l })} />
+          ) : (
+            <>
+              <NativeSelect label={t('Amount field')} value={s.amount_field ?? ''} onChange={(e) => set({ amount_field: e.target.value || null })} options={choose} hint={t('Leave empty to issue no receipts.')} />
+              <Input label={t('Item name')} placeholder={meta.name} value={s.item_name ?? ''} onChange={(v) => set({ item_name: v })} />
+            </>
+          )}
+          <NativeSelect label={t('Tax type')} value={s.tax_type ?? 'VAT_ABLE'} onChange={(e) => set({ tax_type: e.target.value as EBarimtSettings['tax_type'] })} options={TAX_TYPES.map((x) => ({ value: x.value, label: t(x.label) }))} />
+          <NativeSelect
+            label={t('City tax (НХАТ)')}
+            value={String(s.city_tax ?? 0)}
+            onChange={(e) => set({ city_tax: Number(e.target.value) })}
+            options={[
+              { value: '0', label: t('None') },
+              { value: '1', label: '1%' },
+              { value: '2', label: '2%' },
+            ]}
+          />
+          <Input label={t('Product classification code')} isRequired inputMode="numeric" maxLength={7} value={s.classification_code ?? ''} onChange={(v) => set({ classification_code: v.replace(/\D/g, '') })} hint={t('7 digits, from the national product classification.')} />
+          {s.tax_type && s.tax_type !== 'VAT_ABLE' && (
+            <Input label={t('Tax product code')} inputMode="numeric" maxLength={3} value={s.tax_product_code ?? ''} onChange={(v) => set({ tax_product_code: v.replace(/\D/g, '') })} hint={t('3 digits: why the goods are VAT free or 0%.')} />
+          )}
+          <Input label={t('Unit')} value={s.measure_unit ?? ''} onChange={(v) => set({ measure_unit: v })} placeholder="ш" />
+          <NativeSelect label={t('Customer register number field')} value={s.customer_field ?? ''} onChange={(e) => set({ customer_field: e.target.value || null })} options={choose} hint={t('When filled, the receipt goes to that company.')} />
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * A form's Canva brand template (json_config.canva; backend: DesignImports::fill): which
+ * template, which of the form's fields fills each of its fields, and the file field the
+ * finished PDF or picture is kept in. Set, saved records get a Make in Canva button.
+ * Brand templates and filling them need the company's Canva Enterprise plan.
+ */
+export function FormCanvaPanel({ meta }: { meta: Meta }) {
+  const start = (meta.json_config?.canva ?? null) as CanvaSettings | null;
+  const [s, setS] = useState<CanvaSettings>(start ?? { template_id: '', fields: {}, format: 'pdf', file_field: '' });
+  const [saved, setSaved] = useState(JSON.stringify(start));
+  const [connections, setConnections] = useState<DesignConnection[] | null>(null);
+  const [templates, setTemplates] = useState<CanvaTemplate[] | null>(null);
+  const [dataset, setDataset] = useState<Record<string, 'text' | 'image'> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const params = useParams(meta.id);
+  const { busy, error, run } = useSaving();
+
+  useEffect(() => {
+    designApi.connections().then((list) => setConnections(list.filter((c) => c.provider === 'canva' && c.connected)), () => setConnections([]));
+  }, []);
+  const integration = s.integration_id ?? connections?.[0]?.id ?? null;
+  useEffect(() => {
+    if (!integration) return;
+    setProblem(null);
+    designApi.templates(integration).then(
+      (r) => setTemplates(r.items),
+      (err) => {
+        setTemplates([]);
+        setProblem(err instanceof ApiError ? err.message : t('Canva could not be reached.'));
+      },
+    );
+  }, [integration]);
+  useEffect(() => {
+    if (!integration || !s.template_id) return setDataset(null);
+    designApi.dataset(integration, s.template_id).then(setDataset, (err) => {
+      setDataset({});
+      setProblem(err instanceof ApiError ? err.message : t('Canva could not be reached.'));
+    });
+  }, [integration, s.template_id]);
+
+  const fields = (params ?? []).filter((p) => p.field_path && p.data_type !== 'detail' && p.data_type !== 'subgrid');
+  const fileFields = fields.filter((p) => p.data_type === 'singlefile' || p.data_type === 'multifile');
+  const name = (p: MetaParam) => p.label_name || p.param_name || p.field_path;
+  const choose = (list: MetaParam[]) => [{ value: '', label: t('—') }, ...list.map((p) => ({ value: p.field_path, label: name(p) }))];
+  const mapped = Object.fromEntries(Object.entries(s.fields).filter(([k, v]) => v && (!dataset || k in dataset)));
+  const on = !!s.template_id && !!s.file_field && Object.keys(mapped).length > 0;
+  const clean: CanvaSettings = { ...s, fields: mapped, integration_id: s.integration_id || null, title_field: s.title_field || null };
+  const next = on ? JSON.stringify(clean) : JSON.stringify(null);
+  const set = (patch: Partial<CanvaSettings>) => setS((p) => ({ ...p, ...patch }));
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, { canva: JSON.parse(next) });
+      setSaved(next);
+    });
+
+  return (
+    <Panel
+      title={t('Canva template')}
+      description={t('Fill a Canva brand template with a saved record and keep the PDF or picture in one of its file fields. Brand templates need Canva Enterprise.')}
+      actions={
+        <SaveButton size="sm" isDisabled={next === saved} isLoading={busy} showTextWhileLoading onPress={save}>
+          {next === saved ? t('Saved') : t('Save')}
+        </SaveButton>
+      }
+    >
+      <div className="space-y-4">
+        {error && <Alert>{error}</Alert>}
+        {problem && <Alert>{problem}</Alert>}
+        {connections?.length === 0 && (
+          <Alert>
+            {t('Canva is not connected.')}{' '}
+            <Link to="/admin/integrations" className="font-semibold underline">
+              {t('Connect it under Integrations')}
+            </Link>
+          </Alert>
+        )}
+        {!!params && fileFields.length === 0 && <Alert>{t('Add a file field to the form first; the finished file is kept there.')}</Alert>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(connections?.length ?? 0) > 1 && (
+            <NativeSelect
+              label={t('Canva connection')}
+              value={String(s.integration_id ?? '')}
+              onChange={(e) => set({ integration_id: e.target.value ? Number(e.target.value) : null, template_id: '', template_name: null, fields: {} })}
+              options={[{ value: '', label: t('The first one switched on') }, ...(connections ?? []).map((c) => ({ value: String(c.id), label: c.name }))]}
+            />
+          )}
+          <NativeSelect
+            label={t('Brand template')}
+            value={s.template_id}
+            onChange={(e) => set({ template_id: e.target.value, template_name: templates?.find((x) => x.id === e.target.value)?.title ?? null, fields: {} })}
+            options={[
+              { value: '', label: templates ? t('—') : t('Loading…') },
+              ...(templates ?? []).map((x) => ({ value: x.id, label: x.title || x.id })),
+              // A saved template Canva no longer lists still shows.
+              ...(s.template_id && templates && !templates.some((x) => x.id === s.template_id) ? [{ value: s.template_id, label: s.template_name || s.template_id }] : []),
+            ]}
+          />
+          <NativeSelect label={t('Keep the file in')} value={s.file_field} onChange={(e) => set({ file_field: e.target.value })} options={choose(fileFields)} />
+          <NativeSelect
+            label={t('Format')}
+            value={s.format}
+            onChange={(e) => set({ format: e.target.value as CanvaSettings['format'] })}
+            options={[
+              { value: 'pdf', label: t('PDF (all pages)') },
+              { value: 'png', label: t('PNG (first page)') },
+              { value: 'jpg', label: t('JPG (first page)') },
+            ]}
+          />
+          <NativeSelect label={t('Name the design after')} value={s.title_field ?? ''} onChange={(e) => set({ title_field: e.target.value || null })} options={choose(fields.filter((p) => !fileFields.includes(p)))} hint={t('Shown in Canva after the template’s name.')} />
+        </div>
+        {dataset && (
+          <div>
+            <p className="mb-2 text-sm font-medium text-secondary">{t('Template fields')}</p>
+            {Object.keys(dataset).length === 0 ? (
+              <p className="text-sm text-tertiary">{t('This template has no text or picture fields to fill.')}</p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {Object.entries(dataset).map(([key, type]) => (
+                  <NativeSelect
+                    key={key}
+                    label={type === 'image' ? t('{field} (picture)', { field: key }) : key}
+                    value={s.fields[key] ?? ''}
+                    onChange={(e) => set({ fields: { ...s.fields, [key]: e.target.value } })}
+                    options={choose(type === 'image' ? fileFields : fields.filter((p) => !fileFields.includes(p)))}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** The fields of a detail's lines that make the receipt's items: name, quantity, price. */
+function LineFieldSelects({ metaId, lines, onChange }: { metaId: number; lines: NonNullable<EBarimtSettings['lines']>; onChange: (lines: NonNullable<EBarimtSettings['lines']>) => void }) {
+  const params = useParams(metaId);
+  const fields = [{ value: '', label: t('—') }, ...(params ?? []).filter((p) => p.field_path && p.data_type !== 'detail').map((p) => ({ value: p.field_path, label: p.label_name || p.field_path }))];
+  return (
+    <>
+      <NativeSelect label={t('Item name')} value={lines.name_field} onChange={(e) => onChange({ ...lines, name_field: e.target.value })} options={fields} hint={t('A lookup shows its name.')} />
+      <NativeSelect label={t('Quantity')} value={lines.qty_field ?? ''} onChange={(e) => onChange({ ...lines, qty_field: e.target.value || null })} options={fields} />
+      <NativeSelect label={t('Unit price')} value={lines.price_field} onChange={(e) => onChange({ ...lines, price_field: e.target.value })} options={fields} />
+    </>
   );
 }

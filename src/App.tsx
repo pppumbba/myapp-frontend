@@ -1,10 +1,10 @@
 import { Outlet, Route, Routes } from 'react-router-dom';
-import { AdminRoute, BuilderRoute, GuestRoute, MultiOnlyRoute, ProtectedRoute, SignedInRoute, SignUpRoute } from './auth/routes';
+import { AdminRoute, BuilderRoute, GuestRoute, HomeRoute, MultiOnlyRoute, ProtectedRoute, SignedInRoute, SignUpRoute } from './auth/routes';
 import SetPassword from './pages/SetPassword';
 import ForgotPassword from './pages/ForgotPassword';
 import { AppShell } from './components/AppShell';
 import { ScreenApp } from './render/ScreenApp';
-import AdminPage, { AdminBankPage, AdminIntegrationsPage, AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
+import AdminPage, { AdminBankPage, AdminExchangeRatesPage, AdminIntegrationsPage, AdminInvitesPage, AdminLanguagesPage, AdminRolesPage } from './pages/AdminPage';
 import { MetaPermissionsPage, StatusPermissionsPage, UserRolesPage, WorkflowsPage } from './pages/AccessListPages';
 import WorkflowWorkspacePage from './pages/WorkflowWorkspacePage';
 import UserWorkspacePage from './pages/UserWorkspacePage';
@@ -48,6 +48,7 @@ import TenderPage from './pages/market/tenders/TenderPage';
 import TendersPage from './pages/market/tenders/TendersPage';
 import DeletedMetasPage from './pages/metas/DeletedMetasPage';
 import MetasHomePage from './pages/metas/MetasHomePage';
+import LandingPage from './pages/LandingPage';
 import MetaDetailPage from './pages/metas/MetaDetailPage';
 import MetasPage from './pages/metas/MetasPage';
 import StudioPage from './pages/studio/StudioPage';
@@ -75,7 +76,8 @@ export default function App() {
       {/* Screens inside the main sidebar. The shell stays mounted while they change, so moving
           between them doesn't rebuild the menu or refetch its notifications. */}
       {/* Home, Apps and Profile: no sidebar, their own top bar (logo, app search, notifications, account). */}
-      <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+      {/* Signed out: the public front page (LandingPage); signed in: the user's home. */}
+      <Route path="/" element={<HomeRoute landing={<LandingPage />}><Dashboard /></HomeRoute>} />
       <Route path="/apps" element={<ProtectedRoute><AppsPage /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       {/* The AI command chat lives on the messages page; this keeps old links working. */}
@@ -122,6 +124,7 @@ export default function App() {
         <Route path="/admin/languages" element={<AdminRoute><AdminLanguagesPage /></AdminRoute>} />
         <Route path="/admin/integrations" element={<AdminRoute><AdminIntegrationsPage /></AdminRoute>} />
         <Route path="/admin/bank" element={<AdminRoute><AdminBankPage /></AdminRoute>} />
+        <Route path="/admin/exchange-rates" element={<AdminRoute><AdminExchangeRatesPage /></AdminRoute>} />
         <Route path="/admin/roles/:id" element={<AdminRoute><RoleWorkspacePage /></AdminRoute>} />
         <Route path="/admin/market-reviews" element={<AdminRoute><MarketReviewsPage /></AdminRoute>} />
         <Route path="/admin/market-disputes" element={<AdminRoute><MarketDisputesPage /></AdminRoute>} />

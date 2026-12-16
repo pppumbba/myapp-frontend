@@ -50,6 +50,7 @@ import { ComboField } from '../../components/ComboField';
 import { IconPicker } from '../../components/IconPicker';
 import { MENU_ICONS } from '../../render/AppView';
 import { cx } from '@/utils/cx';
+import { DesignPickButton } from '../../components/DesignPickerModal';
 import { t } from '@/i18n';
 
 export const TYPE_ICONS: Record<ShapeType, FC<{ className?: string }>> = {
@@ -613,6 +614,7 @@ export function Inspector({
       {has('image') && !many && (
         <Group title={t('Picture')}>
           <input aria-label={t('Picture address')} placeholder="https://…/picture.jpg, {{key}}" value={s.src ?? ''} onChange={(e) => set({ src: e.target.value }, 'src')} className={inputClass} />
+          <DesignPickButton className="self-start" onPick={(picture) => set({ src: picture.url })} />
           <Select
             label={t('Fit')}
             value={s.fit ?? 'cover'}

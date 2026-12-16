@@ -5,6 +5,8 @@ import { contentApi, fileSize, type FileInfo } from '../lib/contentApi';
 import { viewFiles } from './FileViewer';
 import type { MetaParam } from '../lib/metaApi';
 import { cx } from '@/utils/cx';
+import { DesignPickButton } from '../components/DesignPickerModal';
+import { designApi } from '../lib/designApi';
 import { t } from '@/i18n';
 
 const PICTURES = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
@@ -93,6 +95,8 @@ export function FileField({ param: f, value, error, required, onChange }: { para
   };
 
   const full = files.length >= maxFiles;
+  // What a Figma or Canva picture may come as here.
+  const designFormats = (['png', 'jpg', 'pdf'] as const).filter((x) => !accept.length || accept.includes(x) || (x === 'jpg' && accept.includes('jpeg')));
   const hint = [accept.length ? accept.map((e) => e.toUpperCase()).join(', ') : null, config.max_size ? `up to ${fileSize(config.max_size * 1024)}` : null, multi ? `at most ${maxFiles} files` : null].filter(Boolean).join(' · ');
 
   return (
@@ -192,6 +196,22 @@ export function FileField({ param: f, value, error, required, onChange }: { para
             </span>
           )}
         </div>
+      )}
+      {(!full || !multi) && designFormats.length > 0 && (
+        <DesignPickButton
+          formats={designFormats}
+          onPick={(picture) => {
+            const key = `${picture.name}-${Math.random()}`;
+            setUploading((u) => [...u, { key, name: picture.name, share: 0 }]);
+            designApi.toFile(f.main_meta_id, f.id, picture.id).then(
+              (info) => {
+                setUploading((u) => u.filter((x) => x.key !== key));
+                set(multi ? [...current.current, info] : [info]);
+              },
+              (err) => setUploading((u) => u.map((x) => (x.key === key ? { ...x, error: err instanceof ApiError ? err.message : t('Not uploaded.') } : x))),
+            );
+          }}
+        />
       )}
       <input
         ref={input}

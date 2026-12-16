@@ -5,7 +5,8 @@ export interface IntegrationField {
   key: string;
   label: string;
   /** secret: written, never read back (only whether it is filled in). */
-  type: 'text' | 'secret' | 'textarea' | 'number' | 'select';
+  /** role: a role of the company, picked by name; readonly: worked out by the server (shown to copy). */
+  type: 'text' | 'secret' | 'textarea' | 'number' | 'select' | 'role' | 'readonly';
   required?: boolean;
   options?: string[];
   default?: string;
@@ -16,7 +17,7 @@ export interface IntegrationField {
 /** A kind of integration a company can switch on. */
 export interface IntegrationProvider {
   key: string;
-  kind: 'chat' | 'sms' | 'email' | 'sheets' | 'ai' | 'bank';
+  kind: 'chat' | 'sms' | 'email' | 'sheets' | 'ai' | 'bank' | 'payment' | 'receipt' | 'inbox' | 'design';
   label: string;
   description: string;
   fields: IntegrationField[];
@@ -53,9 +54,31 @@ export interface ChatIntegration {
   provider: string;
 }
 
+/** An approved WhatsApp template, read live from Meta (backend: WhatsApp::templates). */
+export interface WhatsAppTemplate {
+  name: string;
+  language: string;
+  category: string;
+  body: string;
+  /** Its body's variables in order: '1', '2' … or names. */
+  variables: string[];
+}
+
+/** The template's body with its variables filled in (an empty one stays as {{n}}). */
+export function renderTemplate(template: WhatsAppTemplate, values: string[]): string {
+  return template.body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (all, name: string) => {
+    const value = values[template.variables.indexOf(name)]?.trim();
+    return value ? value : all;
+  });
+}
+
 export const integrationsApi = {
   /** For builders: where a notification can also post. */
   chats: () => api<ChatIntegration[]>('/integrations/chats'),
+  /** For builders: the WhatsApp connections a notification can send a template through. */
+  whatsapp: () => api<{ id: number; name: string }[]>('/integrations/whatsapp'),
+  /** Approved templates of a WhatsApp connection (builders, or people answering it). */
+  templates: (id: number) => api<WhatsAppTemplate[]>(`/integrations/${id}/templates`, { notify: false }),
   list: () => api<{ providers: IntegrationProvider[]; integrations: Integration[] }>('/integrations'),
   create: (input: IntegrationInput) => api<Integration>('/integrations', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: number, input: IntegrationInput) => api<Integration>(`/integrations/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
@@ -63,6 +86,8 @@ export const integrationsApi = {
   /** Tries it for real. A failure is the service's own message (shown on the page, not as an error dialog). */
   test: (id: number, to?: string) =>
     api<{ message: string; integration: Integration }>(`/integrations/${id}/test`, { method: 'POST', body: JSON.stringify({ to: to || null }), notify: false }),
+  /** Canva: where to sign in; Canva sends the browser back to Integrations (?connected= or ?connect_error=). */
+  connect: (id: number) => api<{ url: string }>(`/integrations/${id}/connect`, { method: 'POST', notify: false }),
 };
 
 /** A grid sent to a Google Sheet (backend: sheet_syncs, App\Support\SheetSyncs). */

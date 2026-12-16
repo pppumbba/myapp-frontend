@@ -29,7 +29,7 @@ import {
   GridColumnsPanel,
   GridStylesPanel,
   GridDrilldownPanel,
-  GridFilterLayoutPanel,
+  FormCanvaPanel, FormEBarimtPanel, FormPaymentPanel, GridFilterLayoutPanel,
   GridWidgetViewsPanel,
   MatrixDesigner,
   ReportDesigner,
@@ -411,6 +411,9 @@ function sectionsFor(
     add('filters', 'Filters', <GridFilterLayoutPanel meta={meta} />);
   }
   if (code === 'form') add('form', 'Layout and buttons', <FormSettingsPanel meta={meta} options={options} />);
+  if (code === 'form') add('payments', 'Payments', <FormPaymentPanel meta={meta} />);
+  if (code === 'form') add('ebarimt', 'E-barimt', <FormEBarimtPanel meta={meta} />);
+  if (code === 'form') add('canva', 'Canva template', <FormCanvaPanel meta={meta} />);
   // A line form (a detail's lines) can show its lines as widgets, as a grid its rows.
   if (code === 'form') add('widget_views', 'Widget views', <GridWidgetViewsPanel meta={meta} />);
   if (code === 'tabs') add('tab-style', 'Tab style', <TabsSettingsPanel meta={meta} />);

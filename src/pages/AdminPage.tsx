@@ -13,6 +13,7 @@ import { Input } from '@/components/base/input/input';
 import { LanguagesCard } from './LanguagesCard';
 import { IntegrationsCard } from './IntegrationsCard';
 import { BankCard } from './BankCard';
+import { ExchangeRatesCard } from './ExchangeRatesCard';
 import { InvitesCard } from './InvitesCard';
 import { RoleLines } from '../components/RoleLines';
 import { LIST_HEIGHT } from './AccessListPages';
@@ -120,6 +121,15 @@ export function AdminBankPage() {
   return (
     <AdminScreen title={t('Bank')} subtitle={t('Statements read from your banks every morning, and incoming money matched to what it pays.')}>
       <BankCard />
+    </AdminScreen>
+  );
+}
+
+/** Exchange rates (/admin/exchange-rates): Mongolbank's daily rates, and rates typed by hand. */
+export function AdminExchangeRatesPage() {
+  return (
+    <AdminScreen title={t('Exchange rates')} subtitle={t('MNT per unit: Mongolbank’s official rates, read every day, and rates typed by hand.')}>
+      <ExchangeRatesCard />
     </AdminScreen>
   );
 }

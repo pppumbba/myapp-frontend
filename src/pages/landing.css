@@ -1,0 +1,253 @@
+/* Hallmark · shape: product page (Stage hero, Switcher, Rows, Split, Statement, Band) · genre: modern-minimal · theme: brand (the app's own tokens, theme.css + tokens.css) · job: sign up, Create account in the nav, the hero and the close · hero: Stage · nav: edge-aligned, the wordmark and two actions · footer: mast, the mark and wordmark over three links · signature: the real asset register, captured from the running app · material: real screens of the app, no numbers, quotes or logos · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: P, the argument is plain (settings, not code); kept it plain and let the real screens carry it instead of adding claims */
+/* Hallmark · waive 26b · the page has only links and buttons that never disable · the landing links go to sign in and create account, nothing on this page can be disabled */
+
+/* The page's spacing and measures; colours and faces come from the app's tokens. */
+.landing {
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+  --section-gap-s: 7.5rem;
+  --section-gap: 9rem;
+  --section-gap-l: 11rem;
+  --container: 90rem;
+  --gutter: clamp(1.25rem, 4.5vw, 4rem);
+  --gap-columns: 2rem;
+  --shot-radius: var(--radius-2xl);
+  --text-display-landing: clamp(2.75rem, 1.6rem + 3.4vw, 4.75rem);
+  --text-display-s-landing: clamp(2.25rem, 1.4rem + 2.6vw, 3.75rem);
+  --text-section-landing: clamp(2rem, 1.4rem + 1.8vw, 3.25rem);
+  --text-wordmark: clamp(2.5rem, 1.5rem + 3vw, 4.5rem);
+
+  min-height: 100dvh;
+}
+
+.landing-container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.landing-display,
+.landing-display-s,
+.landing-section-head,
+.landing-wordmark {
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.landing-display {
+  font-size: var(--text-display-landing);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+}
+
+.landing-display-s {
+  font-size: var(--text-display-s-landing);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  max-width: 22ch;
+}
+
+.landing-section-head {
+  font-size: var(--text-section-landing);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.landing-wordmark {
+  font-size: var(--text-wordmark);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* The hero: text on five columns, the screen on seven, filling the first screen under the nav. */
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: var(--space-3xl);
+  min-height: min(calc(100dvh - 4.5rem), 56rem);
+  padding-block: var(--space-xl) var(--space-3xl);
+}
+
+/* A real screenshot, framed in the app's own surface: no drawn browser chrome. */
+.landing-shot {
+  margin: 0;
+  min-width: 0;
+}
+
+.landing-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--shot-radius);
+  background: var(--color-bg-secondary);
+  box-shadow:
+    0 0 0 1px var(--color-border-secondary),
+    var(--shadow-lg);
+}
+
+/* The hero's screen bleeds off the right edge, kept from its top left (sidebar, filters, grid). */
+.landing-hero-shot {
+  margin-inline-end: calc(-1 * var(--gutter));
+}
+
+.landing-hero-shot img {
+  height: min(72dvh, 40rem);
+  object-fit: cover;
+  object-position: left top;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* A screen cropped to its top left, so its table reads at a larger scale. */
+.landing-crop img {
+  height: min(60dvh, 32rem);
+  object-fit: cover;
+  object-position: left top;
+}
+
+.landing-caption {
+  margin-top: var(--space-md);
+  font-size: var(--text-sm);
+  color: var(--color-text-tertiary);
+}
+
+.landing-section {
+  padding-block: var(--section-gap-s) var(--section-gap);
+}
+
+/* The switcher's head: the head on the left, its line beside it on the right, baselines aligned. */
+.landing-split-head {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  align-items: end;
+  gap: var(--gap-columns);
+}
+
+/* A change of paper: the connections and the close. */
+.landing-band {
+  padding-block: var(--section-gap-s);
+}
+
+.landing-rows-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--space-3xl);
+  align-items: start;
+}
+
+.landing-rows {
+  margin: 0;
+}
+
+.landing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  gap: var(--gap-columns);
+  padding-block: var(--space-xl);
+  border-top: 1px solid var(--color-border-primary);
+}
+
+.landing-row:last-child {
+  border-bottom: 1px solid var(--color-border-primary);
+}
+
+.landing-row dd {
+  margin: 0;
+}
+
+.landing-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: var(--space-3xl);
+  padding-block: var(--section-gap) var(--section-gap-s);
+}
+
+.landing-statement {
+  padding-block: var(--section-gap-s) var(--section-gap-l);
+}
+
+.landing-close-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  align-items: end;
+  gap: var(--space-2xl);
+}
+
+.landing-footer {
+  display: grid;
+  gap: var(--space-xl);
+  padding-block: var(--space-3xl) var(--space-2xl);
+}
+
+.landing-link {
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-sm);
+  transition: color var(--dur-micro) ease-out;
+}
+
+.landing-link:hover {
+  color: var(--color-text-primary);
+}
+
+.landing-link:active {
+  color: var(--color-text-primary);
+  opacity: 0.8;
+}
+
+.landing-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+  transition-duration: 0s;
+}
+
+@media (max-width: 60rem) {
+  .landing-hero,
+  .landing-split-head,
+  .landing-rows-grid,
+  .landing-row,
+  .landing-split,
+  .landing-close-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-hero {
+    min-height: 0;
+    gap: var(--space-xl);
+    padding-block: var(--space-2xl) var(--space-3xl);
+  }
+
+  .landing-row {
+    gap: var(--space-sm);
+    padding-block: var(--space-lg);
+  }
+
+  /* Text before its picture when stacked. */
+  .landing-split > figure {
+    order: 2;
+  }
+
+  .landing-section,
+  .landing-split {
+    padding-block: var(--space-3xl);
+  }
+
+  .landing-band,
+  .landing-statement {
+    padding-block: var(--space-3xl);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-link {
+    transition: none;
+  }
+}
