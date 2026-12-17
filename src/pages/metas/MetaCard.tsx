@@ -229,3 +229,44 @@ export function MetaRow({ meta, onMenu, starred = false, onStar, note }: CardPro
     </article>
   );
 }
+
+/**
+ * A card still to come, drawn like one (MetaCard): the same card with its type icon, name, code,
+ * a description and a tag as pulsing bones. The cards take these places a row at a time (useRowReveal). Every meta list uses it.
+ */
+export function MetaCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex aspect-[4/3] flex-col gap-2.5 rounded-xl bg-primary p-3.5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-safe:[&_.bone]:animate-pulse">
+      <div className="flex items-center gap-2.5">
+        <div className="bone size-8 shrink-0 rounded-lg bg-tertiary" />
+        {/* The name's and code's line heights (text-sm, text-xs), so the rows sit where a card's do. */}
+        <div className="min-w-0 flex-1">
+          <div className="flex h-5 items-center">
+            <div className="bone h-3.5 w-3/4 rounded bg-tertiary" />
+          </div>
+          <div className="flex h-4 items-center">
+            <div className="bone h-2.5 w-1/2 rounded bg-tertiary" />
+          </div>
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <div className="bone h-2.5 w-full rounded bg-tertiary" />
+        <div className="bone h-2.5 w-2/3 rounded bg-tertiary" />
+      </div>
+      <div className="bone h-5 w-14 rounded-full bg-tertiary" />
+    </div>
+  );
+}
+
+/** A list row still to come, drawn like one (MetaRow): type icon, name and code as pulsing bones. */
+export function MetaRowSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex items-center gap-4 px-4 py-3 motion-safe:[&_.bone]:animate-pulse">
+      <div className="bone size-10 shrink-0 rounded-lg bg-tertiary" />
+      <div className="flex-1 space-y-2">
+        <div className="bone h-4 w-1/3 rounded bg-tertiary" />
+        <div className="bone h-3 w-1/5 rounded bg-tertiary" />
+      </div>
+    </div>
+  );
+}

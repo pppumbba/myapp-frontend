@@ -18,6 +18,8 @@ export interface IntegrationField {
 export interface IntegrationProvider {
   key: string;
   kind: 'chat' | 'sms' | 'email' | 'sheets' | 'ai' | 'bank' | 'payment' | 'receipt' | 'inbox' | 'design';
+  /** Integrations of one group take turns (the first switched on is used): its kind's, or a Mongolian operator's own. */
+  group: string;
   label: string;
   description: string;
   fields: IntegrationField[];

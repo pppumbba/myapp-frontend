@@ -7,6 +7,7 @@ import { cx } from '@/utils/cx';
 import type { MetaDef } from './definitions';
 import { t } from '@/i18n';
 
+import { SkeletonTable } from '@/components/Skeletons';
 /**
  * A query meta opened on its own: its :parameters to fill in and the rows it reads (the
  * first QueryDesignController::RUN_ROWS). Grids that read it page and filter them instead.
@@ -64,7 +65,7 @@ export function QueryView({ def, defaults }: { def: MetaDef; defaults?: Record<s
         </form>
       )}
       {error && <Alert>{error}</Alert>}
-      {!run && busy ? <div aria-busy="true" className="h-48 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" /> : <ResultTable run={run} />}
+      {!run && busy ? <SkeletonTable rows={4} card={false} /> : <ResultTable run={run} />}
     </section>
   );
 }

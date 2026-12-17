@@ -11,6 +11,7 @@ import { primaryKey, rowLabel, title, type MetaDef } from './definitions';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonPage } from '@/components/Skeletons';
 /**
  * A report meta: one record of its table as a PDF document, made by the server from the
  * report's designed layout (see DocumentDesigner), shown here to print or download.
@@ -75,7 +76,7 @@ export function ReportView({ def, recordId: given, autoPrint }: { def: MetaDef; 
           <p className="mt-1 text-sm text-tertiary">{t('{name} shows here once you choose which one.', { name: heading })}</p>
         </div>
       ) : !url ? (
-        !error && <div className="mx-auto h-[28rem] max-w-[52rem]" aria-busy="true" />
+        !error && <SkeletonPage className="mx-auto h-[28rem] max-w-[52rem]" />
       ) : (
         <iframe
           ref={frame}

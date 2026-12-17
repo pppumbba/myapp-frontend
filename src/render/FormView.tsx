@@ -23,6 +23,7 @@ import { DatePicker } from '../components/DatePicker';
 import { TimePicker } from '../components/TimePicker';
 import { limitsOf } from './dateLimits';
 import { Input } from '@/components/base/input/input';
+import { DecimalInput } from '@/components/DecimalInput';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { formatNumber } from './Cell';
@@ -36,6 +37,7 @@ import { LookupCriteriaProvider, type LookupCriteria } from './lookupCriteria';
 import { lineChanges, runScript, scriptChanges, scriptsOf, usesClicks, type ScriptContext, type ScriptEvent, type ScriptKind, type ScriptState } from './formScript';
 import { LookupField } from './LookupField';
 import { FileField } from './FileField';
+import { MapField } from './MapField';
 import { DocumentCard, DocumentEditor } from './DocumentEditor';
 import type { MetaDef } from './definitions';
 import { isFileParam } from '../lib/contentApi';
@@ -53,7 +55,7 @@ import { FORM_GRID, formSpan } from './fieldWidth';
 
 /** A field's place in the form grid: its width (json_config.width), else the whole row when its type needs it. */
 const span = (f: MetaParam) =>
-  formSpan(f, f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || isFileParam(f));
+  formSpan(f, f.render_type === 'textarea' || f.data_type === 'text' || f.data_type === 'boolean' || f.data_type === 'document' || f.data_type === 'map' || isFileParam(f));
 
 const pulse = 'animate-pulse motion-reduce:animate-none';
 
@@ -62,9 +64,9 @@ const pulse = 'animate-pulse motion-reduce:animate-none';
  * that), so the modal doesn't jump when the form arrives.
  */
 function FormSkeleton({ fields, details }: { fields: MetaParam[]; details: number }) {
-  const slots: (MetaParam | null)[] = fields.length ? fields.slice(0, 12) : [null, null, null, null];
+  const slots: (MetaParam | null)[] = fields.length ? fields.slice(0, 12) : Array<null>(8).fill(null);
   return (
-    <div className="space-y-5" aria-busy="true" aria-label={t('Loading')}>
+    <div className="space-y-5" aria-busy="true" data-skeleton="" aria-label={t('Loading')}>
       <div className={`grid gap-x-4 gap-y-4 ${FORM_GRID}`}>
         {slots.map((f, i) => (
           <div key={f?.field_path ?? i} className={f ? span(f) : 'sm:col-span-2'}>
@@ -1037,8 +1039,17 @@ function Field({
     return <TimePicker {...common} value={String(value)} {...limits} onChange={onChange} />;
   }
 
+  if (f.data_type === 'map') {
+    return <MapField label={label} value={String(value)} error={error} isRequired={common.isRequired} isDisabled={isDisabled} popup={f.json_config?.map_popup === true} onChange={onChange} />;
+  }
+
   if (f.render_type === 'textarea' || f.data_type === 'text') {
     return <TextArea {...common} rows={3} value={String(value)} {...typing} />;
+  }
+
+  // A decimal is written 213,265,215.00 (components/DecimalInput); the value stays a plain number.
+  if (f.data_type === 'decimal') {
+    return <DecimalInput {...common} value={String(value ?? '')} {...typing} onKeyDown={onBlurOnly ? (e) => e.key === 'Enter' && onCommit?.() : undefined} />;
   }
 
   const type = f.data_type === 'integer' || f.data_type === 'decimal' ? 'number' : f.render_type === 'email' ? 'email' : 'text';

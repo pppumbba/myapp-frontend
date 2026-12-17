@@ -9,6 +9,7 @@ import { FormView } from './FormView';
 import { palette } from './palette';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 /** A status as a coloured pill; "No status" for a record that hasn't started. */
 export function StatusBadge({ status }: { status?: WfmStatus | null }) {
   const swatch = palette[(status?.color ?? 'gray') as keyof typeof palette] ?? palette.gray;
@@ -111,7 +112,7 @@ export function StatusDialog({
       <div className="modal-scroll space-y-5">
       {error && <Alert>{error}</Alert>}
       {!state ? (
-        !error && <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        !error && <SkeletonList rows={4} card={false} />
       ) : (
         <>
           <div className="flex items-center gap-2 text-sm text-tertiary">

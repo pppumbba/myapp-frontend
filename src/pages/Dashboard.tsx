@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../lib/metaApi';
-import { AppTile } from '../components/AppTile';
-import { Bone, useRowReveal } from '../components/RowReveal';
+import { AppTile, AppTileSkeleton } from '../components/AppTile';
+import { useRowReveal } from '../components/RowReveal';
 import { HomeLayout } from '../components/HomeHeader';
 import { Plus } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
@@ -47,7 +47,7 @@ export default function Dashboard() {
   const firstName = (user?.name ?? '').split(' ')[0];
   const apps = metas.filter((m) => m.type?.code === 'app');
   // Loaded: Your apps arrive a row at a time (components/RowReveal).
-  const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(apps.slice(0, 6), { ready: loaded });
+  const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(apps.slice(0, 8), { ready: loaded });
 
   // Home has no sidebar: its own bar across the top, then the page.
   return (
@@ -58,29 +58,25 @@ export default function Dashboard() {
             {greeting()}
             {firstName ? `, ${firstName}` : ''}
           </h1>
-          <p className="mt-1.5 text-md text-brand-200">{loaded && apps.length > 0 ? t('You have {count} apps.', { count: apps.length }) : t('You have no apps yet.')}</p>
         </div>
       </section>
 
       {apps.length > 0 && (
         <section className="mb-7" aria-labelledby="apps-heading">
           <div className="mb-3 flex items-end justify-between gap-3">
-            <div>
-              <h2 id="apps-heading" className="text-md font-semibold text-primary">
-                {t('Your apps')}
-              </h2>
-              <p className="text-sm text-tertiary">{t('Open an app to use it the way its users will.')}</p>
-            </div>
+            <h2 id="apps-heading" className="text-md font-semibold text-primary">
+              {t('Your apps')}
+            </h2>
             <Link to="/apps" className="shrink-0 text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover">
               {t('See all apps')}
             </Link>
           </div>
-          <div ref={revealRef} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ${revealClass}`}>
+          <div ref={revealRef} className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${revealClass}`}>
             {drawn.map((a) => (
               <AppTile key={a.id} app={a} />
             ))}
             {Array.from({ length: waiting }, (_, i) => (
-              <Bone key={`bone-${i}`} className="h-44" />
+              <AppTileSkeleton key={`bone-${i}`} />
             ))}
           </div>
         </section>

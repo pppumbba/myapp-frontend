@@ -17,8 +17,13 @@ const KEEP_VISIBLE = 80;
 /** Longest the skeleton stands in before the content shows anyway (its own placeholders, then). */
 const MAX_WAIT = 8000;
 
+/** Placeholders a modal waits for: loading (aria-busy) and not already drawn like their content (data-skeleton). */
+const WAITING = '[aria-busy="true"]:not([data-skeleton])';
+
 /**
- * Whether a modal's body has loaded: nothing in it is a loading placeholder (aria-busy) any more.
+ * Whether a modal's body has loaded: nothing in it is a loading placeholder (aria-busy) any more,
+ * except skeletons shaped like their content (data-skeleton: components/Skeletons, a form's
+ * fields, a grid's rows), which show as they are instead of the modal's generic bones.
  * Once loaded it stays so, so a later refetch in a grid never brings the skeleton back. Until
  * then ModalLoading shows bones over the content; one that had to wait fades its content in.
  */
@@ -28,8 +33,8 @@ export function useModalLoaded(body: HTMLElement | null) {
   const [waited, setWaited] = useState(false);
   useLayoutEffect(() => {
     if (!body || loaded) return;
-    const check = () => !body.querySelector('[aria-busy="true"]') && setLoaded(true);
-    if (body.querySelector('[aria-busy="true"]')) setWaited(true);
+    const check = () => !body.querySelector(WAITING) && setLoaded(true);
+    if (body.querySelector(WAITING)) setWaited(true);
     check();
     const observer = new MutationObserver(check);
     observer.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-busy'] });
@@ -343,9 +348,14 @@ export function Drawer({
       >
         <AriaDialog aria-label={title || t('Loading')} className="flex h-full flex-col outline-hidden">
           <header className="relative shrink-0 border-b border-secondary px-4 py-3 pr-14 sm:px-6">
-            <Heading slot="title" className="text-lg font-semibold text-primary">
-              {title}
-            </Heading>
+            {title ? (
+              <Heading slot="title" className="text-lg font-semibold text-primary">
+                {title}
+              </Heading>
+            ) : (
+              // A title still to come (as in Modal): a bone where it will be.
+              <div className="bone my-1 h-5 w-48 rounded bg-quaternary motion-safe:animate-pulse" role="presentation" />
+            )}
             {description && <p className="mt-0.5 text-sm text-tertiary">{description}</p>}
             {header}
             <CloseButton onPress={close} slot={null} className="absolute top-2.5 right-3" />

@@ -26,6 +26,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { accessApi, type Role, type StatusPermission } from '../../lib/accessApi';
 import { RoleLines } from '../../components/RoleLines';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 const NODE_W = 176;
 const NODE_H = 56;
 const START = 40;
@@ -500,7 +501,7 @@ export function WorkflowDesigner({
     return s;
   }
 
-  if (loading) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
+  if (loading) return <SkeletonCanvas className="h-96" />;
 
   const forms = options.filter((o) => o.type === 'form');
   const statusName = (id: number | null) => (id ? (statuses.find((s) => s.id === id)?.name ?? `#${id}`) : 'Start');

@@ -20,6 +20,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { NarrowSettings } from './SettingRow';
 import { usePendingSave } from './PendingSaves';
 
+import { SkeletonChart } from '@/components/Skeletons';
 const types: { id: ChartType; label: string; icon: FC<{ className?: string }> }[] = [
   { id: 'column', label: 'Columns', icon: BarChart01 },
   { id: 'bar', label: 'Bars', icon: AlignLeft },
@@ -157,7 +158,7 @@ export function ChartDesigner({ meta, options, onSaved }: { meta: Meta; options:
             </Group>
 
             {!columns ? (
-              <div aria-busy="true" className="h-60 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+              <SkeletonChart className="h-60" />
             ) : (
               <>
                 {type !== 'kpi' && (

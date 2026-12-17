@@ -9,6 +9,7 @@ import { changeText, DailyBars } from './SiteCharts';
 import { DeskCard } from './SiteDeskParts';
 import { t } from '@/i18n';
 
+import { SkeletonChart } from '@/components/Skeletons';
 /** Page views across every website: by day, by site, and the busiest pages. */
 export default function SiteVisitsPage() {
   const [days, setDays] = useState(30);
@@ -40,7 +41,7 @@ export default function SiteVisitsPage() {
         </div>
       )}
       {!data ? (
-        !error && <div className="h-72 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" aria-busy="true" />
+        !error && <SkeletonChart card className="h-72" />
       ) : (
         <div className="space-y-6">
           <div className="rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary">

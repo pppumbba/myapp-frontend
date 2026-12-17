@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
+import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, Circle, MarkerPin01, Columns03, Edit01, EyeOff, FilterLines, Folder, Paperclip, PenTool01, Plus, SearchLg, Trash01, UploadCloud02, XClose, Zap } from '@untitledui/icons';
 import { cx } from '@/utils/cx';
 import { pointOf, type MenuPoint } from '../../components/ContextMenu';
 import { MENU_ICONS } from '../../render/AppView';
@@ -300,6 +300,10 @@ export function StudioCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: Stu
       return <MenuCanvas ctx={ctx} nodes={nodes} title={title} />;
     case 'datagrid':
       return <GridCanvas ctx={ctx} nodes={nodes} title={title} />;
+    case 'map':
+    case 'calendar':
+    case 'gantt':
+      return <GridCanvas ctx={ctx} nodes={nodes} title={title} sketch={ctx.mode} />;
     case 'form':
       return <FormCanvas ctx={ctx} nodes={nodes} title={title} />;
     case 'tabs':
@@ -371,6 +375,8 @@ function sample(p: ParamNode, row: number): ReactNode {
       return `2026-10-${String(10 + row).padStart(2, '0')} 09:30`;
     case 'time':
       return `${String(9 + row).padStart(2, '0')}:30`;
+    case 'map':
+      return `47.91${row}87, 106.91${row}77`;
     case 'boolean':
       return <CheckSquare className={cx('size-4', row % 2 ? 'text-fg-quaternary' : 'text-fg-brand-primary')} />;
     case 'subgrid':
@@ -404,7 +410,8 @@ function ButtonChip({ a, ctx }: { a: ActionNode; ctx: CanvasCtx }) {
   );
 }
 
-function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]; title: string }) {
+/** A grid; or a map, calendar or gantt (sketch): the same toolbar and columns, with a sketch of how it shows records above them. */
+function GridCanvas({ ctx, nodes, title, sketch }: { ctx: CanvasCtx; nodes: StudioNode[]; title: string; sketch?: 'map' | 'calendar' | 'gantt' }) {
   const columns = paramsOf(nodes);
   const buttons = actionsOf(nodes);
   // The width of the column whose edge is being dragged, shown before it is kept.
@@ -422,6 +429,9 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
             {!buttons.length && !ctx.noButtons && <span className="rounded-lg border border-dashed border-primary px-3 py-1.5 text-xs text-quaternary">{t('Drop buttons or forms here')}</span>}
           </div>
         </div>
+        {sketch === 'map' && <MapSketch hasPlace={columns.some((c) => c.values.data_type === 'map')} />}
+        {sketch === 'calendar' && <CalendarSketch hasDate={columns.some((c) => c.values.data_type === 'date' || c.values.data_type === 'datetime')} />}
+        {sketch === 'gantt' && <GanttSketch dates={columns.filter((c) => c.values.data_type === 'date' || c.values.data_type === 'datetime').length} />}
         <div className="flex overflow-x-auto p-3">
           {columns.map((c) => {
             const saved = Number.parseInt(String(c.values.column_width ?? ''), 10);
@@ -465,6 +475,76 @@ function GridCanvas({ ctx, nodes, title }: { ctx: CanvasCtx; nodes: StudioNode[]
   );
 }
 
+/** A map screen's stand-in for its map: soft land and roads with a few pins; a note when no field holds the place yet. */
+function MapSketch({ hasPlace }: { hasPlace: boolean }) {
+  const pins = [
+    [22, 38],
+    [47, 62],
+    [63, 30],
+    [80, 55],
+  ];
+  return (
+    <div className="relative mx-3 mt-3 h-56 overflow-hidden rounded-lg bg-secondary" aria-hidden="true">
+      <svg className="absolute inset-0 size-full text-quaternary opacity-40" preserveAspectRatio="none" viewBox="0 0 100 100">
+        <path d="M0 70 C20 60 35 80 55 65 S85 50 100 58" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M30 0 C34 30 26 55 38 100" fill="none" stroke="currentColor" strokeWidth="0.8" />
+        <path d="M72 0 C66 25 78 60 70 100" fill="none" stroke="currentColor" strokeWidth="0.8" />
+      </svg>
+      {pins.map(([x, y]) => (
+        <MarkerPin01 key={`${x}-${y}`} className="absolute size-6 -translate-x-1/2 -translate-y-full text-fg-brand-primary" style={{ left: `${x}%`, top: `${y}%` }} />
+      ))}
+      {!hasPlace && <SketchNote text={t('Drop a Map field below: it places the pins.')} />}
+    </div>
+  );
+}
+
+/** A note over a sketch when the fields it needs aren't there yet. */
+const SketchNote = ({ text }: { text: string }) => (
+  <p className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-md bg-primary px-2.5 py-1 text-xs text-tertiary shadow-xs">{text}</p>
+);
+
+/** A calendar screen's stand-in: a month of days with a few events. */
+function CalendarSketch({ hasDate }: { hasDate: boolean }) {
+  const events: Record<number, string> = { 3: 'bg-brand-solid', 9: 'bg-utility-green-500', 10: 'bg-utility-green-500', 16: 'bg-utility-orange-500', 24: 'bg-brand-solid' };
+  return (
+    <div className="relative mx-3 mt-3 overflow-hidden rounded-lg bg-secondary p-2" aria-hidden="true">
+      <div className="grid grid-cols-7 gap-1">
+        {Array.from({ length: 35 }, (_, i) => (
+          <div key={i} className="h-9 rounded bg-primary p-1">
+            <span className="block text-[9px] leading-none text-quaternary">{(i % 31) + 1}</span>
+            {events[i] && <span className={cx('mt-1 block h-1.5 rounded-full', events[i])} />}
+          </div>
+        ))}
+      </div>
+      {!hasDate && <SketchNote text={t('Drop a Date or Date & time field below: it places the events.')} />}
+    </div>
+  );
+}
+
+/** A gantt screen's stand-in: rows of bars along a timeline. */
+function GanttSketch({ dates }: { dates: number }) {
+  const bars = [
+    [4, 30, 'bg-brand-solid'],
+    [22, 28, 'bg-utility-green-500'],
+    [40, 35, 'bg-utility-orange-500'],
+    [58, 30, 'bg-brand-solid'],
+    [70, 22, 'bg-utility-green-500'],
+  ] as const;
+  return (
+    <div className="relative mx-3 mt-3 h-44 overflow-hidden rounded-lg bg-secondary px-3 py-3" aria-hidden="true">
+      <div className="absolute inset-y-0 left-1/3 border-l border-dashed border-primary" />
+      <div className="space-y-2.5">
+        {bars.map(([left, width, color]) => (
+          <div key={left} className="relative h-4">
+            <span className={cx('absolute inset-y-0 rounded-full', color)} style={{ left: `${left}%`, width: `${width}%` }} />
+          </div>
+        ))}
+      </div>
+      {dates < 2 && <SketchNote text={t('Drop two Date fields below: each bar\'s start and end.')} />}
+    </div>
+  );
+}
+
 // ---- Form: fields in two columns, drawn by type. ----
 
 /** The narrowest a grid column can be dragged to on the canvas, in px. */
@@ -473,7 +553,7 @@ const MIN_COLUMN = 60;
 /** What a form field's width is called while its edge is dragged. */
 const WIDTH_NAMES: Record<FieldWidth, string> = { small: 'Small', quarter: 'Quarter', half: 'Half', full: 'Full' };
 
-const WIDE = ['text', 'detail', 'subgrid', 'multifile', 'signature', 'document'];
+const WIDE = ['text', 'detail', 'subgrid', 'multifile', 'signature', 'document', 'map'];
 
 /** A field's place in the form grid: its width (json_config.width), else the whole row when its type needs it. */
 function fieldSpan(v: { data_type?: string | null; json_config?: unknown }): string {
@@ -499,6 +579,8 @@ function FieldMock({ p, ctx }: { p: ParamNode; ctx: CanvasCtx }) {
       return <div className={box}><Calendar className="size-4 text-fg-quaternary" />{v.data_type === 'date' ? 'yyyy-mm-dd' : 'yyyy-mm-dd hh:mm'}</div>;
     case 'time':
       return <div className={box}><Clock className="size-4 text-fg-quaternary" />hh:mm</div>;
+    case 'map':
+      return <div className={cx(box, 'h-32 justify-center bg-secondary')}><MarkerPin01 className="size-4" />{t('Map: click to drop a pin')}</div>;
     case 'singlefile':
     case 'multifile':
       return <div className={cx(box, 'h-16 justify-center border-dashed')}><UploadCloud02 className="size-4" />{t('Drop files or browse')}</div>;

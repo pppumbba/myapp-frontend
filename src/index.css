@@ -118,6 +118,23 @@ body::-webkit-scrollbar-track {
 .grid-scroll > *::-webkit-scrollbar-track:horizontal {
   margin-left: var(--frozen-width, 0px);
 }
+/* A datagrid's toolbar and pager (GridView marks them .grid-controls): buttons, the search and the page fields
+   have no outline, a soft shadow instead; a field still shows its focus ring while typed in. Dark mode: a faint
+   light glow, as the app's cards have (a dark shadow can't be seen there). */
+.grid-controls :is(button, .group\/input) {
+  --tw-shadow: 0 1px 3px 0 rgb(10 13 18 / 0.1), 0 1px 2px -1px rgb(10 13 18 / 0.08);
+}
+.dark-mode .grid-controls :is(button, .group\/input),
+.dark-mode.grid-controls :is(button, .group\/input) {
+  --tw-shadow: 0 2px 8px -2px rgb(255 255 255 / 0.1);
+}
+.grid-controls :is(button, .group\/input):not(:focus-within) {
+  --tw-ring-color: transparent;
+}
+/* Its up-and-down scrollbar starts under the sticky header row (GridView sets --head-height). */
+.grid-scroll > *::-webkit-scrollbar-track:vertical {
+  margin-top: var(--head-height, 0px);
+}
 *::-webkit-scrollbar-track {
   background: transparent;
 }
@@ -534,4 +551,30 @@ body::-webkit-scrollbar-track {
   .page-tools-row:not(:has(> :not([data-phone-hidden], :empty))) {
     display: none;
   }
+}
+
+/* The map field's pin (render/MapField): a brand drop with a white dot, its tip on the place. */
+.map-field-pin {
+  background: none;
+  border: none;
+}
+.map-field-pin span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% 50% 50% 0;
+  position: relative;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+}
+/* Brand-coloured unless a swatch class (a map meta's colour field, render/palette) colours it. */
+.map-field-pin span:not([class]) {
+  background: var(--color-brand-600, #2563eb);
+}
+.map-field-pin span::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #fff;
 }

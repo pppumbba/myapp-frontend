@@ -1,50 +1,68 @@
-import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Edit01 } from '@untitledui/icons';
+import { Link, useNavigate } from 'react-router-dom';
+import { Edit01 } from '@untitledui/icons';
 import type { Meta } from '../lib/metaApi';
 import { appHref, appLinkOf } from '../lib/appLink';
-import { Button } from '@/components/base/buttons/button';
+import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { AppImage } from './AppArt';
-import { IconAction } from './ui';
 import { t } from '@/i18n';
 
 /**
- * One app as a card: its picture as the cover, then its icon, name and description, with Open
- * (and optionally Edit in the builder). json_config.show_cover / show_icon false turn the cover
- * off, or show its first letter on a plain square instead of the picture.
+ * An app tile while apps load: the same card, its cover, name and description as pulsing bones,
+ * so the real tiles take their places without the page shifting.
+ */
+export function AppTileSkeleton() {
+  return (
+    <div aria-hidden="true" className="rounded-2xl bg-primary p-4 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
+      <div className="animate-pulse motion-reduce:animate-none">
+        <div className="aspect-[2/1] w-full rounded-xl bg-tertiary" />
+        <div className="px-1 pt-4 pb-0.5">
+          {/* The name's and description's line heights (text-md, text-sm), so the tile is as tall as a real one. */}
+          <div className="flex h-6 items-center">
+            <div className="h-4 w-2/3 rounded-md bg-tertiary" />
+          </div>
+          <div className="mt-0.5 flex h-5 items-center">
+            <div className="h-3 w-1/2 rounded-md bg-tertiary" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One app as a card with its cover as a card inside it, its name and description under the
+ * cover. The whole card opens the app (the name is the link, stretched over the card);
+ * showEdit adds Edit in the builder in the corner.
  */
 export function AppTile({ app, showEdit = false }: { app: Meta; showEdit?: boolean }) {
   const navigate = useNavigate();
   const name = app.label_name || app.name;
   const items = app.params_count ?? 0;
-  const showCover = app.json_config?.show_cover !== false;
-  const showIcon = app.json_config?.show_icon !== false;
+  const about = app.description || appLinkOf(app) || (items === 1 ? t('1 menu item') : t('{count} menu items', { count: items }));
 
   return (
-    // On hover (or with focus inside, for the keyboard) it grows a little and lifts: a shadow, a white glow in dark mode.
-    // A click anywhere on it opens the app, as Open does (keyboard users have Open); its own buttons keep their action.
-    <div
-      onClick={(e) => {
-        if (!(e.target as HTMLElement).closest('button, a')) navigate(appHref(app));
-      }}
-      className="flex cursor-pointer flex-col overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary ring-inset transition-[scale,box-shadow] duration-500 ease-out hover:scale-[1.02] hover:shadow-xl focus-within:scale-[1.02] focus-within:shadow-xl dark:hover:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] dark:focus-within:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:focus-within:scale-100">
-      {showCover && <AppImage app={app} variant="cover" className="aspect-[16/7] w-full" />}
-      <div className="flex items-center gap-3 p-3">
-        {showIcon ? (
-          <AppImage app={app} variant="icon" className="size-9 shrink-0 rounded-lg ring-1 ring-black/5" />
-        ) : (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-solid text-sm font-semibold text-white" aria-hidden="true">
-            {name.charAt(0).toUpperCase()}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold break-words text-primary sm:truncate">{name}</p>
-          <p className="line-clamp-2 text-xs text-tertiary sm:line-clamp-1">{app.description || (appLinkOf(app) ? appLinkOf(app) : items === 1 ? t('1 menu item') : t('{count} menu items', { count: items }))}</p>
-        </div>
-        {showEdit && <IconAction icon={Edit01} label={t('Edit {name} in the builder', { name })} onPress={() => navigate(`/metas/${app.id}`)} />}
-        <Button color="secondary" size="sm" iconTrailing={ArrowRight} onPress={() => navigate(appHref(app))}>
-          {t('Open')}
-        </Button>
+    // No lines: a soft shadow (a white glow in dark mode). On hover or keyboard focus it grows a little and lifts.
+    <div className="group relative rounded-2xl bg-primary p-4 shadow-md transition-[scale,box-shadow] duration-500 ease-out focus-within:scale-[1.02] focus-within:shadow-xl hover:scale-[1.02] hover:shadow-xl dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:focus-within:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] dark:hover:shadow-[0_12px_32px_-8px_rgb(255_255_255/0.14)] motion-reduce:transition-none motion-reduce:focus-within:scale-100 motion-reduce:hover:scale-100">
+      {/* The cover: a card of its own inside the card. */}
+      <AppImage app={app} variant="cover" seed={`app-${app.id}`} className="aspect-[2/1] w-full rounded-xl" />
+      <div className="px-1 pt-4 pb-0.5">
+        <Link to={appHref(app)} className="block truncate text-md font-semibold text-primary outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring">
+          {name}
+        </Link>
+        <p className="mt-0.5 line-clamp-1 text-sm text-tertiary">{about}</p>
       </div>
+      {showEdit && (
+        // Above the stretched link, so it keeps its own action.
+        <ButtonUtility
+          size="xs"
+          color="secondary"
+          icon={Edit01}
+          tooltip={t('Edit {name} in the builder', { name })}
+          aria-label={t('Edit {name} in the builder', { name })}
+          onPress={() => navigate(`/metas/${app.id}`)}
+          className="absolute top-6 right-6 z-10"
+        />
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import type { DetailNode } from './definitions';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonList } from '@/components/Skeletons';
 /** Field labels of one level: the form's or a detail's line form, with the details below it. */
 interface Labels {
   fields: Map<string, string>;
@@ -65,7 +66,7 @@ export function RecordHistory({ metaId, recordId, params, tree, onClose }: { met
     <Modal title={t('History')} description={t('Every save of this record, newest first.')} onClose={onClose} size="lg">
       {error && <Alert>{error}</Alert>}
       {!entries ? (
-        <div aria-busy="true" className="h-32 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonList rows={3} card={false} />
       ) : !entries.length ? (
         <div className="py-6 text-center text-sm text-tertiary"><EmptyArt kind="clock" size="sm" className="mb-2" />{t('No changes have been logged for this record yet. The log starts when it is turned on for the form.')}</div>
       ) : (

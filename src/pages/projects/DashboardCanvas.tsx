@@ -15,6 +15,7 @@ import { Plus, XClose } from "@untitledui/icons";
 import { t } from "@/i18n";
 import { useDashboardDraft, type Card } from "./dashboardDraft";
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 type Size = { w: number; h: number };
 type Edge = "x" | "y" | "xy";
 
@@ -159,7 +160,7 @@ export function DashboardCanvas({
   if (!cards)
     return (
       <div className="p-6">
-        <div className="h-60 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonCanvas className="h-60" />
       </div>
     );
 

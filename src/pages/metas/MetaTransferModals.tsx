@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
 /** Metas to tick, with a search; ticked ones are highlighted. */
@@ -204,7 +205,7 @@ export function ImportMetasModal({
           </>
         )}
 
-        {file && !shown && !error && <div className="h-24 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />}
+        {file && !shown && !error && <SkeletonList rows={3} card={false} ring />}
         {shown && (
           <>
             <p className="text-sm font-medium text-secondary">{done ? t('Imported') : t('What will happen')}</p>

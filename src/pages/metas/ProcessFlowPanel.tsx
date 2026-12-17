@@ -16,6 +16,7 @@ import { t, tLabels } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 import { NarrowSettings } from './SettingRow';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 const OPS: { value: ConditionOp; label: string }[] = [
   { value: '=', label: 'is' },
   { value: '!=', label: 'is not' },
@@ -195,7 +196,7 @@ export function ProcessFlowPanel({
   }, [meta.id, missing]);
 
   if (error && !steps) return <Alert>{error}</Alert>;
-  if (!steps) return <div className="h-96 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
+  if (!steps) return <SkeletonCanvas className="h-96" />;
 
   const touch = () => {
     setDirty(true);
@@ -539,7 +540,7 @@ export function ProcessFlowPanel({
             </Tooltip>
           </h2>
           <p className={embedded ? 'sr-only' : 'mt-1 max-w-3xl text-sm text-tertiary'}>
-            {t('When {name} saves a new record, these forms save one too, these stage queries run and these gets read a record, in the same go. If any of them refuses, nothing is saved.', {
+            {t('When {name} saves a new record, or a new line is added on a form that uses {name} for its lines, these forms save one too, these stage queries run and these gets read a record, in the same go. If any of them refuses, nothing is saved.', {
               name: meta.name,
             })}
           </p>

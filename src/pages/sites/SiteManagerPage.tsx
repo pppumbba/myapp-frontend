@@ -55,6 +55,7 @@ import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 import { DesignPickButton } from '../../components/DesignPickerModal';
 
+import { SkeletonChart, SkeletonList, SkeletonSettings } from '@/components/Skeletons';
 type Tab = 'pages' | 'settings' | 'domains' | 'forms' | 'visits';
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
@@ -197,7 +198,7 @@ export default function SiteManagerPage() {
   if (!site || !settings) {
     return (
       <>
-        {error ? <Alert>{error}</Alert> : <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />}
+        {error ? <Alert>{error}</Alert> : <SkeletonList rows={4} />}
       </>
     );
   }
@@ -895,7 +896,7 @@ function FormsTab({ siteId }: { siteId: number }) {
   }, [siteId]);
 
   if (error) return <Alert>{error}</Alert>;
-  if (!forms) return <div className="h-32 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />;
+  if (!forms) return <SkeletonSettings rows={2} />;
   if (forms.length === 0) {
     return (
       <div className="max-w-2xl rounded-xl bg-primary p-6 text-sm text-tertiary ring-1 ring-secondary">
@@ -962,7 +963,7 @@ function VisitsTab({ siteId }: { siteId: number }) {
         <ButtonGroupItem id="90">{t('90 days')}</ButtonGroupItem>
       </ButtonGroup>
       {!stats ? (
-        <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <SkeletonChart card className="h-64" />
       ) : (
         <>
           <div className="rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary">

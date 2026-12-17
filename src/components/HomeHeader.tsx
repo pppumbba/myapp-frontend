@@ -23,7 +23,8 @@ export function HomeLayout({ children }: { children: ReactNode }) {
   );
 }
 
-const pill = 'flex items-center rounded-full bg-primary shadow-xs ring-1 ring-secondary';
+// No lines: the same soft shadow (light glow in dark mode) as the dashboard's date-range pill.
+const pill = 'flex items-center rounded-full bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]';
 
 /**
  * The home page's bar across the top, in place of the sidebar: the logo on the left, a search

@@ -1,5 +1,7 @@
 import { FileNames } from './FileField';
+import { coordsHref, parseCoords } from './MapField';
 import { useMemo } from 'react';
+import { MarkerPin01 } from '@untitledui/icons';
 import type { MetaParam } from '../lib/metaApi';
 import { Badge, BadgeWithDot } from '@/components/base/badges/badges';
 import { useLookup } from './definitions';
@@ -102,6 +104,17 @@ export function Cell({ param, value, lookup }: { param: MetaParam; value: unknow
       return <>{formatDateTime(String(value))}</>;
     case 'time':
       return <span className="tabular-nums">{formatTime(String(value))}</span>;
+    case 'map': {
+      // The place opens on OpenStreetMap; the click doesn't reach the row.
+      const at = parseCoords(value);
+      if (!at) return <>{String(value)}</>;
+      return (
+        <a href={coordsHref(at)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-brand-secondary tabular-nums hover:underline">
+          <MarkerPin01 className="size-3.5 shrink-0" aria-hidden="true" />
+          {at[0].toFixed(5)}, {at[1].toFixed(5)}
+        </a>
+      );
+    }
     case 'decimal':
       return <span className="tabular-nums">{formatNumber(value)}</span>;
     case 'integer':

@@ -18,6 +18,27 @@ export function clearDrawing(metaId: number) {
 export function seedDrawings(list: Record<string, unknown> | undefined) {
   for (const [id, d] of Object.entries(list ?? {})) drawings.set(Number(id), Promise.resolve(asDrawing(d)));
 }
+/**
+ * What a list needs to know of a drawn widget once its drawing has loaded: its frame's width,
+ * and whether the frame has its own hover, pressed or selected look. Null before, or for any other widget.
+ */
+export function useDrawingFrame(widget: Widget): { width: number; hasStates: boolean } | null {
+  const templateId = widget.renderer === 'drawing' ? widget.template_meta_id : null;
+  const [frame, setFrame] = useState<{ width: number; hasStates: boolean } | null>(null);
+  useEffect(() => {
+    if (!templateId) return setFrame(null);
+    let live = true;
+    loadDrawing(templateId).then(
+      (d) => live && setFrame({ width: d.w, hasStates: !!(d.hover || d.active || d.selected) }),
+      () => live && setFrame(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [templateId]);
+  return frame;
+}
+
 function loadDrawing(metaId: number): Promise<Drawing> {
   let p = drawings.get(metaId);
   if (!p) {
@@ -89,17 +110,26 @@ function stateRules(sel: string, st: ShapeState | undefined, kind: Shape['type']
   return (own.length ? `${sel}{${own.join(';')}}` : '') + (inner.length ? `${sel}>*{${inner.join(';')}}` : '');
 }
 
-/** The hover and pressed looks of the shapes (and their children), as CSS. */
-function statesCss(shapes: Shape[]): string {
+/**
+ * Whether the widget being drawn is the selected one (a grid's picked row drawn as cards):
+ * its frame then takes its selected look, and so do shapes that have one.
+ */
+export const DrawingSelectedContext = createContext(false);
+
+/** The hover, pressed and selected looks of the shapes (and their children), as CSS. frame: the frame's class. */
+function statesCss(shapes: Shape[], frame: string): string {
   let css = '';
   for (const s of shapes) {
-    if (s.hover || s.active) {
-      const c = `.${stateClass(s.id)}`;
-      css += `${c}{transition:background-color .15s,color .15s,opacity .15s,box-shadow .15s,border-color .15s;cursor:pointer}`;
-      css += stateRules(`${c}:hover`, s.hover, s.type, s.strokeWidth);
-      css += stateRules(`${c}:active`, s.active, s.type, s.strokeWidth);
+    const c = `.${stateClass(s.id)}`;
+    if (s.hover || s.active || s.selected) {
+      css += `${c}{transition:background-color .15s,color .15s,opacity .15s,box-shadow .15s,border-color .15s}`;
     }
-    if (s.children) css += statesCss(s.children);
+    if (s.hover || s.active) css += `${c}{cursor:pointer}`;
+    // Selected first, so hovering or pressing a selected card still shows those.
+    css += stateRules(`.${frame}[data-selected] ${c}`, s.selected, s.type, s.strokeWidth);
+    css += stateRules(`${c}:hover`, s.hover, s.type, s.strokeWidth);
+    css += stateRules(`${c}:active`, s.active, s.type, s.strokeWidth);
+    if (s.children) css += statesCss(s.children, frame);
   }
   return css;
 }
@@ -216,18 +246,22 @@ function InputBody({ shape: s }: { shape: Shape }) {
 /** The frame itself: its size, background, corners and shadow, holding the shapes. */
 export function DrawingFrame({ drawing, shapes, width, children, editing }: { drawing: Drawing; shapes: Shape[]; width?: number | string; children?: React.ReactNode; editing?: string | null }) {
   const frameClass = `dwf-${useId().replace(/[^\w-]/g, '_')}`;
-  // Hover and pressed looks are CSS (:hover, :active), over the inline styles.
+  const selected = useContext(DrawingSelectedContext);
+  // Hover, pressed and selected looks are CSS (:hover, :active, [data-selected]), over the inline styles.
   const states = useMemo(() => {
-    let css = statesCss(shapes);
-    if (drawing.hover || drawing.active) {
-      css += `.${frameClass}{transition:background-color .15s,opacity .15s,box-shadow .15s;cursor:pointer}`;
-      css += stateRules(`.${frameClass}:hover`, drawing.hover, 'drawing') + stateRules(`.${frameClass}:active`, drawing.active, 'drawing');
+    let css = statesCss(shapes, frameClass);
+    if (drawing.hover || drawing.active || drawing.selected) {
+      css += `.${frameClass}{transition:background-color .15s,opacity .15s,box-shadow .15s}`;
     }
+    if (drawing.hover || drawing.active) css += `.${frameClass}{cursor:pointer}`;
+    css += stateRules(`.${frameClass}[data-selected]`, drawing.selected, 'drawing');
+    css += stateRules(`.${frameClass}:hover`, drawing.hover, 'drawing') + stateRules(`.${frameClass}:active`, drawing.active, 'drawing');
     return css;
-  }, [shapes, drawing.hover, drawing.active, frameClass]);
+  }, [shapes, drawing.hover, drawing.active, drawing.selected, frameClass]);
   return (
     <div
-      className={drawing.hover || drawing.active ? frameClass : undefined}
+      className={frameClass}
+      data-selected={selected || undefined}
       style={{
         position: 'relative',
         width: width ?? drawing.w,

@@ -69,6 +69,7 @@ import { useDebounced } from "@/hooks/use-debounced";
 import { Input } from "@/components/base/input/input";
 import { ColumnValue, formatNumber } from "./Cell";
 import { cx } from "@/utils/cx";
+import { morphFrom } from "@/lib/morph";
 import { FormView, type Consolidating } from "./FormView";
 import { GridFilters, type Filters } from "./GridFilters";
 import { FilterIcon, type FilterIconHandle } from "../components/animated-icons/FilterIcon";
@@ -97,6 +98,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { LogoLoader } from '../components/LogoLoader';
 
+import { SkeletonTable } from '@/components/Skeletons';
 /** Quantities and amounts line up on the right; lookup ids don't count as numbers. */
 const isNumber = (p: MetaParam) =>
   (p.data_type === "integer" || p.data_type === "decimal") && !p.is_select;
@@ -220,12 +222,26 @@ function useFrozenOffsets(count: number, deps: unknown[]) {
     observer.observe(view);
     return () => observer.disconnect();
   }, []);
+  // The header row's height (--head-height), where the vertical scrollbar starts (index.css).
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const head = box?.querySelector("thead");
+    if (!box || !head) return;
+    const measure = () => box.style.setProperty("--head-height", `${head.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(head);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
   useLayoutEffect(() => {
     const box = ref.current;
     const table = box?.querySelector("table");
     if (!box) return;
     if (!table || !count) {
-      box.style.removeProperty("--frozen-width");
+      // 0, not removed: a nested subgrid would take its parent grid's (CSS variables inherit),
+      // and its sideways scrollbar would start where the parent's frozen columns end.
+      box.style.setProperty("--frozen-width", "0px");
       return;
     }
     const measure = () => {
@@ -563,6 +579,7 @@ export function GridView({
   initialFilters,
   label,
   fill,
+  bare = false,
 }: {
   def: MetaDef;
   fixed?: Filters;
@@ -571,6 +588,8 @@ export function GridView({
   label?: string;
   /** A screen of its own: without a set height the grid reaches the bottom of the window and its rows scroll inside. */
   fill?: boolean;
+  /** Only the rows, no toolbar and no pager (a subgrid). The pager still shows when there is more than one page. */
+  bare?: boolean;
 }) {
   const { meta, params } = def;
   const workflow = useGridWorkflow(meta);
@@ -1045,7 +1064,8 @@ export function GridView({
   ): { className: string; style?: CSSProperties } =>
     i < frozen
       ? {
-          className: `sticky z-[2] ${head ? "bg-secondary" : "bg-primary group-hover:bg-secondary group-data-[selected]:bg-brand-primary_alt"} ${i === frozen - 1 ? "shadow-[inset_-1px_0_0_var(--color-border-secondary)]" : ""}`,
+          // band-pin-x: stays put while the rows rubber-band sideways (lib/rubberBand).
+          className: `band-pin-x sticky z-[2] ${head ? "bg-secondary" : "bg-primary group-hover:bg-secondary group-data-[selected]:bg-brand-primary_alt"} ${i === frozen - 1 ? "shadow-[inset_-1px_0_0_var(--color-border-secondary)]" : ""}`,
           style: frozenStyles[i],
         }
       : { className: "" };
@@ -1128,7 +1148,7 @@ export function GridView({
     cx(
       "bg-secondary py-1.5 font-semibold text-primary",
       freeze(i, true).className,
-      scrolls && "sticky bottom-0 z-[2]",
+      scrolls && "band-pin-y sticky bottom-0 z-[2]",
       scrolls && i < frozen && "z-[3]",
       i === frozen - 1
         ? "shadow-[inset_-1px_0_0_var(--color-border-secondary),inset_0_1px_0_var(--color-border-secondary)]"
@@ -1402,8 +1422,20 @@ export function GridView({
   // While the filters are open it looks pressed in (aria-expanded, also set by the popover trigger).
   // Its sliders move while the search is focused (and the search widens, pushing it along).
   const filterHint = activeFilters ? t('Filters ({count})', { count: activeFilters }) : t('Filters');
+  // The filters dropdown grows out of its button (lib/morph), measured in the frame after it is placed.
+  const filterAnchor = useRef<HTMLSpanElement>(null);
+  const filterDialog = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!showFilters || !dropdown) return;
+    const frame = requestAnimationFrame(() => {
+      const dialog = filterDialog.current;
+      const button = filterAnchor.current?.querySelector("button");
+      if (dialog?.parentElement && button) morphFrom(button, dialog.parentElement, dialog);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [showFilters, dropdown]);
   const filterButton = ({ onPress, expanded, hint = filterHint }: { onPress?: () => void; expanded?: boolean; hint?: string }) => (
-    <span className="relative inline-flex">
+    <span ref={filterAnchor} className="relative inline-flex">
       <Tooltip title={hint}>
         <Button
           size="sm"
@@ -1469,12 +1501,12 @@ export function GridView({
                 cx(
                   "max-h-[min(36rem,calc(100vh-4rem))] overflow-y-auto rounded-xl bg-primary shadow-lg dark:shadow-[0_8px_24px_-6px_rgb(255_255_255/0.09)] outline-hidden will-change-transform",
                   filterParams.length > 1 ? "w-[36rem] max-w-[calc(100vw-2rem)]" : "w-80",
-                  isEntering && "duration-150 ease-out animate-in fade-in placement-bottom:slide-in-from-top-0.5",
+                  // Opening: grows out of the filter button (morphFrom above), no CSS entrance.
                   isExiting && "duration-100 ease-in animate-out fade-out",
                 )
               }
             >
-              <Dialog aria-label={t("Filters")} className="outline-hidden">
+              <Dialog ref={filterDialog} aria-label={t("Filters")} className="outline-hidden">
                 <GridFilters
                   dropdown
                   params={filterParams}
@@ -1531,16 +1563,16 @@ export function GridView({
           style={cardStyle}
           // Blurs in a moment after its filters (.blur-in); its rows follow (.rows-in).
           className={cx(
-            // No border: a soft shadow lifts the grid off the page instead. A dark shadow can't be seen on a dark page,
-            // so dark mode swaps it for a faint light glow. Tabular figures throughout (dates, amounts, counts, paging),
-            // so digits line up down a column.
-            "blur-in [--i:1] tabular-nums shadow-md ring-0 dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]",
+            // Not a card itself: the toolbar sits on the page above the card below (rows and pager). Tabular figures
+            // throughout (dates, amounts, counts, paging), so digits line up down a column.
+            "blur-in [--i:1] overflow-visible rounded-none bg-transparent tabular-nums shadow-none ring-0",
             sidebar && `min-w-0 ${fixedWidth ? "shrink" : "flex-1"}`,
             fillHeight !== undefined && "flex flex-col",
           )}
         >
-          <TableCard.Header
-            className="md:items-center"
+          {!bare && <TableCard.Header
+            // Outside the card: no line, no fill, lined up with the card's edges.
+            className="grid-controls border-b-0 bg-transparent px-0 pt-0 pb-3 md:items-center md:px-0"
             contentLeading={searchTools}
             contentTrailing={
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end md:ml-auto">
@@ -1609,8 +1641,10 @@ export function GridView({
                 </div>
               </div>
             }
-          />
+          />}
 
+          {/* Filters and rows, between the toolbar and the pager; only the rows are a card. */}
+          <div className={cx(fillHeight !== undefined && "flex min-h-0 flex-1 flex-col")}>
           {showFilters && !sidebar && !dropdown && filterParams.length > 0 && (
             <GridFilters
               params={filterParams}
@@ -1642,8 +1676,17 @@ export function GridView({
           <div
             ref={tableRef}
             aria-busy={fetching}
+            // Shows its own skeleton rows while loading, so a modal around it doesn't cover it (useModalLoaded).
+            data-skeleton=""
             className={cx(
-              "grid-scroll",
+              // The rows are the grid's one card, on the page between toolbar and pager. No border: a soft shadow,
+              // as on the toolbar's buttons; a faint light glow in dark mode, where a dark shadow can't be seen.
+              "grid-scroll overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]",
+              // Tight cells: 12px each side instead of the table's 20–24px.
+              "[&_td]:px-3 [&_th]:px-3 md:[&_td]:px-3 md:[&_th]:px-3",
+              // The header in its own shade, apart from the white rows and the page's neutral-50 (frozen header cells
+              // too), with its line a step darker. The line is the header's own, so it stays while the rows scroll.
+              "[&_thead]:bg-tertiary [&_thead_th]:bg-tertiary [&_thead>tr>th]:after:bg-border-primary",
               fillHeight !== undefined && "min-h-0 flex-1",
               "[&_tbody]:transition-opacity [&_tbody]:duration-150",
               slow && result && "[&_tbody]:opacity-50",
@@ -1690,7 +1733,8 @@ export function GridView({
               }
             >
               <Table.Header
-                className={scrolls ? "sticky top-0 z-[3]" : undefined}
+                // band-pin-y: the sticky header stays put while the rows rubber-band (lib/rubberBand).
+                className={scrolls ? "band-pin-y sticky top-0 z-[3]" : undefined}
               >
                 {[
                   ...(multi
@@ -1841,7 +1885,8 @@ export function GridView({
                       >
                         <div
                           style={nestedStyle}
-                          className="sticky left-0 space-y-3 px-3 py-3 sm:pl-12"
+                          // gap, not space-y: each grid's own wrapper is display: contents, which takes no margin.
+                          className="sticky left-0 flex flex-col gap-6 px-3 py-3 sm:pl-12"
                         >
                           {nested.map((s) => (
                             <SubGrid
@@ -1953,10 +1998,14 @@ export function GridView({
             </Table>
           </div>
           )}
+          </div>
 
-          {/* Always shown, even on one page, so it doesn't jump away when a filter narrows the rows. */}
-          {result && (
+          {/* Always shown, even on one page, so it doesn't jump away when a filter narrows the rows. Outside the card,
+              like the toolbar: no line, lined up with the card's edges. A bare grid (a subgrid) shows it only when its
+              rows don't fit one page, so none are left out of sight. */}
+          {result && (!bare || result.last_page > 1) && (
             <PaginationCardMinimal
+              className="grid-controls border-t-0 px-0 pt-3 pb-0 md:px-0"
               page={result.current_page}
               total={Math.max(1, result.last_page)}
               pageSize={perPage}
@@ -1991,7 +2040,7 @@ export function GridView({
       {sharing && <ShareRecord record={sharing} onClose={() => setSharing(null)} />}
 
       {below.map((s) => (
-        <div key={s.id} className="mt-4">
+        <div key={s.id} className="mt-6">
           <SubGrid param={s} row={selectedRow} parentTitle={title(meta)} />
         </div>
       ))}
@@ -2303,7 +2352,7 @@ export function StageQueryDialog({
           />
         </div>
       ) : (
-        <div aria-busy="true" className="h-48 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+        <SkeletonTable rows={3} />
       )}
     </Modal>
   );
@@ -2341,7 +2390,7 @@ export function ImportDialog({
           onImported={() => setImported(true)}
         />
       ) : (
-        <div aria-busy="true" className="h-48 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+        <SkeletonTable rows={3} />
       )}
     </Modal>
   );
@@ -2387,8 +2436,8 @@ function SubGrid({
   }
   if (!def)
     return (
-      <div className="h-40" aria-busy="true" />
+      <SkeletonTable rows={3} />
     );
 
-  return <GridView def={def} fixed={fixed} label={label} />;
+  return <GridView def={def} fixed={fixed} label={label} bare />;
 }

@@ -18,6 +18,7 @@ import { t } from '@/i18n';
 import { cx } from '@/utils/cx';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -130,7 +131,7 @@ export default function PatchesPage() {
 
       {tab === 'made' ? (
         !patches ? (
-          <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+          <SkeletonList rows={4} />
         ) : patches.length === 0 ? (
           <Empty title={t("No patches yet")} text={t("Make one, pick the metas it ships, then release it to get its file.")} />
         ) : (
@@ -174,7 +175,7 @@ export default function PatchesPage() {
           </ul>
         )
       ) : !installs ? (
-        <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <SkeletonList rows={4} />
       ) : installs.length === 0 ? (
         <Empty title={t("Nothing installed yet")} text={t("Install a patch file released in another installation.")} />
       ) : (

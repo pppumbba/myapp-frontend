@@ -17,7 +17,7 @@ import { Toggle } from '@/components/base/toggle/toggle';
 import { MENU_ICONS } from '../../render/AppView';
 import { IconPicker } from '../../components/IconPicker';
 import { HEIGHTS, WIDTHS } from '../../render/DashboardView';
-import { buttonValues, linkedType, type ActionNode, type ActionValues, type ParamNode, type ParamValues, type ScreenMeta, type StudioMode } from './tree';
+import { buttonValues, isGridLike, linkedType, type ActionNode, type ActionValues, type ParamNode, type ParamValues, type ScreenMeta, type StudioMode } from './tree';
 import { t } from '@/i18n';
 import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
 import { ACTION_CLASSES } from '../../render/actionClass';
@@ -25,7 +25,7 @@ import { ACTION_CLASSES } from '../../render/actionClass';
 const WIDTH_NAMES: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const HEIGHT_NAMES: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
 
-const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'button'];
+const DATA_TYPES =['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'map', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'button'];
 
 /**
  * A meta something can point at: a saved one (value: its id) or a screen made in this
@@ -137,7 +137,7 @@ export function MetaInspector({ mode, typeName, meta, isNew, onChange }: { mode:
           placeholder={isNew ? t('Made from the name') : undefined}
           tooltip={isNew ? t('Unique; letters, digits and _.') : t('Set when it was made.')}
         />
-        {(mode === 'datagrid' || mode === 'form') && (
+        {(isGridLike(mode) || mode === 'form') && (
           <Input label={t('Table')} size="sm" value={meta.table_name ?? ''} onChange={(v) => onChange({ table_name: v || null })} tooltip={t('Where its records are read and saved.')} />
         )}
         <TextArea label={t('Description')} rows={3} value={meta.description ?? ''} onChange={(v) => onChange({ description: v || null })} />
@@ -146,7 +146,13 @@ export function MetaInspector({ mode, typeName, meta, isNew, onChange }: { mode:
       <p className="px-4 py-4 text-sm text-tertiary">
         {mode === 'app'
           ? t('Drag menu items and new screens from the left. Double-click one to design the screen it opens.')
-          : mode === 'datagrid'
+          : mode === 'map'
+            ? t('Drag fields, buttons and forms from the left. A map field places each record\'s pin.')
+            : mode === 'calendar'
+            ? t('Drag fields, buttons and forms from the left. The first date field places each event; set the rest in its Calendar settings.')
+            : mode === 'gantt'
+            ? t('Drag fields, buttons and forms from the left. The first two date fields are each bar\'s start and end; set the rest in its Timeline settings.')
+            : mode === 'datagrid'
             ? t('Drag columns, buttons and forms from the left. Pick one to change it.')
             : mode === 'dashboard'
               ? t('Drag charts from the left. Pick one to size it, or to change the chart it shows.')
@@ -242,7 +248,7 @@ export function ParamInspector({
   const ref = targetValue(v.ref_meta_id, node.refKey);
   const refName = targets.find((x) => x.value === ref)?.label ?? null;
   const pick = (label: string, types: string[] | undefined, hint?: string) => <TargetPicker label={label} targets={targets} types={types} value={ref} onChange={onRef} hint={hint} exclude={self} />;
-  const field = mode === 'datagrid' || mode === 'form';
+  const field = isGridLike(mode) || mode === 'form';
   const linked = linkedType(v);
   const create =
     !ref && linked && onCreate ? (
@@ -250,7 +256,7 @@ export function ParamInspector({
         {linked === 'form' ? t('New line form') : t('New datagrid')}
       </Button>
     ) : null;
-  const kind = { app: t('Menu item'), tabs: t('Tab'), datagrid: t('Column'), form: t('Field'), page: t('Widget'), dashboard: t('Chart') }[mode];
+  const kind = { app: t('Menu item'), tabs: t('Tab'), datagrid: t('Column'), map: t('Field'), calendar: t('Field'), gantt: t('Field'), form: t('Field'), page: t('Widget'), dashboard: t('Chart') }[mode];
 
   return (
     <>
@@ -349,7 +355,7 @@ export function ParamInspector({
         </Section>
       )}
 
-      {mode === 'datagrid' && (
+      {isGridLike(mode) && (
         <Section title={t('Column')}>
           <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle end label={t('Filter by it')} isSelected={!!v.is_criteria} onChange={(is_criteria) => onChange({ is_criteria })} />
@@ -374,6 +380,18 @@ export function ParamInspector({
           <Toggle end label={t('Required')} isSelected={!!v.is_required} onChange={(is_required) => onChange({ is_required })} />
           <Toggle end label={t('Shown')} isSelected={v.is_show !== false} onChange={(is_show) => onChange({ is_show })} />
           <Toggle end label={t('Unique')} isSelected={!!v.is_unique} onChange={(is_unique) => onChange({ is_unique })} />
+          {v.data_type === 'map' && (
+            <Toggle
+              end
+              label={t('Map in a popup')}
+              tooltip={t('The form shows the address box with a pin button that opens the map, instead of the map under it.')}
+              isSelected={config.map_popup === true}
+              onChange={(on) => {
+                const { map_popup: _, ...rest } = config;
+                onChange({ json_config: on ? { ...rest, map_popup: true } : Object.keys(rest).length ? rest : null });
+              }}
+            />
+          )}
           <Toggle end label={t('Primary key')} tooltip={t('Identifies each record.')} isSelected={!!v.is_primary} onChange={(is_primary) => onChange({ is_primary })} />
           <Toggle end label={t('Names the record')} tooltip={t('Shown for it in lookups.')} isSelected={!!v.is_label} onChange={(is_label) => onChange({ is_label })} />
           <Input label={t('Default value')} size="sm" value={v.default_value ?? ''} onChange={(d) => onChange({ default_value: d || null })} tooltip={t('{today}, {user_id} and session values work here.')} />
@@ -599,7 +617,7 @@ export function ManyParamsInspector({
           )}
         </>
       )}
-      {nodes.length > 0 && mode === 'datagrid' && (
+      {nodes.length > 0 && isGridLike(mode) && (
         <>
           {toggle(t('Shown'), (v) => v.is_show !== false, 'is_show')}
           {toggle(t('Filter by it'), (v) => !!v.is_criteria, 'is_criteria')}

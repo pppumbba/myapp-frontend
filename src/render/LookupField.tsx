@@ -19,6 +19,7 @@ import { t } from '@/i18n';
 import { useLookupCriteria } from './lookupCriteria';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonTable } from '@/components/Skeletons';
 /**
  * A lookup param (is_select + ref_meta_id) as a searchable combo. Typing searches the
  * lookup meta's records on the server; the table button opens them as a grid to browse.
@@ -261,7 +262,7 @@ export function LookupDialog({
           {defError || error ? (
             <Alert>{defError ?? error}</Alert>
           ) : !def || !result ? (
-            <div aria-busy="true" className="h-60 shrink-0 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+            <SkeletonTable rows={8} cols={columns.length || 4} ring />
           ) : (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl ring-1 ring-secondary">
               <div className="min-h-0 overflow-auto">

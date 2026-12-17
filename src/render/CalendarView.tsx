@@ -806,7 +806,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * A drag or resize that was not saved, told as a notification with the server's answer (a
  * refused field's first error, or the message). An ended session still asks to sign in again.
  */
-function refused(err: unknown) {
+export function refused(err: unknown) {
   if (err instanceof ApiError && err.status === 401) {
     showError(t('Your session has ended. Sign in again to carry on.'), { title: 'Signed out', session: true });
     return;

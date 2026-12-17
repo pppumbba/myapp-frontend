@@ -12,6 +12,7 @@ import { Input } from '@/components/base/input/input';
 import { QueryDesigner } from './metas/QueryDesigner';
 import { t } from '@/i18n';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const codeFrom = (name: string) =>
   `${
@@ -85,7 +86,7 @@ export default function QueryBuilderPage() {
         )}
 
         {!queries ? (
-          <div className="h-96 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+          <SkeletonCanvas className="h-96" />
         ) : current ? (
           <QueryDesigner key={current.id} meta={current} tall />
         ) : id ? (

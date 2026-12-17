@@ -84,12 +84,14 @@ import {
   type ScreenType,
   type StudioMode,
   type StudioNode,
+  isGridLike,
 } from './tree';
 import { useAuth } from '../../auth/AuthContext';
 import { t } from '@/i18n';
 import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** What is being edited: the app (its fields and menu) and the screens opened or made in it. Undo steps through these. */
 interface Doc {
   app: Meta;
@@ -312,7 +314,7 @@ export default function StudioPage() {
           const page = await pageApi.get(metaId);
           addLoaded({ key, id: metaId, type, meta: screenMeta(m), nodes: [], page: fromItems(page.items, metaId) });
         } else {
-          const [params, actions] = await Promise.all([metaApi.params(metaId), type === 'datagrid' ? metaApi.actions(metaId) : Promise.resolve([])]);
+          const [params, actions] = await Promise.all([metaApi.params(metaId), isGridLike(type) ? metaApi.actions(metaId) : Promise.resolve([])]);
           addLoaded({ key, id: metaId, type, meta: screenMeta(m), nodes: [...fromParams(params), ...fromActions(actions)] });
         }
       } catch (err) {
@@ -529,7 +531,7 @@ export default function StudioPage() {
       { key: 'down', label: t('Move later'), icon: ArrowDown, hint: 'Alt+↓', disabled: at.index === last, onSelect: () => moveSelected(1) },
       { key: 'sep-2', separator: true },
       ...(v ? [{ key: 'show', label: shown ? t('Hide') : t('Show'), icon: shown ? EyeOff : Eye, onSelect: () => toggle(n, 'is_show', !shown) }] : []),
-      ...(v && mode === 'datagrid' ? [{ key: 'filter', label: v.is_criteria ? t('Stop filtering by it') : t('Filter by it'), icon: FilterLines, onSelect: () => toggle(n, 'is_criteria', !v.is_criteria) }] : []),
+      ...(v && isGridLike(mode) ? [{ key: 'filter', label: v.is_criteria ? t('Stop filtering by it') : t('Filter by it'), icon: FilterLines, onSelect: () => toggle(n, 'is_criteria', !v.is_criteria) }] : []),
       ...(v && mode === 'form' ? [{ key: 'required', label: v.is_required ? t('Make optional') : t('Make required'), icon: Asterisk01, onSelect: () => toggle(n, 'is_required', !v.is_required) }] : []),
       { key: 'sep-3', separator: true },
       { key: 'delete', label: t('Delete'), icon: Trash01, hint: 'Del', danger: true, onSelect: removeSelected },
@@ -904,7 +906,7 @@ export default function StudioPage() {
       {!appId ? (
         <StartScreen options={options} onNew={() => setDialog('new')} onOpen={(mid) => navigate(`/studio/${mid}`)} />
       ) : !doc ? (
-        !error && <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        !error && <SkeletonCanvas className="m-6 h-80" />
       ) : (
         <div className="flex min-h-0 flex-1">
           {showLeft && !preview && mode !== 'page' && (
@@ -1016,7 +1018,7 @@ export default function StudioPage() {
                   }
                 />
               ) : (
-                <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+                <SkeletonCanvas className="m-6 h-80" />
               )
             ) : preview ? (
               <Preview screen={screen} dirty={screen ? isDirty(screen) : appChanged} previewKey={previewKey} runUrl={runUrl} />

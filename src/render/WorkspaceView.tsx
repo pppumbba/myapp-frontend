@@ -19,6 +19,7 @@ import { primaryKey, rowLabel, title, useMetaDef, type MetaDef } from './definit
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonTable, SkeletonWorkspace } from '@/components/Skeletons';
 type Section = MetaParam & { ref_meta_id: number };
 
 /**
@@ -66,7 +67,7 @@ export function WorkspaceView({ def, recordId: given, single = false }: { def: M
 
   if (!def.meta.ref_meta_id) return <Alert>{t('This workspace needs a form for its record (Refers to).')}</Alert>;
   if (mainError) return <Alert>{mainError}</Alert>;
-  if (!mainDef) return <div className="h-64" aria-busy="true" />;
+  if (!mainDef) return <SkeletonWorkspace />;
 
   const noun = title(mainDef.meta).replace(/ form$/i, '');
   const current = record && picked && String(record[primaryKey(mainDef.params)]) === picked ? record : null;
@@ -85,7 +86,7 @@ export function WorkspaceView({ def, recordId: given, single = false }: { def: M
           <p className="mt-1 text-sm text-tertiary">{def.meta.description}</p>
         </div>
       ) : !current ? (
-        !error && <div className="h-64" aria-busy="true" />
+        !error && <SkeletonWorkspace />
       ) : (
         <>
           <header className="rounded-xl bg-primary p-5 shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]">
@@ -161,7 +162,7 @@ function WorkspaceSection({ section, record, recordKey }: { section: Section; re
   );
 
   if (error) return <Alert>{error}</Alert>;
-  if (!def) return <div className="h-48" aria-busy="true" />;
+  if (!def) return <SkeletonTable rows={3} />;
 
   return <SectionBody def={def} scope={scope} record={record} recordKey={recordKey} label={section.label_name || section.param_name} />;
 }

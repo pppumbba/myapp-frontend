@@ -12,7 +12,7 @@ export type StructureAction = Omit<MetaActionInput, 'order_number'> & { id?: num
 export interface StructureScreen {
   key: string;
   id?: number;
-  type: 'datagrid' | 'form' | 'tabs' | 'page' | 'dashboard';
+  type: 'datagrid' | 'form' | 'tabs' | 'page' | 'dashboard' | 'map' | 'calendar' | 'gantt';
   name: string;
   code?: string | null;
   label_name?: string | null;

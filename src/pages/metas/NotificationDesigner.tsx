@@ -20,6 +20,7 @@ import { useMetaDef } from '../../render/definitions';
 import { t, tLabels } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 type Event = 'created' | 'updated' | 'deleted' | 'status_changed' | 'manual';
 type Kind = 'info' | 'success' | 'alert' | 'danger';
 type Condition = { field: string; op: string; value: string };
@@ -109,7 +110,7 @@ const RECIPIENT_KINDS: { value: RecipientKind; label: string }[] = [
   { value: 'actor', label: 'Whoever made the change' },
   { value: 'everyone', label: 'Everyone' },
 ];
-const DATA_TYPES = ['form', 'datagrid', 'statement', 'calendar', 'gantt'];
+const DATA_TYPES = ['form', 'datagrid', 'statement', 'calendar', 'gantt', 'map'];
 
 const num = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
 
@@ -376,7 +377,7 @@ export function NotificationDesigner({ meta, options }: { meta: Meta; options: M
 
           <Panel title={t('Who gets it')}>
             {recipients === null ? (
-              <div className="h-16 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+              <SkeletonList rows={2} card={false} icon="round" />
             ) : (
               <>
                 {recipients.map((r, i) => (
@@ -560,7 +561,7 @@ function TryPanel({ meta, dirty, manual }: { meta: Meta; dirty: boolean; manual:
 
       <Panel title={t('Sent lately')}>
         {!log ? (
-          <div className="h-16 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          <SkeletonList rows={2} card={false} />
         ) : log.length ? (
           <ul className="divide-y divide-secondary">
             {log.map((l) => (

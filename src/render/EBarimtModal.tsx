@@ -12,6 +12,7 @@ import { Input } from '@/components/base/input/input';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 const money = (n: number) => `${n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₮`;
 const message = (err: unknown) => (err instanceof ApiError ? err.message : t('That did not work.'));
 
@@ -88,7 +89,7 @@ export function EBarimtModal({ metaId, recordId, onClose }: { metaId: number; re
       <div className="modal-split space-y-4">
         <div className="modal-scroll space-y-4">
           {error && <Alert>{error}</Alert>}
-          {loading && <div className="h-56 animate-pulse rounded-xl bg-secondary" aria-label={t('Loading')} />}
+          {loading && <SkeletonList rows={4} card={false} icon={false} />}
           {current ? (
             <IssuedReceipt receipt={current} />
           ) : (

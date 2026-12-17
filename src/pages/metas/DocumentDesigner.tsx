@@ -59,6 +59,7 @@ import { designSrc } from '../../lib/designApi';
 import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** A band on the page: the header, the footer, or a free section by its id. */
 type BandKey = 'header' | 'footer' | string;
 type Selection = { band: BandKey; element?: string } | null;
@@ -281,7 +282,7 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
   if (!layout) {
-    return error ? <Alert>{error}</Alert> : <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
+    return error ? <Alert>{error}</Alert> : <SkeletonCanvas className="h-96" />;
   }
 
   const page = layout.page;

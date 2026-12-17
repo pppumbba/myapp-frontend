@@ -199,7 +199,7 @@ function FacetList({ label, choices, value, loading, onPick }: { label: string; 
     <div>
       <p className="mb-1.5 text-xs font-semibold text-tertiary">{label}</p>
       {loading ? (
-        <div aria-busy="true" className="space-y-2.5 py-1">
+        <div aria-busy="true" data-skeleton="" className="space-y-2.5 py-1">
           {[70, 50, 60].map((w) => (
             <div key={w} className="h-3 animate-pulse rounded bg-tertiary motion-reduce:animate-none" style={{ width: `${w}%` }} />
           ))}

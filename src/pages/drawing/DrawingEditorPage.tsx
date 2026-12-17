@@ -36,6 +36,7 @@ import { DrawingCanvas, type Tool, type View } from './DrawingCanvas';
 import { usePendingSave } from '../metas/PendingSaves';
 import { Inspector, LayersPanel, TYPE_ICONS } from './DrawingPanels';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** The tools, with their keys (as in Figma). */
 const TOOLS: { tool: Tool; label: string; key: string; icon: FC<{ className?: string }> }[] = [
   { tool: 'select', label: 'Move', key: 'V', icon: Cursor01 },
@@ -615,7 +616,7 @@ export function DrawingEditor({ templateId, embed }: { templateId: number; embed
       )}
 
       {!doc ? (
-        !error && <div className="m-4 flex-1 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" />
+        !error && <SkeletonCanvas className="m-4 flex-1" />
       ) : (
         <div className="flex min-h-0 flex-1">
           {embed ? (

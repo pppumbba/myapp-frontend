@@ -22,6 +22,7 @@ import { BUTTON_WHEN_TIP } from '../../render/actionWhen';
 import { ACTION_CLASSES, actionLook } from '../../render/actionClass';
 import { cx } from '@/utils/cx';
 
+import { SkeletonList } from '@/components/Skeletons';
 const KINDS: { value: ActionKind; label: string; hint: string }[] = [
   { value: 'add', label: 'Add', hint: 'Opens the form empty (or filled by the get) to add a record.' },
   { value: 'edit', label: 'Edit', hint: 'Opens the form with the picked row; saving updates it.' },
@@ -222,7 +223,7 @@ export function MetaActionsPanel({ meta, options }: { meta: Meta; options: MetaO
       )}
 
       {loading ? (
-        <div className="h-24 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />
+        <SkeletonList rows={2} />
       ) : actions.length ? (
         <ul className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {actions.map((a) => (

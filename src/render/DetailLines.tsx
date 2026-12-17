@@ -12,10 +12,12 @@ import { ComboField } from '../components/ComboField';
 import { LookupCriteriaScope, useLookupCriteria } from './lookupCriteria';
 import { DatePicker } from '../components/DatePicker';
 import { TimePicker } from '../components/TimePicker';
+import { LineMapField } from './MapField';
 import { limitsOf } from './dateLimits';
 import { IconAction } from '../components/ui';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
+import { DecimalInput } from '@/components/DecimalInput';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Cell, formatNumber } from './Cell';
@@ -117,7 +119,7 @@ const numeric = (f: MetaParam) => (f.data_type === 'integer' || f.data_type === 
 const choice = (f: MetaParam) => (f.is_select && !!f.ref_meta_id) || Array.isArray(f.json_config?.options);
 
 /** Column widths, so names and prices aren't cut off. */
-const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'w-56' : f.data_type === 'datetime' ? 'w-60' : f.data_type === 'date' ? 'w-44' : f.data_type === 'time' ? 'w-36' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'w-40');
+const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'w-56' : f.data_type === 'datetime' ? 'w-60' : f.data_type === 'date' ? 'w-44' : f.data_type === 'time' ? 'w-36' : f.data_type === 'map' ? 'w-64' : f.data_type === 'decimal' ? 'w-36' : numeric(f) ? 'w-24' : 'w-40');
 
 /**
  * A line column's width: its Width setting, else what its type needs. The same on the header
@@ -697,6 +699,20 @@ function LineField({
 
   if (f.data_type === 'time') {
     return <TimePicker {...common} value={String(value ?? '')} {...limits} onChange={onChange} />;
+  }
+
+  if (f.data_type === 'map') {
+    return <LineMapField label={label} value={String(value ?? '')} error={error} isRequired={f.is_required} onChange={onChange} />;
+  }
+
+  if (f.data_type === 'decimal' && numeric(f)) {
+    // Written 213,265,215.00 (components/DecimalInput); the value stays a plain number.
+    return (
+      <>
+        <DecimalInput aria-label={label} size="sm" value={String(value ?? '')} onChange={onChange} isInvalid={!!error} inputClassName="text-right tabular-nums" />
+        {error && <p className="mt-1 text-xs text-error-primary">{error}</p>}
+      </>
+    );
   }
 
   return (

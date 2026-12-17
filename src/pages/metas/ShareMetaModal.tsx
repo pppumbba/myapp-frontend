@@ -16,6 +16,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 /**
  * Who a meta is shared with: tick admins and builders of this workspace. It shows in their
  * Shared with me, they get a notification, and builders may change it as if they had made it.
@@ -78,7 +79,7 @@ export function ShareMetaModal({
       <div className="space-y-4">
         {error && <Alert>{error}</Alert>}
         {!shares ? (
-          !error && <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" aria-busy="true" />
+          !error && <SkeletonList rows={3} card={false} icon="round" />
         ) : shares.people.length === 0 ? (
           <p className="text-sm text-tertiary">{t('There is nobody to share with yet. Give someone a builder role in User management first.')}</p>
         ) : (

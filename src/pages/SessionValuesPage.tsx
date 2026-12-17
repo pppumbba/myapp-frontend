@@ -14,6 +14,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const shown = (v: unknown) => (v === null || v === undefined ? 'empty' : String(v));
 
@@ -79,7 +80,7 @@ export default function SessionValuesPage() {
         </div>
       )}
       {!rows ? (
-        <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <SkeletonList rows={4} />
       ) : rows.length === 0 ? (
         <div className="rounded-xl bg-primary p-8 text-center ring-1 ring-secondary">
           <UserSquare className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />

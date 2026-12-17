@@ -7,6 +7,7 @@ import { PageItems, WidgetBlock } from './WidgetView';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonCards } from '@/components/Skeletons';
 /** A page meta: its widgets, laid out on the 12-column grid, sections holding theirs. */
 export function PageView({ def }: { def: MetaDef }) {
   const [page, setPage] = useState<Page | null>(null);
@@ -53,7 +54,7 @@ export function WidgetMetaView({ def }: { def: MetaDef }) {
   const widget = widgets?.find((w) => w.id === widgetId);
 
   if (!widgetId) return <Alert>{t("This widget has no library entry yet. Pick one in the builder.")}</Alert>;
-  if (!widgets) return <div aria-busy="true" className="h-32 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
+  if (!widgets) return <SkeletonCards count={3} />;
   if (!widget) return <Alert>{t("This widget's library entry is inactive or was removed.")}</Alert>;
   return (
     <div className="contents tabular-nums">

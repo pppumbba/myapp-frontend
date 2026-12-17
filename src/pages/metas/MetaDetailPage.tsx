@@ -22,6 +22,7 @@ import {
   AppLinkPanel, AppSettingsPanel,
   TabsSettingsPanel,
   CalendarSettingsPanel,
+  MapSettingsPanel,
   GanttFieldsPanel,
   MobileSettingsPanel,
   ExcelImportDesigner,
@@ -401,9 +402,14 @@ function sectionsFor(
   if (code === 'datagrid' || code === 'statement') add('google-sheets', 'Google Sheets', <SheetSyncsPanel meta={meta} />);
   if (code === 'gantt') add('timeline', 'Timeline', <GanttFieldsPanel meta={meta} />);
   // Buttons and a drilldown as a grid's: in the toolbar, and on a record's click and right-click menu.
-  if (code === 'gantt' || code === 'calendar') {
+  if (code === 'gantt' || code === 'calendar' || code === 'map') {
     add('buttons', 'Buttons', <MetaActionsPanel meta={meta} options={options} />);
     add('drilldown', 'Drilldown', <GridDrilldownPanel meta={meta} options={options} />);
+  }
+  // A map's fields, and its filters where a grid's can sit.
+  if (code === 'map') {
+    add('map', 'Map', <MapSettingsPanel meta={meta} />);
+    add('filters', 'Filters', <GridFilterLayoutPanel meta={meta} />);
   }
   // A calendar's filters sit where a grid's can: dropdown, panel or sidebar.
   if (code === 'calendar') {

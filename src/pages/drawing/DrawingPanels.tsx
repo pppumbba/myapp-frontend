@@ -650,6 +650,7 @@ export function Inspector({
         <>
           <StateGroup title={t('Hover')} hint={t('While the pointer is on it.')} kind={s.type} value={s.hover} onChange={(hover) => set({ hover })} />
           <StateGroup title={t('Pressed')} hint={t('While it’s pressed.')} kind={s.type} value={s.active} onChange={(active) => set({ active })} />
+          <StateGroup title={t('Selected')} hint={t('While its widget is the selected one, in a grid’s rows drawn as cards.')} kind={s.type} value={s.selected} onChange={(selected) => set({ selected })} />
         </>
       )}
 
@@ -708,7 +709,7 @@ function FrameInspector({ doc, commit, settings, options, fields }: { doc: Drawi
   const set = (patch: Partial<Drawing>, key?: string) => commit({ ...doc, ...patch }, key ? `frame:${key}` : undefined);
   const source = doc.source ?? {};
   const setSource = (patch: Partial<NonNullable<Drawing['source']>>, key?: string) => set({ source: { ...source, ...patch } }, key ? `source:${key}` : undefined);
-  const grids = options.filter((o) => ['datagrid', 'statement', 'calendar', 'gantt'].includes(o.type ?? ''));
+  const grids = options.filter((o) => ['datagrid', 'statement', 'calendar', 'gantt', 'map'].includes(o.type ?? ''));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -731,6 +732,7 @@ function FrameInspector({ doc, commit, settings, options, fields }: { doc: Drawi
 
       <StateGroup title={t('Hover')} hint={t('The whole widget, while the pointer is on it.')} kind="drawing" value={doc.hover} onChange={(hover) => set({ hover })} />
       <StateGroup title={t('Pressed')} hint={t('The whole widget, while it’s pressed.')} kind="drawing" value={doc.active} onChange={(active) => set({ active })} />
+      <StateGroup title={t('Selected')} hint={t('The whole widget, while it’s the selected one in a grid’s rows drawn as cards.')} kind="drawing" value={doc.selected} onChange={(selected) => set({ selected })} />
 
       <Group title={t('Data')}>
         <p className="text-[11px] text-quaternary">{t('Text, colours and pictures can show a record’s {field} values. Pick where the record comes from.')}</p>

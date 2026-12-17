@@ -14,8 +14,8 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/but
 import { Input } from '@/components/base/input/input';
 import { LoadMore, TagFilterMenu, TypeFilterMenu, useView } from './MetaFilters';
 import { useFitHeight } from '../../components/AccessLooks';
-import { Tags, TypeTag } from './MetaCard';
-import { Bone, useRowReveal } from '../../components/RowReveal';
+import { MetaCardSkeleton, MetaRowSkeleton, Tags, TypeTag } from './MetaCard';
+import { useRowReveal } from '../../components/RowReveal';
 import { when } from './VersionsPanel';
 import { t } from '@/i18n';
 import { EmptyArt } from '../../components/EmptyArt';
@@ -202,7 +202,7 @@ export default function DeletedMetasPage() {
         !error && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3" aria-busy="true" aria-label={t('Loading')}>
             {Array.from({ length: 6 }, (_, i) => (
-              <Bone key={i} className="aspect-[4/3]" />
+              <MetaCardSkeleton key={i} />
             ))}
           </div>
         )
@@ -228,7 +228,7 @@ export default function DeletedMetasPage() {
               <DeletedCard key={r.id} row={r} {...actions(r)} />
             ))}
             {Array.from({ length: waiting }, (_, i) => (
-              <Bone key={`bone-${i}`} className="aspect-[4/3]" />
+              <MetaCardSkeleton key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={total} onMore={more} loading={loadingMore} />
@@ -240,7 +240,7 @@ export default function DeletedMetasPage() {
               <DeletedRow key={r.id} row={r} {...actions(r)} />
             ))}
             {Array.from({ length: waiting }, (_, i) => (
-              <Bone key={`bone-${i}`} className="h-16 rounded-none ring-0" />
+              <MetaRowSkeleton key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={total} onMore={more} loading={loadingMore} />

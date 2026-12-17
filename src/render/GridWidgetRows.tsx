@@ -5,6 +5,10 @@ import { propValues, type GridWidgetView } from '../lib/pageApi';
 import { cx } from '@/utils/cx';
 import { useLookupLabels } from './definitions';
 import { shown, WidgetBlock } from './WidgetView';
+import { DrawingSelectedContext, useDrawingFrame } from './DrawingView';
+
+/** A drawn card this wide or wider (its frame, in the drawing editor) lists one per line. */
+const INLINE_WIDTH = 480;
 
 /** Settings that take a value as it is (a number, yes/no, a picked meta), not as the grid writes it. */
 const RAW_TYPES = new Set(['number', 'boolean', 'meta']);
@@ -66,11 +70,22 @@ export function GridWidgetRows({
   corners?: (row: DataRow, index: number) => { left?: ReactNode; right?: ReactNode };
 }) {
   const valuesOf = useWidgetValues(view, params);
+  // A drawn card at least INLINE_WIDTH wide is a row-like (inline) card: one per line, full width,
+  // closer together. Narrower ones sit side by side, as many as fit.
+  const drawn = useDrawingFrame(view.widget);
+  const inline = (drawn?.width ?? 0) >= INLINE_WIDTH;
+  // A drawing with its own hover, pressed or selected look shows those; no brand ring on the selected card.
+  const ringOnSelected = !drawn?.hasStates;
 
   if (!rows.length) return <>{empty}</>;
 
   return (
-    <ul role="listbox" aria-label={label} aria-multiselectable={isPicked ? true : undefined} className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-4 p-4">
+    <ul
+      role="listbox"
+      aria-label={label}
+      aria-multiselectable={isPicked ? true : undefined}
+      className={inline ? 'flex flex-col gap-2 p-3' : 'grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-4 p-4'}
+    >
       {rows.map((row, index) => {
         const id = String(row[rowKey]);
         const corner = corners?.(row, index);
@@ -106,10 +121,13 @@ export function GridWidgetRows({
             }}
             className={cx(
               'relative min-w-0 cursor-pointer rounded-xl outline-focus-ring transition-shadow duration-100 ease-linear focus-visible:outline-2',
-              on && 'ring-2 ring-brand',
+              on && ringOnSelected && 'ring-2 ring-brand',
             )}
           >
-            <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+            {/* A drawn card shows its own selected look while it's the picked one. */}
+            <DrawingSelectedContext.Provider value={on}>
+              <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+            </DrawingSelectedContext.Provider>
             {corner?.left && (
               <div className="absolute top-2 left-2 rounded-md bg-primary/90 p-1.5 shadow-xs ring-1 ring-secondary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 {corner.left}

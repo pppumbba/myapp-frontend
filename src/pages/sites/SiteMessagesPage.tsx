@@ -9,6 +9,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { ago, LoadMore } from '../metas/MetaFilters';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 type FormInfo = { id: number; name: string; sites: string[]; is_public: boolean; dated: boolean };
 
 /** What visitors sent through every website's forms, newest first, 20 at a time. */
@@ -110,7 +111,7 @@ export default function SiteMessagesPage() {
       )}
 
       {!rows ? (
-        !error && <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" aria-busy="true" />
+        !error && <SkeletonList rows={5} />
       ) : rows.length === 0 ? (
         <div className="rounded-xl bg-primary px-6 py-14 text-center shadow-xs ring-1 ring-secondary">
           <Mail01 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />

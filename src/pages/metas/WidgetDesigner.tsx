@@ -11,6 +11,7 @@ import { PropField } from './PageDesigner';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /**
  * A widget meta on its own: which library entry it is (widget_id) and its settings
  * (json_config), with a live preview. Pages place it through their params.
@@ -66,7 +67,7 @@ export function WidgetDesigner({ meta, options, onSaved }: { meta: Meta; options
         </div>
       )}
       {!library ? (
-        <div className="m-5 h-60 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonCanvas className="m-5 h-60" />
       ) : (
         <div className="grid lg:grid-cols-[20rem_minmax(0,1fr)]">
           <div className="space-y-5 border-b border-secondary p-4 lg:border-r lg:border-b-0">

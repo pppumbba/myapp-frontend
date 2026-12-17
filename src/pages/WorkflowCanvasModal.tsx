@@ -9,6 +9,7 @@ import { Alert } from '../components/ui';
 import { WorkflowDesigner } from './metas/WorkflowDesigner';
 import { t } from '@/i18n';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /**
  * A workflow's canvas in a modal, opened from the Workflows list: the builder's designer, so its
  * statuses and moves are drawn and changed right here. Open workspace leads on to who may move
@@ -43,7 +44,7 @@ export function WorkflowCanvasModal({ id, name, onClose }: { id: number; name: s
           {meta ? (
             <WorkflowDesigner meta={meta} options={options} fill />
           ) : (
-            !error && <div className="h-[30rem] animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" aria-label={t('Loading')} />
+            !error && <SkeletonCanvas className="h-[30rem]" />
           )}
         </div>
         <div className="modal-footer flex justify-end gap-3 border-t border-secondary pt-4">

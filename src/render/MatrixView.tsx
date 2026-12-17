@@ -12,6 +12,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonTable } from '@/components/Skeletons';
 const cellKey = (row: number, column: number) => `${row}:${column}`;
 
 const TOTAL_LABELS = { sum: 'Total', avg: 'Average', weighted: 'Weighted score', amount: 'Total amount' } as const;
@@ -83,7 +84,7 @@ export function MatrixView({ def, scope }: { def: MetaDef; scope?: Record<string
   }, [totals, matrix]);
 
   if (error && !matrix) return <Alert>{error}</Alert>;
-  if (!matrix) return <div aria-busy="true" className="h-48 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
+  if (!matrix) return <SkeletonTable rows={4} />;
   if (!matrix.rows.length || !matrix.columns.length) {
     return (
       <div className="rounded-xl border border-dashed border-primary px-5 py-8 text-center text-sm text-tertiary">

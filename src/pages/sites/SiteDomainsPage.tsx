@@ -11,6 +11,7 @@ import { Badge } from '@/components/base/badges/badges';
 import { DeskCard } from './SiteDeskParts';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 type Domains = Awaited<ReturnType<typeof siteDeskApi.domains>>;
 
 /**
@@ -35,7 +36,7 @@ export default function SiteDomainsPage() {
         </div>
       )}
       {!data ? (
-        !error && <div className="h-48 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" aria-busy="true" />
+        !error && <SkeletonList rows={2} />
       ) : (
         <div className="space-y-6">
           <DeskCard title={t('Own domains')}>

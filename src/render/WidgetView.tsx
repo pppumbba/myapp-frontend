@@ -52,6 +52,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { DrawingBlock } from './DrawingView';
 
+import { SkeletonList } from '@/components/Skeletons';
 /** A library entry's icon (widgets.icon), for the palette and the library page. */
 const icons: Record<string, FC<{ className?: string }>> = {
   layout: LayoutAlt01,
@@ -728,7 +729,7 @@ function RecordsBlock({ values: v }: { values: Record<string, unknown> }) {
 
   if (!metaId) return <Placeholder icon={List} text={t('Pick the grid the records come from.')} />;
   if (error) return <Alert>{error}</Alert>;
-  if (!result) return <div aria-busy="true" className="h-32 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
+  if (!result) return <SkeletonList rows={3} />;
 
   const lines = (Array.isArray(v.lines) ? (v.lines as Line[]) : []).filter((l) => str(l.template).trim());
   const byField = new Map((def?.params ?? []).map((p) => [p.field_path, p]));

@@ -15,6 +15,7 @@ import { useDocumentAsset } from './documentAssets';
 import type { Values } from './formValues';
 import { t } from '@/i18n';
 
+import { SkeletonPage } from '@/components/Skeletons';
 const PT = 0.3528; // mm per point
 const FONT_CSS = { sans: '"DejaVu Sans", Verdana, sans-serif', serif: '"DejaVu Serif", Georgia, serif', mono: '"DejaVu Sans Mono", Consolas, monospace' };
 
@@ -170,7 +171,7 @@ export function DocumentEditor({
                 </div>
               </div>
             ) : (
-              !loadError && <div className="mx-auto h-[60vh] max-w-xl" aria-busy="true" />
+              !loadError && <SkeletonPage className="mx-auto h-[60vh] max-w-xl" />
             )}
           </div>
 

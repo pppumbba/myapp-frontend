@@ -12,6 +12,7 @@ import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonList } from '@/components/Skeletons';
 /** The signed-in user's notifications: newest first, opened to follow their link. */
 export default function NotificationsPage() {
   const navigate = useNavigate();
@@ -80,7 +81,7 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      {!result && !error && <div className="h-40 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />}
+      {!result && !error && <SkeletonList rows={5} icon="round" />}
 
       {result && items.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-primary px-5 py-12 text-center ring-1 ring-secondary ring-inset">

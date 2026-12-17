@@ -10,6 +10,7 @@ import { Button } from '@/components/base/buttons/button';
 import { PageDesigner } from './metas/PageDesigner';
 import { t } from '@/i18n';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** Metas the page builder designs: pages and composite widgets' templates. */
 const DESIGNED = ['page', 'widget_template'];
 
@@ -77,7 +78,7 @@ export default function PageBuilderPage() {
           </div>
         )}
         {!pages ? (
-          !error && <div className="mx-auto h-96 max-w-5xl animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" />
+          !error && <SkeletonCanvas className="mx-auto h-96 max-w-5xl" />
         ) : current ? (
           <PageDesigner key={current.id} meta={current} options={options} full />
         ) : id ? (

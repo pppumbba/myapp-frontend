@@ -15,6 +15,7 @@ import { FitCard } from '../components/AccessLooks';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonTable } from '@/components/Skeletons';
 type Tab = 'statuses' | 'permissions' | 'moves' | 'grids';
 
 /**
@@ -91,7 +92,7 @@ export default function WorkflowWorkspacePage() {
 
           {/* Down to the bottom of the window; each tab's list scrolls inside its card's border. */}
           {tab === 'permissions' ? (
-            meta ? <StatusPermissionsPanel meta={meta} fit /> : <div className="h-48 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" />
+            meta ? <StatusPermissionsPanel meta={meta} fit /> : <SkeletonTable rows={4} cols={4} />
           ) : (
             <FitCard>
               {tab === 'statuses' &&

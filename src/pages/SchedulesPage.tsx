@@ -14,6 +14,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
 /** "daily" reads as "Every day at midnight"; a cron expression shows as written. */
@@ -109,7 +110,7 @@ export default function SchedulesPage() {
         </div>
       )}
       {!schedules ? (
-        <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <SkeletonList rows={4} />
       ) : schedules.length === 0 ? (
         <div className="rounded-xl bg-primary p-8 text-center ring-1 ring-secondary">
           <Clock className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />

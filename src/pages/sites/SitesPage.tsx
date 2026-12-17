@@ -13,6 +13,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 /** /sites — every website: where it answers, how many pages are live, and its visits this week. */
 export default function SitesPage() {
   const { customer } = useAuth();
@@ -37,7 +38,7 @@ export default function SitesPage() {
       />
       {error && <Alert>{error}</Alert>}
       {!sites ? (
-        !error && <div className="h-40 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        !error && <SkeletonList rows={3} />
       ) : sites.length === 0 ? (
         <div className="rounded-xl bg-primary p-8 text-center ring-1 ring-secondary">
           <Globe01 className="mx-auto size-8 text-fg-quaternary" aria-hidden="true" />

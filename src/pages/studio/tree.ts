@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckSquare,
   Clock,
+  MarkerPin01,
   Columns03,
   Edit01,
   Edit05,
@@ -33,7 +34,7 @@ import { t } from '@/i18n';
 
 /** What the canvas shows: the app's menu, or one of the screens built inside it. */
 export type StudioMode = 'app' | ScreenType;
-export type ScreenType = 'datagrid' | 'form' | 'tabs' | 'page' | 'dashboard';
+export type ScreenType = 'datagrid' | 'form' | 'tabs' | 'page' | 'dashboard' | 'map' | 'calendar' | 'gantt';
 
 export const SCREEN_TYPES: { code: ScreenType; label: string; icon: FC<{ className?: string }> }[] = [
   { code: 'datagrid', label: 'Datagrid', icon: Rows01 },
@@ -41,7 +42,14 @@ export const SCREEN_TYPES: { code: ScreenType; label: string; icon: FC<{ classNa
   { code: 'tabs', label: 'Tabs', icon: Columns03 },
   { code: 'page', label: 'Page', icon: LayoutAlt01 },
   { code: 'dashboard', label: 'Dashboard', icon: BarChart01 },
+  { code: 'map', label: 'Map', icon: MarkerPin01 },
+  { code: 'calendar', label: 'Calendar', icon: Calendar },
+  { code: 'gantt', label: 'Gantt chart', icon: AlignLeft },
 ];
+
+/** Built like a grid: fields (columns) and buttons; a map shows its records as pins, a calendar as events, a gantt as bars. */
+export const GRID_LIKE = ['datagrid', 'map', 'calendar', 'gantt'] as const;
+export const isGridLike = (mode: string | null | undefined): mode is (typeof GRID_LIKE)[number] => GRID_LIKE.some((m) => m === mode);
 
 export const isScreenType = (code: string | null | undefined): code is ScreenType => SCREEN_TYPES.some((s) => s.code === code);
 
@@ -168,7 +176,7 @@ export function uniqueField(base: string, taken: Set<string>): string {
 /** May this node hold others? Menu groups (items that open nothing) do. */
 export const isContainer = (mode: StudioMode, n: StudioNode) => mode === 'app' && n.kind === 'param' && !n.values.ref_meta_id && !n.refKey;
 
-export const MAX_DEPTH: Record<StudioMode, number> = { app: 3, datagrid: 0, form: 0, tabs: 0, page: 0, dashboard: 0 };
+export const MAX_DEPTH: Record<StudioMode, number> = { app: 3, datagrid: 0, form: 0, tabs: 0, page: 0, dashboard: 0, map: 0, calendar: 0, gantt: 0 };
 
 export const paramsOf = (nodes: StudioNode[]) => nodes.filter((n): n is ParamNode => n.kind === 'param');
 export const actionsOf = (nodes: StudioNode[]) => nodes.filter((n): n is ActionNode => n.kind === 'action');
@@ -227,7 +235,7 @@ export function toScreen(s: Screen): StructureScreen {
     // A saved screen keeps its code; a new one gets the one typed, or one made from its name.
     ...(s.id ? {} : { code: code || null }),
     items: s.type === 'page' ? toInput(s.page ?? []) : toStructure(s.nodes),
-    ...(s.type === 'datagrid' ? { actions: toActions(s.nodes) } : {}),
+    ...(isGridLike(s.type) ? { actions: toActions(s.nodes) } : {}),
   };
 }
 
@@ -301,10 +309,31 @@ function blankScreen(type: ScreenType, name: string, table: string | null, nodes
   };
 }
 
+/**
+ * What a new map, calendar or gantt starts with, so it works before anything else is set: a name
+ * and the fields its view finds by themselves (the first map field; the first date and time; the
+ * first two dates).
+ */
+function startingFields(type: ScreenType): StudioNode[] {
+  const own = new Set<string>();
+  const name = param(own, 'name', { label_name: t('Name'), is_label: true, is_criteria: true });
+  switch (type) {
+    case 'map':
+      return [name, param(own, 'location', { label_name: t('Place'), data_type: 'map' })];
+    case 'calendar':
+      return [name, param(own, 'starts_at', { label_name: t('Starts'), data_type: 'datetime' })];
+    case 'gantt':
+      return [name, param(own, 'start_date', { label_name: t('Start'), data_type: 'date' }), param(own, 'end_date', { label_name: t('End'), data_type: 'date' })];
+    default:
+      return [];
+  }
+}
+
 /** A screen not saved yet, and the param (menu item or tab) that opens it. */
 function newScreen(type: ScreenType, taken: Set<string>, from: Screen | null, kind: 'menu' | 'tab'): Made {
   const label = t(SCREEN_TYPES.find((s) => s.code === type)!.label);
-  const screen = blankScreen(type, t('New {type}', { type: label.toLowerCase() }), from?.meta.table_name ?? null);
+  const nodes = startingFields(type);
+  const screen = blankScreen(type, t('New {type}', { type: label.toLowerCase() }), from?.meta.table_name ?? null, nodes);
   const node = param(taken, type, { label_name: screen.meta.name, icon_cls: kind === 'menu' ? 'file' : null });
   return { node: { ...node, refKey: screen.key }, screen };
 }
@@ -337,6 +366,7 @@ const FIELD_KINDS: { id: string; label: string; icon: FC<{ className?: string }>
   { id: 'date', label: 'Date', icon: Calendar, values: { data_type: 'date' } },
   { id: 'datetime', label: 'Date & time', icon: Calendar, values: { data_type: 'datetime' } },
   { id: 'time', label: 'Time', icon: Clock, values: { data_type: 'time' } },
+  { id: 'map', label: 'Map', icon: MarkerPin01, values: { data_type: 'map' }, forms: true },
   { id: 'yes_no', label: 'Yes / No', icon: CheckSquare, values: { data_type: 'boolean' } },
   { id: 'options', label: 'Options list', icon: List, values: { data_type: 'string', json_config: { options: ['First', 'Second'] } } },
   { id: 'lookup', label: 'Lookup', icon: SearchLg, values: { data_type: 'integer', is_select: true } },
@@ -379,7 +409,7 @@ function gridForm(screen: Screen | null): Pick<ActionNode, 'formKey'> & { id: nu
 }
 
 /** Metas a menu item or tab can open. */
-const OPENABLE = ['datagrid', 'form', 'tabs', 'page', 'dashboard', 'chart', 'calendar', 'gantt', 'statement', 'report', 'workspace', 'matrix', 'query', 'excel_import', 'stage_query'];
+const OPENABLE = ['datagrid', 'form', 'tabs', 'page', 'dashboard', 'chart', 'calendar', 'gantt', 'map', 'statement', 'report', 'workspace', 'matrix', 'query', 'excel_import', 'stage_query'];
 
 /** An existing meta to place, found by typing its name instead of listed in the palette. */
 export interface PaletteLookup {
@@ -408,6 +438,9 @@ export function lookupsFor(mode: StudioMode): PaletteLookup[] {
     case 'tabs':
       return [screens('tab')];
     case 'datagrid':
+    case 'map':
+    case 'calendar':
+    case 'gantt':
       return [
         {
           id: 'forms',
@@ -465,10 +498,14 @@ export function paletteFor(mode: StudioMode): PaletteItem[] {
       // Charts are found with the lookup (lookupsFor).
       return [];
     case 'datagrid':
+    case 'map':
+    case 'calendar':
+    case 'gantt':
     case 'form': {
-      const fields = FIELD_KINDS.filter((k) => mode === 'form' || !k.forms).map<PaletteItem>((k) => ({
+      // A map takes map fields too: they place its pins.
+      const fields = FIELD_KINDS.filter((k) => mode === 'form' || !k.forms || (mode === 'map' && k.id === 'map')).map<PaletteItem>((k) => ({
         id: k.id,
-        group: mode === 'form' ? t('Fields') : t('Columns'),
+        group: mode === 'datagrid' ? t('Columns') : t('Fields'),
         label: t(k.label),
         icon: k.icon,
         make: ({ taken, screen }) => {

@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { metaApi, type Meta } from '../lib/metaApi';
 import { PageHeader } from '../components/AppShell';
-import { AppTile } from '../components/AppTile';
-import { Bone, useRowReveal } from '../components/RowReveal';
+import { AppTile, AppTileSkeleton } from '../components/AppTile';
+import { useRowReveal } from '../components/RowReveal';
 import { HomeLayout } from '../components/HomeHeader';
 import { Alert } from '../components/ui';
 import { t } from '@/i18n';
@@ -36,7 +36,7 @@ export default function AppsPage() {
         <ArrowLeft className="size-5 text-fg-quaternary" />
         {t('Home')}
       </Link>
-      <PageHeader title={t('Apps')} subtitle={t('Each app has a menu that opens its screens. Open one to use it the way its users will.')} />
+      <PageHeader title={t('Apps')} />
 
       {error && (
         <div className="mb-4">
@@ -45,18 +45,18 @@ export default function AppsPage() {
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label={t('Loading apps')}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bone key={i} className="h-44" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label={t('Loading apps')}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <AppTileSkeleton key={i} />
           ))}
         </div>
       ) : apps.length ? (
-        <div ref={revealRef} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ${revealClass}`}>
+        <div ref={revealRef} className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${revealClass}`}>
           {drawn.map((a) => (
             <AppTile key={a.id} app={a} />
           ))}
           {Array.from({ length: waiting }, (_, i) => (
-            <Bone key={`bone-${i}`} className="h-44" />
+            <AppTileSkeleton key={`bone-${i}`} />
           ))}
         </div>
       ) : (

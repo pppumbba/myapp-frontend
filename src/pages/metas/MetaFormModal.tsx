@@ -552,7 +552,7 @@ export function MetaFormModal({
                     true,
                   ),
                 )
-              : ['datagrid', 'get', 'calendar', 'gantt'].includes(types.find((item) => String(item.id) === form.type_id)?.code ?? '') &&
+              : ['datagrid', 'get', 'calendar', 'gantt', 'map'].includes(types.find((item) => String(item.id) === form.type_id)?.code ?? '') &&
                 group(
                   t('Query'),
                   row(

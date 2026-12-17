@@ -7,9 +7,10 @@ import { ApiError } from '../lib/api';
 import { integrationsApi, type Integration, type IntegrationProvider } from '../lib/integrationsApi';
 import { formatLocale } from '../lib/dateFormat';
 import { accessApi, type Role } from '../lib/accessApi';
-import { Alert, IconAction } from '../components/ui';
+import { Alert } from '../components/ui';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { Badge } from '@/components/base/badges/badges';
+import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
@@ -20,6 +21,7 @@ import { useFitHeight } from '../components/AccessLooks';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
+import { SkeletonCard } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
 /** What each kind is for, in the order the Add list shows them. */
@@ -49,8 +51,21 @@ const KIND_ICONS: Record<string, FC<SVGProps<SVGSVGElement>>> = {
   design: Brush01,
 };
 
-/** The kind's icon on a small tile, standing in for the service's logo. */
-function KindTile({ kind }: { kind?: string }) {
+/** Each service's own logo (src/assets/integrations, named by provider key), taken from its own website. */
+const LOGOS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../assets/integrations/*.{png,svg}', { eager: true, import: 'default' })).map(([path, url]) => [path.replace(/^.*\/|\.\w+$/g, ''), url]),
+);
+
+/** The service's logo, or for one without (own gateways, generic senders) its kind's icon on a tile. */
+function KindTile({ kind, provider }: { kind?: string; provider?: string }) {
+  const logo = provider ? LOGOS[provider] : undefined;
+  if (logo) {
+    return (
+      <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-secondary dark:ring-0" aria-hidden="true">
+        <img src={logo} alt="" className="size-8 rounded-md object-contain" loading="lazy" />
+      </span>
+    );
+  }
   const Icon = (kind && KIND_ICONS[kind]) || PuzzlePiece01;
   return (
     <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-primary_alt text-fg-brand-secondary ring-1 ring-secondary" aria-hidden="true">
@@ -130,14 +145,15 @@ export function IntegrationsCard() {
     }
   }
 
-  // Only one SMS gateway and one email sender are used at a time: the first switched on.
+  // One of each group is used at a time, the first switched on: one email sender, one general SMS
+  // gateway, and one of each Mongolian operator beside it (for that operator's numbers).
   const inUse = useMemo(() => {
     const used = new Set<number>();
     const seen = new Set<string>();
     for (const i of integrations ?? []) {
-      const kind = byKey.get(i.provider)?.kind;
-      if (!i.is_active || !kind || MANY.has(kind) || seen.has(kind)) continue;
-      seen.add(kind);
+      const provider = byKey.get(i.provider);
+      if (!i.is_active || !provider || MANY.has(provider.kind) || seen.has(provider.group)) continue;
+      seen.add(provider.group);
       used.add(i.id);
     }
     return used;
@@ -180,7 +196,7 @@ export function IntegrationsCard() {
         {integrations === null ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
             {Array.from({ length: 6 }, (_, n) => (
-              <div key={n} className="h-36 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+              <SkeletonCard key={n} className="h-36" />
             ))}
           </div>
         ) : (
@@ -194,15 +210,39 @@ export function IntegrationsCard() {
                     const otherInUse = provider && !MANY.has(provider.kind) && i.is_active && !inUse.has(i.id);
                     return (
                       <li key={i.id} className="flex flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0">
-                        <div className="flex items-start gap-3">
-                          <KindTile kind={provider?.kind} />
+                        <div className="flex items-center gap-3">
+                          <KindTile kind={provider?.kind} provider={i.provider} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-primary">{i.name}</p>
                             <p className="truncate text-xs text-tertiary">{!provider ? i.provider : i.name === provider.label ? kindLabel(provider.kind) : provider.label}</p>
                           </div>
                           <Toggle aria-label={t('{name} on', { name: i.name })} size="sm" isDisabled={busy} isSelected={i.is_active} onChange={(on) => run(() => integrationsApi.update(i.id, { is_active: on }))} />
+                          <Dropdown.Root>
+                            <Dropdown.DotsButton aria-label={t('Actions for {name}', { name: i.name })} />
+                            <Dropdown.Popover className="w-52">
+                              <Dropdown.Menu
+                                disabledKeys={busy ? ['connect', 'test'] : []}
+                                onAction={(key) => {
+                                  if (key === 'connect') void connect(i);
+                                  else if (key === 'test') setTesting(i);
+                                  else if (key === 'edit' && provider) setEditing({ provider, integration: i });
+                                  else if (key === 'remove') setRemoving(i);
+                                }}
+                              >
+                                <Dropdown.Section aria-label={t('Actions')}>
+                                  {i.provider === 'canva' ? <Dropdown.Item id="connect" icon={LinkExternal01} label={i.settings.connected_as ? t('Reconnect') : t('Connect to Canva')} /> : null}
+                                  {provider ? <Dropdown.Item id="test" icon={Send01} label={t('Test')} /> : null}
+                                  {provider ? <Dropdown.Item id="edit" icon={Edit01} label={t('Edit')} /> : null}
+                                </Dropdown.Section>
+                                <Dropdown.Separator />
+                                <Dropdown.Section aria-label={t('Remove')}>
+                                  <Dropdown.Item id="remove" icon={Trash01} label={t('Remove')} />
+                                </Dropdown.Section>
+                              </Dropdown.Menu>
+                            </Dropdown.Popover>
+                          </Dropdown.Root>
                         </div>
-                        <div className="mt-3 mb-3 flex flex-wrap items-center gap-1.5 text-xs text-tertiary">
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-tertiary">
                           {inUse.has(i.id) && (
                             <Badge size="sm" type="pill-color" color="brand">
                               {t('In use')}
@@ -222,20 +262,6 @@ export function IntegrationsCard() {
                             i.last_used_at && <span>{t('Worked {date}', { date: when(i.last_used_at) })}</span>
                           )}
                         </div>
-                        <div className="mt-auto flex items-center gap-3 border-t border-secondary pt-3">
-                          {i.provider === 'canva' && (
-                            <Button size="sm" color="link-gray" iconLeading={LinkExternal01} isDisabled={busy} onPress={() => void connect(i)}>
-                              {i.settings.connected_as ? t('Reconnect') : t('Connect to Canva')}
-                            </Button>
-                          )}
-                          <Button size="sm" color="link-gray" iconLeading={Send01} isDisabled={busy || !provider} onPress={() => setTesting(i)}>
-                            {t('Test')}
-                          </Button>
-                          <span className="ml-auto flex gap-1">
-                            {provider && <IconAction icon={Edit01} label={t('Edit {name}', { name: i.name })} onPress={() => setEditing({ provider, integration: i })} />}
-                            <IconAction icon={Trash01} danger label={t('Remove {name}', { name: i.name })} onPress={() => setRemoving(i)} />
-                          </span>
-                        </div>
                       </li>
                     );
                   })}
@@ -251,21 +277,24 @@ export function IntegrationsCard() {
                   {available.map((p) => {
                     const count = countOf(p.key);
                     return (
-                      <li key={p.key} className="flex flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0">
-                        <div className="flex items-start gap-3">
-                          <KindTile kind={p.kind} />
+                      <li key={p.key} className="group flex flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] dark:ring-0">
+                        <div className="flex items-center gap-3">
+                          <KindTile kind={p.kind} provider={p.key} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-primary">{p.label}</p>
-                            <p className="truncate text-xs text-tertiary">{kindLabel(p.kind)}</p>
+                            <p className="truncate text-xs text-tertiary">{count > 0 ? t('{kind}, {n} connected', { kind: kindLabel(p.kind), n: count }) : kindLabel(p.kind)}</p>
                           </div>
+                          {/* Shown on hover or keyboard focus; always on touch screens, which have no hover. */}
+                          <Button
+                            size="sm"
+                            color="secondary"
+                            iconLeading={Plus}
+                            aria-label={t('Add {name}', { name: p.label })}
+                            className="shrink-0 opacity-0 transition-opacity duration-100 ease-linear group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                            onPress={() => setEditing({ provider: p, integration: null })}
+                          />
                         </div>
                         <p className="mt-3 line-clamp-3 text-sm text-tertiary">{t(p.description)}</p>
-                        <div className="mt-auto flex items-center gap-3 pt-4">
-                          {count > 0 && <span className="text-xs text-tertiary">{t('{n} connected', { n: count })}</span>}
-                          <Button size="sm" color="secondary" iconLeading={Plus} className="ml-auto" onPress={() => setEditing({ provider: p, integration: null })}>
-                            {count > 0 ? t('Add another') : t('Add')}
-                          </Button>
-                        </div>
                       </li>
                     );
                   })}

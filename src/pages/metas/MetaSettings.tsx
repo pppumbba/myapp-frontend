@@ -39,6 +39,7 @@ import { bankApi } from '../../lib/bankApi';
 import { ebarimtApi, type EBarimtSettings } from '../../lib/ebarimtApi';
 import { designApi, type CanvaSettings, type CanvaTemplate, type DesignConnection } from '../../lib/designApi';
 
+import { SkeletonList, SkeletonSettings } from '@/components/Skeletons';
 /*
  * Builder panels for the meta-level settings in json_config: a grid's drilldown, a
  * statement's grouping and totals, a report's heading, an Excel import's mode and match
@@ -87,7 +88,7 @@ function SavedPreview({ metaId, render }: { metaId: number; render: (def: MetaDe
   return (
     <div className="mt-6">
       <p className="mb-2 text-sm font-medium text-secondary">{t('Preview (saved settings)')}</p>
-      {def ? render(def) : <div className="h-48 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />}
+      {def ? render(def) : <SkeletonSettings rows={3} />}
     </div>
   );
 }
@@ -142,7 +143,7 @@ export function GridDrilldownPanel({ meta, options }: { meta: Meta; options: Met
     <Panel
       title={t('Drilldown')}
       description={
-        meta.type?.code === 'gantt' || meta.type?.code === 'calendar'
+        meta.type?.code === 'gantt' || meta.type?.code === 'calendar' || meta.type?.code === 'map'
           ? t('Pressing a record opens another meta with its values, instead of its form; also in its right-click menu.')
           : t('A row button that opens another meta with the row’s values.')
       }
@@ -234,7 +235,7 @@ export function StatementDesigner({ meta, options }: { meta: Meta; options: Meta
           </div>
         )}
         {!params ? (
-          <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          <SkeletonSettings rows={2} />
         ) : (
           <div className="divide-y divide-secondary">
             <SettingRow title={t('Group by')} hint={t('Outer group first; each group gets a subtotal.')}>
@@ -833,7 +834,7 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
       {!params ? (
-        <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonSettings rows={4} />
       ) : (
         <div className={narrow ? undefined : 'divide-y divide-secondary'}>
           <SettingRow title={t('Starts')} hint={t('A date puts it on a day; a date and time also on an hour.')}>
@@ -900,6 +901,100 @@ export function CalendarSettingsPanel({ meta }: { meta: Meta }) {
               />
             </div>
           </SettingRow>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * A map's fields, shown in json_config and kept as positions on its params: location_field (a map
+ * field, "lat,lng"), title_field (the pin's tooltip), color_field (its value is the colour) and
+ * legend_field. Left empty, each falls back the way MapView does (first map field, first text field).
+ */
+export function MapSettingsPanel({ meta }: { meta: Meta }) {
+  const config = meta.json_config ?? {};
+  const text = (key: string) => (typeof config[key] === 'string' ? (config[key] as string) : '');
+  const [location, setLocation] = useState(text('location_field'));
+  const [titleField, setTitleField] = useState(text('title_field'));
+  const [colorField, setColorField] = useState(text('color_field'));
+  const [legendField, setLegendField] = useState(text('legend_field'));
+  const state = JSON.stringify([location, titleField, colorField, legendField]);
+  const [saved, setSaved] = useState(state);
+  const { busy, error, run } = useSaving();
+  const dirty = state !== saved;
+  const params = useParams(meta.id);
+
+  const fields = (params ?? []).filter((p) => p.data_type !== 'detail' && p.data_type !== 'subgrid');
+  const nameOf = (p: MetaParam) => p.label_name || p.field_path;
+  // A saved field that is not in the list any more stays picked (and shown as missing) rather than being dropped on Save.
+  const choices = (list: MetaParam[], none: string, current = '') => [
+    { value: '', label: none },
+    ...list.map((p) => ({ value: p.field_path, label: nameOf(p) })),
+    ...(current && !list.some((p) => p.field_path === current) ? [{ value: current, label: t('{field} (not found)', { field: current }) }] : []),
+  ];
+  const places = fields.filter((p) => p.data_type === 'map');
+  const firstPlace = places[0];
+  const firstText = fields.find((p) => p.is_show && !p.is_primary && p.data_type === 'string');
+
+  const save = () =>
+    run(async () => {
+      await saveConfig(meta.id, {
+        location_field: location || null,
+        title_field: titleField || null,
+        color_field: colorField || null,
+        legend_field: colorField && legendField ? legendField : null,
+      });
+      setSaved(state);
+    });
+
+  const narrow = useContext(NarrowSettings);
+  useAutoSave(narrow, state, dirty, () => save());
+
+  return (
+    <Panel
+      bare={narrow}
+      title={t('Map')}
+      description={t('Which field places each record on the map, what its pin says and its colour.')}
+      actions={
+        <SaveButton size="sm" isDisabled={!dirty} isLoading={busy} showTextWhileLoading onPress={save}>
+          {dirty ? t('Save') : t('Saved')}
+        </SaveButton>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {!params ? (
+        <SkeletonSettings rows={3} />
+      ) : (
+        <div className={narrow ? undefined : 'divide-y divide-secondary'}>
+          <SettingRow title={t('Place')} hint={t('A map field ("latitude,longitude"). Records without one are left off the map.')}>
+            <NativeSelect
+              aria-label={t('Place')}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              options={choices(places, firstPlace ? t('Automatic ({field})', { field: nameOf(firstPlace) }) : t('Pick a map field'), location)}
+            />
+          </SettingRow>
+          <SettingRow title={t('Pin text')} hint={t('What a pin says when the pointer is on it.')}>
+            <NativeSelect
+              aria-label={t('Pin text')}
+              value={titleField}
+              onChange={(e) => setTitleField(e.target.value)}
+              options={choices(fields, firstText ? t('Automatic ({field})', { field: nameOf(firstText) }) : t('Automatic'), titleField)}
+            />
+          </SettingRow>
+          <SettingRow title={t('Colour by')} hint={t('Its value is the colour itself, like red or fe9a00 (e.g. a CASE … END AS color in the query); anything else is grey.')}>
+            <NativeSelect aria-label={t('Colour by')} value={colorField} onChange={(e) => setColorField(e.target.value)} options={choices(fields, t('None (brand colour)'), colorField)} />
+          </SettingRow>
+          {colorField && (
+            <SettingRow title={t('Key names from')} hint={t('When the field holds colours itself, the colour key names each colour by this field, e.g. the status.')}>
+              <NativeSelect aria-label={t('Key names from')} value={legendField} onChange={(e) => setLegendField(e.target.value)} options={choices(fields, t('None'), legendField)} />
+            </SettingRow>
+          )}
         </div>
       )}
     </Panel>
@@ -1087,7 +1182,7 @@ export function GanttFieldsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
       {!params ? (
-        <div aria-busy="true" className="mt-3 h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+        <SkeletonSettings rows={2} className="mt-3" />
       ) : fields.length === 0 ? (
         <p className="mt-3 text-sm text-tertiary">{t('Add its fields first.')}</p>
       ) : (
@@ -2306,7 +2401,7 @@ export function GridWidgetViewsPanel({ meta }: { meta: Meta }) {
         </div>
       )}
       {views === null || library === null || params === null ? (
-        <div className="h-24 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonList rows={2} />
       ) : (
         <div className="flex flex-col gap-4">
           {views.length === 0 && <p className="text-sm text-tertiary">{(meta.type?.code === 'form' ? t('No widget view yet. The lines show as a table.') : t('No widget views yet. The grid shows only its table.'))}</p>}

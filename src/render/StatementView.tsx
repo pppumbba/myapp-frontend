@@ -14,6 +14,7 @@ import { downloadCsv, printElement } from './print';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonTable } from '@/components/Skeletons';
 type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max';
 const AGGREGATES = ['count', 'sum', 'avg', 'min', 'max'];
 
@@ -263,7 +264,7 @@ export function StatementView({ def, fixed, scope, initialFilters }: { def: Meta
         {error ? (
           <Alert>{error}</Alert>
         ) : !result ? (
-          <div aria-busy="true" className="h-48 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          <SkeletonTable rows={5} card={false} />
         ) : missing.length ? (
           <div className="py-10 text-center text-sm text-tertiary"><EmptyArt kind="receipt" className="mb-3" />{t('Fill in {fields} to see this statement.', { fields: missing.join(', ') })}</div>
         ) : !result.rows.length ? (

@@ -8,6 +8,7 @@ import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 
+import { SkeletonPage } from '@/components/Skeletons';
 /** How each kind of file shows, by extension. */
 const KINDS: Record<string, string[]> = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
@@ -180,7 +181,7 @@ const Preview = memo(function Preview({ file }: { file: FileInfo }) {
 
   if (!kind) return <NoPreview file={file} text={t('There is no preview for this kind of file.')} />;
   if (error) return <NoPreview file={file} text={error} />;
-  if (!loaded) return <div aria-busy="true" className="m-6 h-64 animate-pulse rounded-xl bg-tertiary motion-reduce:animate-none" />;
+  if (!loaded) return <SkeletonPage className="m-6 mx-auto h-[28rem] max-w-xl" />;
 
   switch (loaded.kind) {
     case 'url':

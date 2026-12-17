@@ -13,6 +13,7 @@ import { NativeSelect } from '@/components/base/select/select-native';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -245,7 +246,7 @@ function DiffModal({ version, versions, onClose }: { version: MetaVersion; versi
           options={[{ value: 'current', label: t("Now") }, ...versions.filter((v) => v.id !== version.id).map((v) => ({ value: String(v.id), label: `${t('Version {n}', { n: v.version_no })}${v.note ? ` — ${v.note}` : ''}` }))]}
         />
         {error && <Alert>{error}</Alert>}
-        {!diff && !error && <div className="h-32 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />}
+        {!diff && !error && <SkeletonList rows={3} card={false} icon={false} />}
         {empty && <p className="text-sm text-tertiary">{t("Nothing changed.")}</p>}
         {diff && diff.meta.length > 0 && (
           <div>

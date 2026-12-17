@@ -183,7 +183,7 @@ export function CommandPalette({
 /** Rows still to come: a picture and two lines each, pulsing (still, with reduced motion). */
 function RowsSkeleton({ count }: { count: number }) {
   return (
-    <div aria-busy="true" aria-label={t('Loading')} className="motion-safe:[&_.bone]:animate-pulse">
+    <div aria-busy="true" data-skeleton="" aria-label={t('Loading')} className="motion-safe:[&_.bone]:animate-pulse">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-2.5 py-2">
           <div className="bone size-9 shrink-0 rounded-lg bg-secondary" />

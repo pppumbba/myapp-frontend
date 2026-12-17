@@ -8,6 +8,7 @@ import { Button } from '@/components/base/buttons/button';
 import { t } from '@/i18n';
 import { DrawingEditor, type DrawingEmbed } from '../drawing/DrawingEditorPage';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /**
  * A widget meta in a project tab. In a project a widget is a drawing: one with no library widget
  * yet gets a drawn one at once (named after it, tied to it by widget_id) and opens in the drawing
@@ -72,7 +73,7 @@ export function WidgetDrawingTab({ metaId, embed, fallback }: { metaId: number; 
 
   if (drawn) return <DrawingEditor templateId={drawn} embed={embed} />;
   if (widget) return <>{fallback}</>;
-  if (!error) return <div className="m-6 h-48 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" aria-busy="true" />;
+  if (!error) return <SkeletonCanvas className="m-6 h-48" />;
 
   // Only when making its drawing failed: why, and another go.
   return (

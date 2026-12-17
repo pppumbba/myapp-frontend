@@ -20,6 +20,7 @@ import { PropsEditor } from './metas/PropsEditor';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonCards } from '@/components/Skeletons';
 /** The renderers the frontend draws (backend: Widget::RENDERERS). */
 const RENDERERS = ['section', 'divider', 'spacer', 'heading', 'text', 'image', 'callout', 'button', 'links', 'stat', 'hero', 'list', 'meta', 'chart', 'iframe', 'composite', 'records', 'photo', 'table', 'schedule', 'carousel', 'gallery', 'accordion', 'collapse', 'tabs', 'quote', 'webform', 'social', 'drawing'];
 
@@ -122,7 +123,7 @@ export default function WidgetsPage() {
         </div>
       )}
       {!widgets ? (
-        <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+        <SkeletonCards count={6} />
       ) : (
         groups.map(([category, list]) => (
           <section key={category} className="mb-8" aria-labelledby={`cat-${category}`}>

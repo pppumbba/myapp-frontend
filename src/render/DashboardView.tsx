@@ -18,6 +18,7 @@ import { ymd } from './palette';
 import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 
+import { SkeletonChart } from '@/components/Skeletons';
 /** Widths a chart can take on the dashboard's 12-column grid, and the rows it can span. */
 export const WIDTHS = [3, 4, 6, 8, 9, 12] as const;
 export const HEIGHTS = [1, 2, 3] as const;
@@ -240,6 +241,9 @@ export function ChartCard({
         }
       : undefined;
   const kpi = data?.type === 'kpi';
+  // The kind it will be, known before its data: the skeleton is drawn like it.
+  const kind = data?.type ?? preview?.type ?? (def?.meta.json_config as ChartConfig | undefined)?.type;
+  const kpiLook = kind === 'kpi';
   const canTable = data && !kpi && data.type !== 'table';
   // Filters a viewer can set (empty / not empty have no value); previews show the builder's own.
   const editable = preview ? [] : (data?.filters ?? []).filter((f) => f.op !== 'empty' && f.op !== 'not_empty');
@@ -255,8 +259,17 @@ export function ChartCard({
     >
       <header className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h3 className={cx('truncate font-semibold text-primary', kpi ? 'text-sm text-tertiary' : 'text-md')}>{name ? <BlurWords text={name} /> : ' '}</h3>
-          {!kpi && def?.meta.description && (
+          {name ? (
+            <h3 className={cx('truncate font-semibold text-primary', kpiLook ? 'text-sm text-tertiary' : 'text-md')}>
+              <BlurWords text={name} />
+            </h3>
+          ) : (
+            // Its name still to come: a bone in its place, at the heading's line height.
+            <div className={cx('flex items-center', kpiLook ? 'h-5' : 'h-6')} aria-hidden="true">
+              <div className="h-3.5 w-1/3 rounded bg-tertiary motion-safe:animate-pulse" />
+            </div>
+          )}
+          {!kpiLook && def?.meta.description && (
             <p className="truncate text-xs text-tertiary">
               <BlurWords text={def.meta.description} delay={wordCount(name)} />
             </p>
@@ -280,7 +293,7 @@ export function ChartCard({
         {error ? (
           <Alert>{error}</Alert>
         ) : !data ? (
-          <div aria-busy="true" className="h-full animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          <SkeletonChart kind={kind} title={false} className="h-full" />
         ) : asTable ? (
           <div className="blur-in h-full">
             <ChartTable data={data} onSelect={onSelect} />

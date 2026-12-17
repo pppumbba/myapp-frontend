@@ -30,6 +30,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { useAuth } from '../../auth/AuthContext';
 import { NarrowSettings } from './SettingRow';
 
+import { SkeletonCard, SkeletonList } from '@/components/Skeletons';
 type RowsView = 'cards' | 'inline';
 const ROWS_VIEW_KEY = 'meta_rows_view';
 
@@ -67,7 +68,7 @@ export function renderTypeChoices(current: string) {
   return current && !RENDER_TYPES.some(([id]) => id === current) ? [...items, { id: current, label: current }] : items;
 }
 
-const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'button'];
+const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time', 'map', 'json', 'detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'button'];
 
 /** What "Refers to" means depends on the type of the meta that owns the row. */
 function refHint(ownerType?: string | null): string {
@@ -356,6 +357,30 @@ export function FormulaInput({ value, error, onChange }: { value: string; error?
 /** The groups a form's params use so far (json_config.group), in order. */
 function groupNames(params: MetaParam[]): string[] {
   return [...new Set(params.map((p) => (typeof p.json_config?.group === 'string' ? p.json_config.group.trim() : '')).filter(Boolean))];
+}
+
+/** A yes/no option kept in the config JSON text (e.g. json_config.map_popup); unusable while that JSON is invalid. */
+function JsonFlag({ json, flag, label, tooltip, onChange }: { json: string; flag: string; label: string; tooltip?: string; onChange: (json: string) => void }) {
+  let config: Record<string, unknown> | null = null;
+  try {
+    config = json.trim() ? (JSON.parse(json) as Record<string, unknown>) : {};
+  } catch {
+    config = null;
+  }
+  return (
+    <Toggle
+      label={label}
+      tooltip={tooltip}
+      isDisabled={config === null}
+      isSelected={config?.[flag] === true}
+      onChange={(on) => {
+        const next = { ...(config ?? {}) };
+        if (on) next[flag] = true;
+        else delete next[flag];
+        onChange(Object.keys(next).length ? JSON.stringify(next, null, 2) : '');
+      }}
+    />
+  );
 }
 
 /** A form field's group (json_config.group), kept in the config JSON text; unusable while that JSON is invalid. */
@@ -732,7 +757,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
       {loading ? (
         <div className={listClass}>
           {[0, 1, 2].map((i) => (
-            <div key={i} className={`${view === 'cards' ? 'h-44' : 'h-16'} animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none`} />
+            view === 'cards' ? <SkeletonCard key={i} index={i} className="h-44" /> : <SkeletonList key={i} rows={1} />
           ))}
         </div>
       ) : tree.length === 0 ? (
@@ -977,6 +1002,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
             <Section title={t("Behaviour")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Toggle label={t("Visible")} tooltip={t("Shown on the screen.")} isSelected={form.is_show} onChange={(v) => set('is_show', v)} />
+                {form.data_type === 'map' && <JsonFlag json={form.json_config} flag="map_popup" label={t('Map in a popup')} tooltip={t('The form shows the address box with a pin button that opens the map, instead of the map under it.')} onChange={(v) => set('json_config', v)} />}
                 {shows('is_required', 'is_required') && (
                   <Toggle label={t("Required")} tooltip={t("Must have a value.")} isSelected={form.is_required} onChange={(v) => set('is_required', v)} />
                 )}

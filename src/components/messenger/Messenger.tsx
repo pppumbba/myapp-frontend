@@ -21,6 +21,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../EmptyArt';
 import { WhatsAppTemplateModal } from './WhatsAppTemplateModal';
 
+import { SkeletonRow } from '@/components/Skeletons';
 type View = { kind: 'list' } | { kind: 'chat' } | { kind: 'group'; addTo?: ChatSummary } | { kind: 'assistant' };
 
 const iconButton =
@@ -363,7 +364,7 @@ export function ChatList({
         {chats === null ? (
           <div className="space-y-2 p-1.5">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+              <SkeletonRow key={i} index={i} icon="round" trailing={false} className="px-2" />
             ))}
           </div>
         ) : (

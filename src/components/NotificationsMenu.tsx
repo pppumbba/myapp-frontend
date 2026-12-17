@@ -14,6 +14,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from './EmptyArt';
 import { BellIcon, type AnimatedIconHandle } from './animated-icons/BellIcon';
 
+import { SkeletonRow } from '@/components/Skeletons';
 export const notificationLooks: Record<string, { icon: typeof InfoCircle; color: string }> = {
   info: { icon: InfoCircle, color: 'text-fg-brand-primary' },
   success: { icon: CheckCircle, color: 'text-fg-success-primary' },
@@ -207,7 +208,7 @@ function NotificationList({ onDone }: { onDone: () => void }) {
         {!items && !error && (
           <div className="space-y-3 p-4" aria-label={t("Loading")}>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+              <SkeletonRow key={i} index={i} icon="round" trailing={false} className="px-2" />
             ))}
           </div>
         )}

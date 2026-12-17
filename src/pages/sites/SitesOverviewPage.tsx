@@ -11,6 +11,7 @@ import { changeText } from './SiteCharts';
 import { DeskCard, DeskStat, ReleaseLine } from './SiteDeskParts';
 import { t } from '@/i18n';
 
+import { SkeletonStat } from '@/components/Skeletons';
 const count = (n: number) => <CountUp value={n} format={(v) => Math.round(v).toLocaleString()} />;
 
 /** Website management's first page: every site at a glance, what is about to go out and what went out. */
@@ -44,7 +45,7 @@ export default function SitesOverviewPage() {
         !error && (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" aria-busy="true">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="h-24 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" />
+              <SkeletonStat key={i} className="h-24" />
             ))}
           </div>
         )

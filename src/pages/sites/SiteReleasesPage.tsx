@@ -13,6 +13,7 @@ import { LoadMore } from '../metas/MetaFilters';
 import { ReleaseLine } from './SiteDeskParts';
 import { t } from '@/i18n';
 
+import { SkeletonList } from '@/components/Skeletons';
 type Status = 'all' | 'scheduled' | 'history';
 
 /**
@@ -135,7 +136,7 @@ export default function SiteReleasesPage() {
       </div>
 
       {!rows ? (
-        !error && <div className="h-64 animate-pulse rounded-xl bg-primary ring-1 ring-secondary motion-reduce:animate-none" aria-busy="true" />
+        !error && <SkeletonList rows={4} />
       ) : rows.length === 0 ? (
         <div className="rounded-xl bg-primary px-6 py-12 text-center shadow-xs ring-1 ring-secondary">
           <p className="text-md font-semibold text-primary">{status === 'scheduled' ? t('Nothing scheduled') : t('No releases match')}</p>

@@ -5,6 +5,7 @@ import type { MetaParam } from '../lib/metaApi';
 import { Alert } from '../components/ui';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/application/tabs/tabs';
 import { CalendarView } from './CalendarView';
+import { MapView } from './MapView';
 import { ChartCard, DashboardView } from './DashboardView';
 import { FormView } from './FormView';
 import { GanttView } from './GanttView';
@@ -56,6 +57,8 @@ export function MetaView({ metaId, depth = 0, preset: given, fill }: { metaId: n
       return <FormView metaId={def.meta.id} recordId={linked} defaults={preset?.defaults} fixed={preset?.fixed} />;
     case 'calendar':
       return <CalendarView def={def} scope={preset?.fixed} initialFilters={preset?.filters} />;
+    case 'map':
+      return <MapView def={def} scope={preset?.fixed} initialFilters={preset?.filters} />;
     case 'gantt':
       return <GanttView def={def} scope={preset?.fixed} initialFilters={preset?.filters} />;
     case 'statement':

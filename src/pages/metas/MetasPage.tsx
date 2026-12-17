@@ -13,8 +13,8 @@ import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { ConfirmDialog } from '../../components/Modal';
 import { typeLook } from '../../components/TypePreview';
 import { TypeIcon } from '../../components/TypeIcon';
-import { MetaCard, MetaRow } from './MetaCard';
-import { Bone, useRowReveal } from '../../components/RowReveal';
+import { MetaCard, MetaCardSkeleton, MetaRow, MetaRowSkeleton } from './MetaCard';
+import { useRowReveal } from '../../components/RowReveal';
 import { ExcelStructureModal } from './ExcelStructureModal';
 import { MetaContextMenu, ReplaceMetaModal, type MenuAt } from './MetaContextMenu';
 import { MetaFormModal } from './MetaFormModal';
@@ -406,7 +406,7 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
               <MetaCard key={m.id} meta={m} onMenu={openMenu} starred={starred.has(m.id)} onStar={onStar} note={noteOf(m)} />
             ))}
             {Array.from({ length: waiting }, (_, i) => (
-              <CardBone key={`bone-${i}`} />
+              <MetaCardSkeleton key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={visible.length} onMore={showMore} />
@@ -418,7 +418,7 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
               <MetaRow key={m.id} meta={m} onMenu={openMenu} starred={starred.has(m.id)} onStar={onStar} note={noteOf(m)} />
             ))}
             {Array.from({ length: waiting }, (_, i) => (
-              <RowBone key={`bone-${i}`} />
+              <MetaRowSkeleton key={`bone-${i}`} />
             ))}
           </div>
           <LoadMore shown={shown.length} total={visible.length} onMore={showMore} />
@@ -495,36 +495,18 @@ export default function MetasPage({ collection }: { collection?: MetaCollection 
   );
 }
 
-/** A card still to come: its shape, pulsing. The cards take these places a row at a time (useRowReveal). */
-function CardBone() {
-  return <Bone className="aspect-[4/3]" />;
-}
-
-/** A list row still to come. */
-function RowBone() {
-  return (
-    <div aria-hidden="true" className="flex items-center gap-4 px-4 py-3 motion-safe:[&_.bone]:animate-pulse">
-      <div className="bone size-10 shrink-0 rounded-lg bg-secondary" />
-      <div className="flex-1 space-y-2">
-        <div className="bone h-4 w-1/3 rounded bg-secondary" />
-        <div className="bone h-3 w-1/5 rounded bg-secondary" />
-      </div>
-    </div>
-  );
-}
-
 /** While the metas load: as many bones as the first cards that will replace them, in the page's view. */
 function SkeletonGrid({ view }: { view: string }) {
   return view === 'grid' ? (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3" aria-busy="true" aria-label={t('Loading metas')}>
       {Array.from({ length: 12 }, (_, i) => (
-        <CardBone key={i} />
+        <MetaCardSkeleton key={i} />
       ))}
     </div>
   ) : (
     <div className="divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]" aria-busy="true" aria-label={t('Loading metas')}>
       {Array.from({ length: 8 }, (_, i) => (
-        <RowBone key={i} />
+        <MetaRowSkeleton key={i} />
       ))}
     </div>
   );

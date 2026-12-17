@@ -21,6 +21,7 @@ import { EmptyArt } from '../../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 import { DesignPickButton } from '../../components/DesignPickerModal';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** A composite's own setting, offered to its parts as {{key}}. */
 type Binding = { key: string; label: string; type: string };
 
@@ -240,7 +241,7 @@ export function PageDesigner({ meta, options, full = false }: { meta: Meta; opti
       )}
 
       {!drafts || !library ? (
-        <div className="m-5 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonCanvas className="m-5 h-80" />
       ) : (
         <PageCanvas pageId={meta.id} library={library} options={options} drafts={drafts} onChange={setDrafts} preview={preview} />
       )}

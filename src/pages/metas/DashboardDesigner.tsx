@@ -20,6 +20,7 @@ import { t } from '@/i18n';
 import { useDashboardDraft, type Card } from '../projects/dashboardDraft';
 import { EmptyArt } from '../../components/EmptyArt';
 
+import { SkeletonCanvas, SkeletonChart } from '@/components/Skeletons';
 const widthNames: Record<number, string> = { 3: 'Quarter', 4: 'Third', 6: 'Half', 8: 'Two thirds', 9: 'Three quarters', 12: 'Full width' };
 const heightNames: Record<number, string> = { 1: 'Short', 2: 'Medium', 3: 'Tall' };
 
@@ -159,7 +160,7 @@ export function DashboardDesigner({ meta, options, onSaved, reloadKey }: { meta:
           </div>
         )}
         {!params ? (
-          <div className="h-60 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+          <SkeletonCanvas className="h-60" />
         ) : placed.length ? (
           <DashboardGrid>
             {placed.map((p, i) => {
@@ -336,7 +337,7 @@ function NarrowLayout({ metaId, reloadKey, nameOf }: { metaId: number; reloadKey
   return (
     <div aria-label={t('Layout')} className="space-y-5">
       {!cards ? (
-        <div className="h-40 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+        <SkeletonChart className="h-40" />
       ) : cards.length ? (
         <ul className="space-y-4" aria-label={t('Charts on this dashboard')}>
           {cards.map((c, i) => {

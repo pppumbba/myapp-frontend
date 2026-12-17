@@ -16,8 +16,9 @@ import { Input } from '@/components/base/input/input';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { t } from '@/i18n';
 
+import { SkeletonTable } from '@/components/Skeletons';
 /** The column kinds a structure takes (backend: Structure::TYPES). */
-const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'boolean'];
+const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'map', 'boolean'];
 
 const KIND: Record<StructureChange['kind'], { label: string; color: 'success' | 'brand' | 'warning' | 'gray' }> = {
   create: { label: 'New table', color: 'success' },
@@ -92,7 +93,7 @@ export function StructurePanel({
   }
 
   if (!plan) {
-    return error ? <Alert>{error}</Alert> : <div className="h-48 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />;
+    return error ? <Alert>{error}</Alert> : <SkeletonTable rows={4} cols={4} />;
   }
 
   const byColumn = new Map(plan.changes.map((c) => [c.column, c]));

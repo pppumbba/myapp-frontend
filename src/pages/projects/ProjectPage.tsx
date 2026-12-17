@@ -146,6 +146,7 @@ import { EmptyArt } from "../../components/EmptyArt";
 import { cx } from "@/utils/cx";
 import { t } from "@/i18n";
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 /** Types the preview can't draw on its own: they open in their own designer instead. */
 const NO_PREVIEW = [
   "project",
@@ -1864,7 +1865,7 @@ export default function ProjectPage() {
             />
           ) : !project ? (
             !error && (
-              <div className="m-6 h-80 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+              <SkeletonCanvas className="m-6 h-80" />
             )
           ) : (
             <div className="flex min-h-0 flex-1">
@@ -4377,7 +4378,7 @@ function QueryCanvas({
           sourcesHost={sourcesHost}
         />
       ) : (
-        <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonCanvas className="h-96" />
       )}
     </div>
   );
@@ -4429,7 +4430,7 @@ function WorkflowCanvas({
           onPartName={onPartName}
         />
       ) : (
-        <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+        <SkeletonCanvas className="h-96" />
       )}
     </div>
   );

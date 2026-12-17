@@ -21,6 +21,7 @@ import { t } from '@/i18n';
 import { EmptyArt } from '../components/EmptyArt';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonList } from '@/components/Skeletons';
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -510,7 +511,7 @@ function AddMetasModal({
         {tree ? (
           <MetaTreePicker metas={metas} tree={tree} granted={granted} picked={picked} onChange={setPicked} />
         ) : (
-          !treeError && <div className="h-72 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" />
+          !treeError && <SkeletonList rows={6} card={false} trailing={false} />
         )}
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-secondary">{t('People with this role may')}</legend>

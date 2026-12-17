@@ -18,7 +18,7 @@ export type ParamSetting =
   | 'is_required';
 
 const ALL_KNOWN = [
-  'app', 'datagrid', 'form', 'calendar', 'gantt', 'tabs', 'get', 'workflow', 'dashboard', 'chart', 'statement', 'report',
+  'app', 'datagrid', 'form', 'calendar', 'gantt', 'map', 'tabs', 'get', 'workflow', 'dashboard', 'chart', 'statement', 'report',
   'excel_import', 'page', 'widget', 'widget_template', 'notification', 'workspace', 'matrix', 'stage_query', 'theme',
   'menu_style', 'structure', 'project',
 ];
@@ -33,10 +33,10 @@ const USED: Record<ParamSetting, string[]> = {
   default_value: ['form', 'get', 'stage_query', 'excel_import', 'structure', 'report', 'widget', 'widget_template', 'chart', 'theme', 'menu_style'],
   limits: ['form', 'excel_import', 'structure', 'stage_query', 'get'],
   icon_cls: ['app', 'tabs', 'workspace', 'datagrid'],
-  is_select: ['form', 'datagrid', 'calendar', 'gantt', 'statement', 'matrix', 'report', 'excel_import', 'stage_query', 'get', 'widget', 'structure', 'workspace'],
-  is_criteria: ['datagrid', 'calendar', 'gantt', 'statement', 'matrix', 'report', 'structure'],
-  is_primary: ['datagrid', 'form', 'calendar', 'gantt', 'statement', 'matrix', 'report', 'excel_import', 'get', 'stage_query', 'structure', 'workspace'],
-  is_label: ['datagrid', 'form', 'report', 'workspace', 'structure', 'calendar', 'gantt', 'statement'],
+  is_select: ['form', 'datagrid', 'calendar', 'gantt', 'map', 'statement', 'matrix', 'report', 'excel_import', 'stage_query', 'get', 'widget', 'structure', 'workspace'],
+  is_criteria: ['datagrid', 'calendar', 'gantt', 'map', 'statement', 'matrix', 'report', 'structure'],
+  is_primary: ['datagrid', 'form', 'calendar', 'gantt', 'map', 'statement', 'matrix', 'report', 'excel_import', 'get', 'stage_query', 'structure', 'workspace'],
+  is_label: ['datagrid', 'form', 'report', 'workspace', 'structure', 'calendar', 'gantt', 'map', 'statement'],
   is_parent: ['datagrid'],
   is_required: ['form', 'excel_import', 'stage_query', 'get', 'structure', 'report'],
 };

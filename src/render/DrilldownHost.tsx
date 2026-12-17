@@ -15,6 +15,7 @@ import { PageToolsRow } from './pageTools';
 import { DrilldownContextProvider, useDrilldown, type DrillTarget } from './drilldown';
 import { t } from '@/i18n';
 
+import { SkeletonTable } from '@/components/Skeletons';
 /**
  * Lets everything inside open drilldowns. They open in one modal, a drawer from the right
  * (open_in "drawer") or full screen in place of the children (open_in "page"), as the first one
@@ -137,7 +138,7 @@ function DrillModal({ stack, onBack, onClose }: DrillProps) {
 function DrillDrawer({ stack, onBack, onClose }: DrillProps) {
   const top = stack[stack.length - 1];
   const { def } = useMetaDef(top.metaId);
-  const name = def ? title(def.meta) : t('Loading…');
+  const name = def ? title(def.meta) : '';
   const grid = def?.meta.type?.code === 'datagrid' || def?.meta.type?.code === 'statement';
   return (
     <Drawer title={name} description={top.label} header={<DrillPath stack={stack} onBack={onBack} className="mt-3" />} onClose={onClose} skeleton={grid ? 'table' : 'form'}>
@@ -175,7 +176,7 @@ function DrillPath({ stack, onBack, className }: { stack: DrillTarget[]; onBack:
 function DrillTargetView({ target, fill = false }: { target: DrillTarget; /** A grid fills the height it's given (in the modal). */ fill?: boolean }) {
   const { def, error } = useMetaDef(target.metaId);
   if (error) return <Alert>{error}</Alert>;
-  if (!def) return <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />;
+  if (!def) return <SkeletonTable />;
 
   switch (def.meta.type?.code) {
     case 'datagrid':

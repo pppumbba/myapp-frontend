@@ -48,6 +48,7 @@ import {
 import { t } from "@/i18n";
 import { usePendingSave } from "../metas/PendingSaves";
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 const height = (n: StudioNode): number =>
   n.children.length ? 1 + Math.max(...n.children.map(height)) : 0;
 
@@ -594,7 +595,7 @@ export function DesignCanvas({
         <Alert>{error}</Alert>
       </div>
     ) : (
-      <div className="m-6 h-60 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      <SkeletonCanvas className="m-6 h-60" />
     );
   }
   return (

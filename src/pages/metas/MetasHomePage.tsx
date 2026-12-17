@@ -9,8 +9,8 @@ import { PageHeader } from '../../components/AppShell';
 import { CountUp } from '../../components/motion';
 import { Alert } from '../../components/ui';
 import { Button } from '@/components/base/buttons/button';
-import { MetaCard, MetaRow } from './MetaCard';
-import { Bone, useRowReveal } from '../../components/RowReveal';
+import { MetaCard, MetaCardSkeleton, MetaRow, MetaRowSkeleton } from './MetaCard';
+import { useRowReveal } from '../../components/RowReveal';
 import { ago } from './MetaFilters';
 import { useMetaLibrary } from './useMetaLibrary';
 import { t } from '@/i18n';
@@ -159,11 +159,14 @@ function Section({
         )}
       </div>
       {loading ? (
+        // Drawn like what will come: meta cards, or a list's rows.
         <div
-          className={list ? 'h-48 animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none' : 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3'}
+          className={list ? 'divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)]' : 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3'}
           aria-busy="true"
         >
-          {!list && Array.from({ length: 4 }, (_, i) => <div key={i} className="aspect-[4/3] animate-pulse rounded-xl bg-primary shadow-md dark:shadow-[0_4px_16px_-4px_rgb(255_255_255/0.07)] motion-reduce:animate-none" />)}
+          {list
+            ? Array.from({ length: 3 }, (_, i) => <MetaRowSkeleton key={i} />)
+            : Array.from({ length: 4 }, (_, i) => <MetaCardSkeleton key={i} />)}
         </div>
       ) : count === 0 ? (
         <div className="rounded-xl border border-dashed border-primary px-4 py-6 text-center text-sm text-tertiary"><EmptyArt kind={art} size="sm" className="mb-2" />{empty}</div>
@@ -183,7 +186,7 @@ function Rows({ metas, starred, onStar }: { metas: Meta[]; starred: Set<number>;
         <MetaRow key={m.id} meta={m} starred={starred.has(m.id)} onStar={onStar} note={t('Changed {when}', { when: ago(m.updated_at!) })} />
       ))}
       {Array.from({ length: waiting }, (_, i) => (
-        <Bone key={`bone-${i}`} className="h-16 rounded-none ring-0" />
+        <MetaRowSkeleton key={`bone-${i}`} />
       ))}
     </div>
   );
@@ -198,7 +201,7 @@ function Cards({ items, note, starred, onStar }: { items: { meta: Meta; entry: L
         <MetaCard key={meta.id} meta={meta} starred={starred.has(meta.id)} onStar={onStar} note={note?.(entry)} />
       ))}
       {Array.from({ length: waiting }, (_, i) => (
-        <Bone key={`bone-${i}`} className="aspect-[4/3]" />
+        <MetaCardSkeleton key={`bone-${i}`} />
       ))}
     </div>
   );

@@ -14,7 +14,7 @@ import type { Drilldown } from '../../render/drilldown';
 import { t } from '@/i18n';
 
 /** Metas a drilldown can open. */
-const TARGETS = ['datagrid', 'statement', 'report', 'form', 'workspace', 'dashboard', 'chart', 'calendar', 'gantt'];
+const TARGETS = ['datagrid', 'statement', 'report', 'form', 'workspace', 'dashboard', 'chart', 'calendar', 'gantt', 'map'];
 
 /**
  * Edits a json_config.drilldown: the meta it opens, whether in a modal, a drawer or

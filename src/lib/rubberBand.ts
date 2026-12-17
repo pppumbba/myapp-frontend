@@ -94,10 +94,37 @@ let heldSince = 0;
 let settling = false;
 let touch: { x: number; y: number; target: Element } | null = null;
 
+/**
+ * Parts that stay put along one axis while the rest of their scroll area stretches: band-pin-y
+ * (a sticky header row) and band-pin-x (a frozen column's cells). Each is moved back as far as
+ * its area's content moves, on its own axis; inside a pinned header a frozen cell is both.
+ * Only inside a scroll area of its own: what the page holds is never sticky to the page.
+ */
+const PINS = '.band-pin-x, .band-pin-y';
+
+/** Whether pin sticks to area, not to a scroll box between them (a nested grid's own). */
+function pinnedTo(pin: Element, area: Element) {
+  for (let el = pin.parentElement; el && el !== area; el = el.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    if (/auto|scroll|hidden/.test(overflowX + overflowY)) return false;
+  }
+  return true;
+}
+
+const translate = (x: number, y: number) => (x || y ? `translate3d(${x}px, ${y}px, 0)` : '');
+
 /** Draws b: following a wheel (eased a little), under a finger (at once), or springing back. */
 function draw(b: Band, motion: 'wheel' | 'finger' | 'back') {
-  const shift = b.raw.x || b.raw.y ? `translate3d(${stretch(b.raw.x)}px, ${stretch(b.raw.y)}px, 0)` : '';
-  for (const el of contentOf(b.el)) {
+  const x = stretch(b.raw.x);
+  const y = stretch(b.raw.y);
+  const moves: [HTMLElement, string][] = contentOf(b.el).map((el) => [el, translate(x, y)]);
+  if (b.el !== page()) {
+    for (const pin of b.el.querySelectorAll<HTMLElement>(PINS)) {
+      if (!pinnedTo(pin, b.el)) continue;
+      moves.push([pin, translate(pin.classList.contains('band-pin-x') ? -x : 0, pin.classList.contains('band-pin-y') ? -y : 0)]);
+    }
+  }
+  for (const [el, shift] of moves) {
     let saved = b.moved.get(el);
     if (!saved) {
       saved = { transform: el.style.transform, transition: el.style.transition, ours: '' };

@@ -13,8 +13,8 @@ export type Constraint = 'start' | 'end' | 'center' | 'stretch' | 'scale';
 export type ShadowSize = 'none' | 'sm' | 'md' | 'lg';
 
 /**
- * A look over the shape's own while the pointer is on it (hover) or it's pressed (active):
- * only what's set changes. fill is the box's colour (text and icons: their colour).
+ * A look over the shape's own while the pointer is on it (hover), it's pressed (active) or its
+ * widget is the selected one in a list (selected): only what's set changes. fill is the box's colour (text and icons: their colour).
  */
 export interface ShapeState {
   fill?: string;
@@ -70,6 +70,8 @@ export interface Shape {
   color?: string;
   hover?: ShapeState;
   active?: ShapeState;
+  /** While the widget is the selected one (a grid's picked row drawn as this widget). */
+  selected?: ShapeState;
   /** frame: hide what sticks out past its edges. */
   clip?: boolean;
   /** frame and group */
@@ -95,9 +97,10 @@ export interface Drawing {
   radius?: number;
   shadow?: ShadowSize;
   clip?: boolean;
-  /** The whole widget's look while hovered or pressed (its background, shadow, opacity). */
+  /** The whole widget's look while hovered, pressed or selected (its background, shadow, opacity). */
   hover?: ShapeState;
   active?: ShapeState;
+  selected?: ShapeState;
   shapes: Shape[];
   source?: DrawingSource;
 }

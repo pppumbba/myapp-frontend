@@ -32,6 +32,7 @@ import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
 import { SaveButton } from '@/components/SaveButton';
 
+import { SkeletonCanvas } from '@/components/Skeletons';
 const BOX_W = 216;
 const HEAD_H = 36;
 const ROW_H = 24;
@@ -548,7 +549,7 @@ export function QueryDesigner({ meta, tall = false, footerHost, sourcesHost }: {
         {notice && !error && <p role="status" className="text-sm font-medium text-success-primary">{notice}</p>}
 
         {loading ? (
-          <div className="h-96 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+          <SkeletonCanvas className="h-96" />
         ) : (
           <div className="flex flex-col gap-4 lg:flex-row">
             {sourcesHost === undefined && sourcesBlock}
