@@ -1230,12 +1230,12 @@ export function GridView({
 
   /**
    * The toolbar's actions for the menu: with a row, all of them for it; without, those needing none.
-   * Delete goes last. The ⋯ menu (more) lists those needing a row too, disabled until one is picked,
-   * and leaves out the buttons already in the toolbar.
+   * Delete goes last. The ⋯ menu (more) gets the picked row: those needing a row show only once one
+   * is picked. It leaves out the buttons already in the toolbar.
    */
   function menuEntries(row?: DataRow, field?: string, more?: boolean, texts?: Record<string, string>): MenuEntry[] {
     const usable = toolbar.filter(
-      (a) => (row || more || !a.needs_row) && !(more && toolbarButtons.includes(a)) && fits(a, row ?? (more ? selectedRow : null)),
+      (a) => (row || !a.needs_row) && !(more && toolbarButtons.includes(a)) && fits(a, row ?? null),
     );
     const entry = (a: MetaAction): MenuEntry => ({
       key: `a${a.id}`,
