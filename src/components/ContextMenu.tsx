@@ -74,6 +74,9 @@ export function ContextMenu({ at, title, entries, onClose, anchor }: { at: MenuP
     <div
       ref={menu}
       role="menu"
+      // Portalled to the body, outside any open modal: react-aria makes such nodes inert and
+      // counts clicks on them as "outside" (closing the modal) unless they are a top layer.
+      data-react-aria-top-layer=""
       aria-label={title ?? t('Actions')}
       onKeyDown={keys}
       onContextMenu={(e) => e.preventDefault()}

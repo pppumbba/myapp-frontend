@@ -143,18 +143,21 @@ const statusColumn = {
 /**
  * An action's named parameters from a row: json_config.params maps each to a field of the
  * row. A button that needs a row and names none passes the row's key as :id.
+ * known: values the grid is kept to (a workspace section's scope, a subgrid's parent), used
+ * for a field the row lacks, so a toolbar button there gets e.g. the record's id.
  */
 export function actionParams(
   action: MetaAction,
   row: DataRow | undefined,
   key: string,
+  known: Filters = {},
 ): Record<string, string> {
   const map =
     action.json_config?.params ?? (action.needs_row ? { id: key } : {});
   return Object.fromEntries(
     Object.entries(map).map(([name, field]) => [
       name,
-      row?.[field] == null ? "" : String(row[field]),
+      row?.[field] != null ? String(row[field]) : (known[field] ?? ""),
     ]),
   );
 }
@@ -2066,7 +2069,7 @@ export function GridView({
           <StageQueryDialog
             running={running}
             queryId={running.action.form_meta_id}
-            params={actionParams(running.action, running.row, key)}
+            params={actionParams(running.action, running.row, key, { ...fixed, ...scope })}
             rowName={rowName(running.row)}
             onClose={(ran) => {
               setRunning(null);
