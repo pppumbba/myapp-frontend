@@ -388,7 +388,7 @@ export const PaginationCardMinimal = ({
                         >
                             {(item) => (
                                 <Select.Item id={item.id} key={item.id}>
-                                    {item.label?.split(" ")[0]}
+                                    {item.id}
                                 </Select.Item>
                             )}
                         </Select>
