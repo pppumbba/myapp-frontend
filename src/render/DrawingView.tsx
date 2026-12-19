@@ -136,11 +136,19 @@ function statesCss(shapes: Shape[], frame: string): string {
 
 /** The shapes as drawn (placed inside their parent). Hidden ones aren't drawn. */
 export function DrawnShapes({ shapes, editing }: { shapes: Shape[]; editing?: string | null }) {
+  const inputs = useContext(DrawingInputsContext);
+  // Where a field's own control fills an input's box, the control draws its own border and
+  // background: the box keeps only its place, so there aren't two borders.
+  const style = (s: Shape): CSSProperties => {
+    const own = shapeStyle(s);
+    if (s.type !== 'input' || !s.bind || !inputs?.control?.(s.bind)) return own;
+    return { ...own, background: undefined, border: undefined, boxShadow: undefined };
+  };
   return (
     <>
       {shapes.map((s) =>
         s.hidden ? null : (
-          <div key={s.id} data-shape-id={s.id} className={s.hover || s.active ? stateClass(s.id) : undefined} style={shapeStyle(s)}>
+          <div key={s.id} data-shape-id={s.id} className={s.hover || s.active ? stateClass(s.id) : undefined} style={style(s)}>
             <ShapeBody shape={s} editing={editing} />
           </div>
         ),

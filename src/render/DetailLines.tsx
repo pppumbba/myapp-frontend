@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { pageApi, type GridWidgetView } from '../lib/pageApi';
 import { GridWidgetRows, useWidgetValues } from './GridWidgetRows';
-import { DrawingInputsContext, type DrawingInputs } from './DrawingView';
+import { DrawingInputsContext, useDrawingFrame, type DrawingInputs } from './DrawingView';
 import { WidgetBlock } from './WidgetView';
 import { Modal } from '../components/Modal';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
@@ -579,8 +579,11 @@ function LineCardModal({ view, params, line, index, onChange, onClose }: { view:
       );
     },
   };
+  // Wide enough for the card as drawn (a modal's body is about 48px narrower than the modal), so it isn't squeezed.
+  const drawnWidth = useDrawingFrame(view.widget)?.width ?? 0;
+  const size = drawnWidth > 720 ? 'xl' : drawnWidth > 624 ? 'lg' : 'md';
   return (
-    <Modal title={t('Line {line}', { line: index + 1 })} onClose={onClose}>
+    <Modal title={t('Line {line}', { line: index + 1 })} onClose={onClose} size={size}>
       <DrawingInputsContext.Provider value={inputs}>
         <WidgetBlock widget={view.widget} config={valuesOf(line as unknown as DataRow)} />
       </DrawingInputsContext.Provider>
