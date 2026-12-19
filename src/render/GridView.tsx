@@ -2066,6 +2066,18 @@ export function GridView({
               records={result.total}
             />
           )}
+          {/* While the first page loads: the pager's shape under the skeleton rows (record count left; page,
+              size and arrows right), so the rows don't jump when the real pager comes. */}
+          {!result && !error && !bare && (
+            <div aria-hidden className="grid-controls flex items-center gap-2 pt-3">
+              <div className="h-3 w-36 animate-pulse rounded bg-tertiary motion-reduce:animate-none" />
+              <div className="ml-auto flex items-center gap-2">
+                {(paging.paged ? ["w-16", "w-24", "w-8", "w-8", "w-8"] : ["w-8"]).map((w, i) => (
+                  <div key={i} className={`h-8 ${w} animate-pulse rounded-lg bg-tertiary motion-reduce:animate-none`} />
+                ))}
+              </div>
+            </div>
+          )}
         </TableCard.Root>
       </div>
 
