@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useEffect, useState, type FC, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronRight, LinkExternal01, SearchLg } from '@untitledui/icons';
 import { Autocomplete, Collection, Header, Input, ListBox, ListBoxItem, ListBoxSection, SearchField } from 'react-aria-components';
@@ -39,7 +40,7 @@ const openInNewTab = (href: string) => window.open(href, '_blank', 'noopener');
 export function useCommandKey(open: () => void) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && shortcutKey(e) === 'k') {
         e.preventDefault();
         open();
       }

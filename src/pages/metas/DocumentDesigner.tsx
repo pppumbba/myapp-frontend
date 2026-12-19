@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   AlignCenter,
@@ -248,11 +249,11 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z') {
+    if (mod && shortcutKey(e) === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
-    } else if (mod && e.key.toLowerCase() === 'y') {
+    } else if (mod && shortcutKey(e) === 'y') {
       e.preventDefault();
       redo();
     } else if (!selected) {
@@ -260,7 +261,7 @@ export function DocumentDesigner({ meta }: { meta: Meta }) {
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       removeElement();
-    } else if (mod && e.key.toLowerCase() === 'd') {
+    } else if (mod && shortcutKey(e) === 'd') {
       e.preventDefault();
       duplicate();
     } else if (e.key.startsWith('Arrow')) {

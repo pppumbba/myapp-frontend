@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useEffect, useRef, type RefObject } from 'react';
 
 export type FormShortcut = 'save' | 'add';
@@ -15,7 +16,7 @@ function target(): Entry | undefined {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's' || e.repeat) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || shortcutKey(e) !== 's' || e.repeat) return;
   const entry = target();
   if (!entry) return;
   // Not the browser's Save page.

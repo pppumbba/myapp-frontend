@@ -1272,8 +1272,15 @@ export function GridView({
    * is picked. It leaves out the buttons already in the toolbar.
    */
   function menuEntries(row?: DataRow, field?: string, more?: boolean, texts?: Record<string, string>): MenuEntry[] {
+    // A row's menu holds only what works on that row (needs a row, or uses the picked rows);
+    // the ⋯ button and a right-click outside the rows keep the grid-wide buttons.
+    const onRow = !!row && !more;
     const usable = toolbar.filter(
-      (a) => (row || !a.needs_row) && !(more && toolbarButtons.includes(a)) && fits(a, row ?? null),
+      (a) =>
+        (row || !a.needs_row) &&
+        (!onRow || a.needs_row || a.action === "consolidate") &&
+        !(more && toolbarButtons.includes(a)) &&
+        fits(a, row ?? null),
     );
     const entry = (a: MetaAction): MenuEntry => ({
       key: `a${a.id}`,

@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button as AriaButton } from 'react-aria-components';
@@ -631,7 +632,7 @@ export default function StudioPage() {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
+    const k = shortcutKey(e);
     if (mod && k === 's') {
       e.preventDefault();
       save();

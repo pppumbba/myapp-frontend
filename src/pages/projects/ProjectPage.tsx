@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import {
   useCallback,
   useContext,
@@ -688,7 +689,7 @@ export default function ProjectPage() {
   // Ctrl+S saves; leaving the page with changes not saved asks first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if ((e.ctrlKey || e.metaKey) && shortcutKey(e) === "s") {
         e.preventDefault();
         void saveAllRef.current();
       }

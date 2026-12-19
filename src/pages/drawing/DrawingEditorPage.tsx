@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
@@ -93,7 +94,7 @@ export interface DrawingEmbed {
 /** Keys the project page has its own meaning for, left to it while drawing. */
 const leaveToPage = (e: KeyboardEvent) => {
   const mod = e.ctrlKey || e.metaKey;
-  const k = e.key.toLowerCase();
+  const k = shortcutKey(e);
   return (mod && k === 's') || e.altKey || /^F\d+$/.test(e.key) || (mod && !'zycxvdga=+-'.includes(k));
 };
 
@@ -373,7 +374,7 @@ export function DrawingEditor({ templateId, embed }: { templateId: number; embed
   keysRef.current = (e: KeyboardEvent) => {
     if (!doc) return;
     const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
+    const k = shortcutKey(e);
     if (mod && k === 's') {
       if (holding) return;
       e.preventDefault();

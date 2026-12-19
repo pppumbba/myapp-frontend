@@ -1,5 +1,5 @@
 import { createAvatar } from '@dicebear/core';
-import * as adventurerNeutral from '@dicebear/adventurer-neutral';
+import * as lorelei from '@dicebear/lorelei';
 import { api } from './api';
 import type { User } from '../auth/AuthContext';
 
@@ -12,13 +12,13 @@ type AvatarOwner = { avatar?: string | null; id?: number | null; name?: string |
 const drawn = new Map<string, string>();
 
 /**
- * A DiceBear face (adventurer neutral) drawn in the browser, the same for the same seed every time.
+ * A DiceBear face (Lorelei) drawn in the browser, the same for the same seed every time.
  * Seeded by the user id, so a person keeps their face when they rename; nothing leaves the browser.
  */
 function generatedAvatar(seed: string): string {
   let uri = drawn.get(seed);
   if (!uri) {
-    uri = createAvatar(adventurerNeutral, { seed }).toDataUri();
+    uri = createAvatar(lorelei, { seed }).toDataUri();
     drawn.set(seed, uri);
   }
   return uri;

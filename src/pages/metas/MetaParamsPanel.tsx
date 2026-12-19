@@ -1,3 +1,4 @@
+import { shortcutKey } from '@/lib/shortcutKey';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -652,7 +653,7 @@ export function MetaParamsPanel({ meta, options }: { meta: Meta; options: MetaOp
   useEffect(() => {
     if (!isEditing) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && shortcutKey(e) === 's') {
         e.preventDefault();
         if (!saving) editForm.current?.requestSubmit();
       }
