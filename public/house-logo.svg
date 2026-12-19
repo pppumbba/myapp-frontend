@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Simple isometric house in the box logo colours (#4f39f6), no text. -->
+  <path d="M235.4 107.4 441.3 226.3 358.9 166.9 153.1 48Z" fill="#a598fc"/>
+  <path d="M441.3 368.9 276.6 464 276.6 321.4 358.9 166.9 441.3 226.3Z" fill="#3a26c4"/>
+  <path d="M70.7 345.1 276.6 464 276.6 321.4 70.7 202.5Z" fill="#4f39f6"/>
+  <path d="M70.7 202.5 276.6 321.4 358.9 166.9 153.1 48Z" fill="#8576fa"/>
+  <path d="M101.6 309.5 147.9 336.2 147.9 282.7 101.6 256Z" fill="#ffffff"/>
+  <path d="M199.4 365.9 245.7 392.7 245.7 339.2 199.4 312.5Z" fill="#ffffff"/>
+  <path d="M333.2 431.3 384.7 401.6 384.7 306.5 333.2 336.2Z" fill="#e4e0ff"/>
+</svg>
