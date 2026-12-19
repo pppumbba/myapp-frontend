@@ -35,6 +35,21 @@ import {
   Upload01,
   Zap,
   GitMerge,
+  ArrowDownLeft,
+  Calculator,
+  CheckDone01,
+  ClipboardCheck,
+  Database01,
+  FileMinus02,
+  FileX02,
+  PackagePlus,
+  ReverseLeft,
+  Scales02,
+  ShoppingCart01,
+  SwitchHorizontal01,
+  Tool02,
+  TrendDown01,
+  TrendUp01,
 } from "@untitledui/icons";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { createPortal } from "react-dom";
@@ -113,6 +128,26 @@ export const actionIcons: Record<string, FC<{ className?: string }>> = {
   check: Check,
   file: File06,
   upload: Upload01,
+  download: Download01,
+  // Documents: receipt, issue, sale, return, transfer, production, count, disposal, write-off.
+  in: ArrowDownLeft,
+  out: ArrowUpRight,
+  cart: ShoppingCart01,
+  return: ReverseLeft,
+  transfer: SwitchHorizontal01,
+  tool: Tool02,
+  count: ClipboardCheck,
+  file_x: FileX02,
+  file_minus: FileMinus02,
+  package_plus: PackagePlus,
+  database: Database01,
+  done: CheckDone01,
+  undo: FlipBackward,
+  calculator: Calculator,
+  // Values: depreciation, capitalization, revaluation.
+  trend_down: TrendDown01,
+  trend_up: TrendUp01,
+  scale: Scales02,
 };
 const kindIcons: Record<MetaAction["action"], FC<{ className?: string }>> = {
   add: Plus,
