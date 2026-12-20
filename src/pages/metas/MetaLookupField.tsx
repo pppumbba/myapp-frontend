@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Grid01, SearchLg, XClose } from '@untitledui/icons';
 import type { MetaOption } from '../../lib/metaApi';
 import { Input } from '@/components/base/input/input';
+import { floatVars } from '@/components/base/input/input';
 import { Label } from '@/components/base/input/label';
 import { HintText } from '@/components/base/input/hint-text';
 import { Button } from '@/components/base/buttons/button';
@@ -68,13 +69,19 @@ export function MetaLookupField({
   const name = label ?? ariaLabel ?? t('meta');
 
   return (
-    <div className="w-full">
-      {label && (
-        <Label id={id} isRequired={isRequired} isOptional={isOptional} className="mb-1.5" tooltip={labelTooltip}>
-          {label}
-        </Label>
-      )}
-      <div className="flex items-center gap-1 rounded-lg bg-primary shadow-xs ring-1 ring-primary ring-inset">
+    <div className={cx('w-full', label && 'float-room')}>
+      {/* The label sits in the outline: resting while nothing is picked, risen once a meta is (styles/floating-label.css). */}
+      <div
+        className={cx('flex items-center gap-1 rounded-lg bg-primary shadow-xs ring-1 ring-primary ring-inset', label && 'float-field')}
+        data-empty={(label && !value) || undefined}
+        data-open={open || undefined}
+        style={label ? floatVars(size) : undefined}
+      >
+        {label && (
+          <Label floating id={id} isRequired={isRequired} isOptional={isOptional} tooltip={labelTooltip}>
+            {label}
+          </Label>
+        )}
         <button
           type="button"
           aria-labelledby={label ? id : undefined}
@@ -92,7 +99,7 @@ export function MetaLookupField({
               <span className="shrink-0 text-sm text-tertiary">{picked.type ?? t('no type')}</span>
             </>
           ) : (
-            <span className="text-placeholder">{value ? `#${value}` : (placeholder ?? t('Nothing'))}</span>
+            <span className={cx('text-placeholder', label && 'float-rest-hide')}>{value ? `#${value}` : (placeholder ?? t('Nothing'))}</span>
           )}
         </button>
         {value && <IconAction icon={XClose} label={t('Clear {name}', { name })} onPress={() => onChange('')} />}

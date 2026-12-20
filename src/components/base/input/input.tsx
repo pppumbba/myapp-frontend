@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { type ComponentType, type HTMLAttributes, type ReactNode, type Ref, createContext, useContext, useState } from "react";
+import { type CSSProperties, type ComponentType, type HTMLAttributes, type ReactNode, type Ref, createContext, useContext, useState } from "react";
 import { Eye, EyeOff, HelpCircle, InfoCircle } from "@untitledui/icons";
 import type { InputProps as AriaInputProps, TextFieldProps as AriaTextFieldProps } from "react-aria-components";
 import { Button as AriaButton, Group as AriaGroup, Input as AriaInput, TextField as AriaTextField } from "react-aria-components";
@@ -40,6 +40,20 @@ export interface InputBaseProps extends Omit<AriaInputProps, "size"> {
     groupRef?: Ref<HTMLDivElement>;
     /** Icon component to display on the left side of the input. */
     icon?: ComponentType<HTMLAttributes<HTMLOrSVGElement>>;
+    /** The field's label (a floating Label), drawn inside the outline: it rests where the text goes and rises into the top edge. */
+    floatingLabel?: ReactNode;
+}
+
+/**
+ * Where a floating label rests in a field of this size (styles/floating-label.css): after a leading
+ * icon, at the size of the field's text.
+ */
+export function floatVars(size: "sm" | "md" | "lg", hasLeadingIcon = false): CSSProperties {
+    const x = { sm: hasLeadingIcon ? 9 : 3, md: hasLeadingIcon ? 10 : 3, lg: hasLeadingIcon ? 10.5 : 3.5 }[size];
+    return {
+        "--float-x": `calc(var(--spacing) * ${x})`,
+        ...(size === "sm" ? { "--float-rest-size": "var(--text-sm)", "--float-rest-leading": "var(--text-sm--line-height)" } : {}),
+    } as CSSProperties;
 }
 
 export const InputBase = ({
@@ -57,6 +71,7 @@ export const InputBase = ({
     tooltipClassName,
     inputClassName,
     iconClassName,
+    floatingLabel,
     type = "text",
     ...inputProps
 }: InputBaseProps) => {
@@ -96,9 +111,11 @@ export const InputBase = ({
         <AriaGroup
             {...{ isDisabled, isInvalid }}
             ref={groupRef}
+            style={floatingLabel ? floatVars(inputSize, !!hasLeadingIcon) : undefined}
             className={({ isFocusWithin, isDisabled, isInvalid }) =>
                 cx(
                     "group/input relative flex w-full flex-row place-content-center place-items-center rounded-lg bg-primary shadow-xs ring-1 ring-primary transition-shadow duration-100 ease-linear ring-inset",
+                    floatingLabel && "float-field",
 
                     isFocusWithin && !isDisabled && "ring-2 ring-brand",
 
@@ -119,6 +136,8 @@ export const InputBase = ({
                 )
             }
         >
+            {floatingLabel}
+
             {/* Leading icon and Payment icon */}
             {Icon && (
                 <Icon className={cx("pointer-events-none absolute text-fg-quaternary", sizes[inputSize].iconLeading, context?.iconClassName, iconClassName)} />
@@ -130,7 +149,8 @@ export const InputBase = ({
                 ref={ref}
                 required={isRequired}
                 type={type === "password" && isPasswordVisible ? "text" : type}
-                placeholder={placeholder}
+                // A floating label rests inside only while a placeholder shows: an empty field needs one.
+                placeholder={floatingLabel ? placeholder || " " : placeholder}
                 className={cx(
                     "m-0 w-full bg-transparent text-primary ring-0 outline-hidden placeholder:text-placeholder autofill:rounded-lg autofill:text-primary disabled:cursor-not-allowed",
                     sizes[inputSize].root,
@@ -277,17 +297,21 @@ export const Input = ({
     ...props
 }: InputProps) => {
     return (
-        <TextField aria-label={!label ? placeholder : undefined} {...props} size={size} className={className}>
+        <TextField
+            aria-label={!label ? placeholder : undefined}
+            {...props}
+            size={size}
+            className={(state) => cx(label && "float-room", typeof className === "function" ? className(state) : className)}
+        >
             {({ isRequired, isInvalid }) => (
                 <>
-                    {label && (
-                        <Label isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} isInvalid={isInvalid} isOptional={isOptional} tooltip={labelTooltip}>
-                            {label}
-                        </Label>
-                    )}
-
                     <InputBase
                         {...{
+                            floatingLabel: label ? (
+                                <Label floating isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} isInvalid={isInvalid} isOptional={isOptional} tooltip={labelTooltip}>
+                                    {label}
+                                </Label>
+                            ) : undefined,
                             ref,
                             groupRef,
                             size,

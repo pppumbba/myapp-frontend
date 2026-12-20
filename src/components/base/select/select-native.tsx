@@ -42,14 +42,14 @@ export const NativeSelect = ({ label, hint, options, className, selectClassName,
     const hintId = `select-native-hint-${id}`;
 
     return (
-        <div className={cx("w-full in-data-input-wrapper:w-max", className)}>
-            {label && (
-                <Label htmlFor={selectId} id={selectId} className="mb-1.5" tooltip={labelTooltip} isOptional={isOptional}>
-                    {label}
-                </Label>
-            )}
-
-            <div className="relative grid w-full items-center">
+        <div className={cx("w-full in-data-input-wrapper:w-max", label && "float-room", className)}>
+            {/* A select always shows a choice, so its label stays risen in the outline (styles/floating-label.css). */}
+            <div className={cx("relative grid w-full items-center", label && "float-field")}>
+                {label && (
+                    <Label floating htmlFor={selectId} id={selectId} tooltip={labelTooltip} isOptional={isOptional}>
+                        {label}
+                    </Label>
+                )}
                 <select
                     {...props}
                     id={selectId}

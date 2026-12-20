@@ -100,16 +100,17 @@ export const InputGroup = ({ size = "md", prefix, leadingAddon, trailingAddon, l
                 "group-has-[&>select]:bg-transparent group-has-[&>select]:shadow-none group-has-[&>select]:ring-0 group-has-[&>select]:focus-within:ring-0",
             )}
             {...props}
+            className={cx(label && "float-room", props.className)}
         >
             {({ isDisabled, isInvalid, isRequired }) => (
                 <>
-                    {label && <Label isRequired={hideRequiredIndicator ? false : isRequired}>{label}</Label>}
-
                     <div
                         // Used to apply styles based on the size of the input group within children
                         data-input-size={size}
                         className={cx(
                             "group relative flex h-max w-full flex-row justify-center rounded-lg bg-primary transition-[box-shadow,background-color,border-color] duration-100 ease-linear",
+                            // The label sits in the outline, always risen: resting, it would cover the prefix or addon.
+                            label && "float-field float-pinned",
 
                             // Only apply focus ring when child is select and input is focused
                             "has-[&>select]:shadow-xs has-[&>select]:ring-1 has-[&>select]:ring-border-primary has-[&>select]:ring-inset has-[&>select]:has-[input:focus]:ring-2 has-[&>select]:has-[input:focus]:ring-border-brand",
@@ -118,6 +119,12 @@ export const InputGroup = ({ size = "md", prefix, leadingAddon, trailingAddon, l
                             isInvalid && "has-[&>select]:ring-border-error_subtle has-[&>select]:has-[input:focus]:ring-border-error",
                         )}
                     >
+                        {label && (
+                            <Label floating isRequired={hideRequiredIndicator ? false : isRequired}>
+                                {label}
+                            </Label>
+                        )}
+
                         {leadingAddon && (
                             <section data-leading={hasLeading || undefined} className="group-disabled:opacity-50">
                                 {leadingAddon}

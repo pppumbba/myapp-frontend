@@ -20,6 +20,7 @@ import {
   Popover,
 } from 'react-aria-components';
 import { HintText } from '@/components/base/input/hint-text';
+import { floatVars } from '@/components/base/input/input';
 import { Label } from '@/components/base/input/label';
 import { cx } from '@/utils/cx';
 import { t } from '@/i18n';
@@ -85,21 +86,29 @@ export function DatePicker({
       isRequired={isRequired}
       isInvalid={isInvalid}
       shouldForceLeadingZeros
-      className="group flex w-full flex-col gap-1.5"
+      className={cx('group flex w-full flex-col gap-1.5', label && 'float-room')}
     >
-      {label && <Label isRequired={isRequired}>{label}</Label>}
 
       <Group
+        data-empty={(label && !value) || undefined}
+        style={label ? floatVars(size === 'sm' ? 'sm' : 'md') : undefined}
         className={({ isFocusWithin }) =>
           cx(
             'relative flex w-full items-center rounded-lg bg-primary shadow-xs ring-1 ring-primary transition-shadow duration-100 ease-linear ring-inset',
+            label && 'float-field',
             isFocusWithin && 'ring-2 ring-brand',
             isInvalid && (isFocusWithin ? 'ring-2 ring-error' : 'ring-error_subtle'),
           )
         }
       >
+        {label && (
+          // Inside the outline: rests over the empty date, rises into its top edge (styles/floating-label.css).
+          <Label floating isRequired={isRequired}>
+            {label}
+          </Label>
+        )}
         <FormatLocale>
-          <DateInput className={cx('flex min-w-0 flex-1 overflow-hidden', size === 'sm' ? 'py-2 pl-3 text-sm' : 'py-2 pl-3 text-md')}>
+          <DateInput className={cx('flex min-w-0 flex-1 overflow-hidden transition-opacity duration-150', label && 'float-rest-hide', size === 'sm' ? 'py-2 pl-3 text-sm' : 'py-2 pl-3 text-md')}>
             {(segment) => (
               <DateSegment
                 segment={segment}

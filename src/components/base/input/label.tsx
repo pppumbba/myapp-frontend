@@ -21,9 +21,14 @@ interface LabelProps extends AriaLabelProps {
     isOptional?: boolean;
     /** Ref to the underlying label element. */
     ref?: Ref<HTMLLabelElement>;
+    /**
+     * Inside the field's outline, rising into a gap in its top edge when the field is focused or
+     * filled (styles/floating-label.css). The field's outlined box needs the float-field class.
+     */
+    floating?: boolean;
 }
 
-export const Label = ({ isInvalid, isRequired, isOptional, tooltip, tooltipDescription, className, ...props }: LabelProps) => {
+export const Label = ({ isInvalid, isRequired, isOptional, tooltip, tooltipDescription, floating, className, ...props }: LabelProps) => {
     return (
         <AriaLabel
             // Used for conditionally hiding/showing the label element via CSS:
@@ -32,9 +37,9 @@ export const Label = ({ isInvalid, isRequired, isOptional, tooltip, tooltipDescr
             // <Input label="Visible only on mobile" className="lg:label:hidden" />
             data-label="true"
             {...props}
-            className={cx("flex cursor-default items-center gap-0.5 text-sm font-medium text-secondary", className)}
+            className={cx(floating ? "float-label flex cursor-text items-center gap-0.5 font-medium" : "flex cursor-default items-center gap-0.5 text-sm font-medium text-secondary", className)}
         >
-            {props.children}
+            {floating ? <span className="min-w-0 truncate">{props.children}</span> : props.children}
 
             {isOptional && <span className="ml-0.5 font-normal text-tertiary">{t("(optional)")}</span>}
 

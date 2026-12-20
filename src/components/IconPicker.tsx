@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FC } from 'react';
 import { ChevronDown, SearchLg } from '@untitledui/icons';
 import { Button as AriaButton, Dialog, DialogTrigger } from 'react-aria-components';
+import { floatVars } from '@/components/base/input/input';
 import { Label } from '@/components/base/input/label';
 import { HintText } from '@/components/base/input/hint-text';
 import { Input } from '@/components/base/input/input';
@@ -48,9 +49,11 @@ export function IconPicker({ label, tooltip, isOptional, icons, value, onChange,
     setOpen(false);
   };
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={cx('flex flex-col gap-1.5', label && 'float-room')}>
+      {/* The label sits in the button's outline: resting while no icon is picked, risen once one is (styles/floating-label.css). */}
+      <div className={cx('flex', label && 'float-field')} data-empty={(label && !value) || undefined} data-open={isOpen || undefined} style={label ? floatVars(size === 'sm' ? 'sm' : 'md') : undefined}>
       {label && (
-        <Label id={labelId} tooltip={tooltip} isOptional={isOptional}>
+        <Label floating id={labelId} tooltip={tooltip} isOptional={isOptional}>
           {label}
         </Label>
       )}
@@ -68,7 +71,7 @@ export function IconPicker({ label, tooltip, isOptional, icons, value, onChange,
           }
         >
           {Current && <Current className={cx('shrink-0 text-fg-quaternary', size === 'sm' ? 'size-4' : 'size-5')} />}
-          <span className={cx('truncate', sizes[size].text, value ? 'font-medium text-primary' : 'text-placeholder')}>{value ? nameOf(value) : none}</span>
+          <span className={cx('truncate', sizes[size].text, value ? 'font-medium text-primary' : 'text-placeholder', label && 'float-rest-hide')}>{value ? nameOf(value) : none}</span>
           <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 stroke-[2.25px] text-fg-quaternary" />
         </AriaButton>
         <Popover size="lg" placement="bottom start" className="w-auto! max-w-[calc(100vw-2rem)] p-2">
@@ -77,6 +80,7 @@ export function IconPicker({ label, tooltip, isOptional, icons, value, onChange,
           </Dialog>
         </Popover>
       </DialogTrigger>
+      </div>
       {(hint || unknown) && (
         <HintText isInvalid={isInvalid}>{hint ?? t('Saved as “{name}”, which is not one of these icons.', { name: unknown ?? '' })}</HintText>
       )}

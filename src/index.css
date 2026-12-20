@@ -5,6 +5,7 @@
 /* Hallmark · pre-emit critique: P3 H3 E4 S4 R3 V3 · weakest: R, the layouts are kept by request, so the restyle works through flat hairline surfaces, tighter radii and sentence-case labels */
 @import "./styles/globals.css";
 @import "./styles/menu-style.css";
+@import "./styles/floating-label.css";
 
 /*
  * Slate & Indigo light theme.

@@ -1,0 +1,97 @@
+/*
+ * Floating labels: a field's label sits inside its outline like a placeholder and rises into a gap
+ * in the top edge once the field is focused or holds a value. The field's outlined box (or a box
+ * around it) has .float-field; its label has .float-label (components/base/input/label FloatingLabel).
+ *
+ * Raised is the default. It rests inside only when the field is known to be empty and isn't focused
+ * or open: a native input or textarea showing its placeholder (fields give one, " " if nothing
+ * else), a select showing its placeholder ([data-placeholder]), or a box marked data-empty. So a
+ * field this can't read keeps its label up rather than over its value.
+ * .float-pinned keeps it up always (a field with a prefix or addon where it would rest).
+ *
+ * Variables a field may set on the box: --float-x where the resting label starts (after a leading
+ * icon), --float-y its resting middle (a text area's first line), --float-bg the colour behind the
+ * raised label (the field's own background, when it isn't bg-primary).
+ */
+.float-field {
+    position: relative;
+}
+
+.float-field > .float-label {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: calc(var(--spacing) * 3);
+    translate: 0 -50%;
+    max-width: calc(100% - var(--spacing) * 5);
+    margin-inline-start: calc(var(--spacing) * -1);
+    padding-inline: var(--spacing);
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    white-space: nowrap;
+    pointer-events: none;
+    /* The gap: the field's background over the outline, under the label's lower half only, so
+       whatever is above the field shows above the line. */
+    background: linear-gradient(to bottom, transparent calc(50% - 1px), var(--float-bg, var(--color-bg-primary)) calc(50% - 1px));
+    transition:
+        top 150ms ease-out,
+        left 150ms ease-out,
+        font-size 150ms ease-out,
+        line-height 150ms ease-out,
+        color 150ms ease-out;
+}
+
+/* The help icon in a label still answers the pointer. */
+.float-field > .float-label :is(button, [role="button"]) {
+    pointer-events: auto;
+}
+
+.float-field:focus-within > .float-label,
+.float-field[data-open] > .float-label {
+    color: var(--color-text-brand-secondary);
+}
+
+.float-field[data-invalid] > .float-label,
+.float-field:has([aria-invalid="true"]) > .float-label {
+    color: var(--color-text-error-primary);
+}
+
+/* At rest: inside the field, at the size and colour of its text. */
+.float-field:not(:focus-within, [data-open], .float-pinned):is([data-empty], :has(:is(input, textarea):placeholder-shown), :has([data-placeholder] > .text-placeholder)) > .float-label {
+    top: var(--float-y, 50%);
+    left: var(--float-x, calc(var(--spacing) * 3));
+    max-width: calc(100% - var(--float-x, calc(var(--spacing) * 3)) - var(--spacing) * 8);
+    font-size: var(--float-rest-size, var(--text-md));
+    line-height: var(--float-rest-leading, var(--text-md--line-height));
+    font-weight: 400;
+    color: var(--color-text-placeholder);
+    background: transparent;
+}
+
+/* Until the label has risen, a placeholder would sit under it. */
+.float-field:not(:focus-within) :is(input, textarea)::placeholder,
+.float-field:not(:focus-within, [data-open]) [data-placeholder] > .text-placeholder {
+    color: transparent;
+}
+
+/* The raised label stands half above the field: room for it, so it doesn't touch what's above. */
+.float-room {
+    padding-top: calc(var(--spacing) * 2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .float-field > .float-label {
+        transition: none;
+    }
+}
+
+/* Fields with no placeholder of their own (date segments): their content hides while the label rests. */
+.float-field:not(:focus-within, [data-open])[data-empty] .float-rest-hide {
+    opacity: 0;
+}
+
+/* A grey (read-only or disabled) field: the gap behind the risen label is grey too. */
+.float-field.bg-secondary {
+    --float-bg: var(--color-bg-secondary);
+}

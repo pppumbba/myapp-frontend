@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import type { TextAreaProps as AriaTextAreaProps, TextFieldProps as AriaTextFieldProps } from "react-aria-components";
 import { TextArea as AriaTextArea, TextField as AriaTextField } from "react-aria-components";
 import { HintText } from "@/components/base/input/hint-text";
@@ -67,6 +67,12 @@ interface TextFieldProps extends AriaTextFieldProps {
     cols?: number;
 }
 
+/** Where a floating label rests in a text area: its first line, after the padding (styles/floating-label.css). */
+const textAreaFloat: Record<"sm" | "md", CSSProperties> = {
+    sm: { "--float-x": "calc(var(--spacing) * 3)", "--float-y": "calc(var(--spacing) * 3 + var(--text-sm--line-height) / 2)", "--float-rest-size": "var(--text-sm)", "--float-rest-leading": "var(--text-sm--line-height)" } as CSSProperties,
+    md: { "--float-x": "calc(var(--spacing) * 3.5)", "--float-y": "calc(var(--spacing) * 3 + var(--text-md--line-height) / 2)" } as CSSProperties,
+};
+
 export const TextArea = ({
     label,
     hint,
@@ -86,26 +92,43 @@ export const TextArea = ({
         <AriaTextField
             {...props}
             className={(state) =>
-                cx("group flex h-max w-full flex-col items-start justify-start gap-1.5", typeof className === "function" ? className(state) : className)
+                cx("group flex h-max w-full flex-col items-start justify-start gap-1.5", label && "float-room", typeof className === "function" ? className(state) : className)
             }
         >
-            {({ isInvalid, isRequired }) => (
-                <>
-                    {label && (
-                        <Label isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} tooltip={tooltip} isOptional={isOptional}>
-                            {label}
-                        </Label>
-                    )}
+            {({ isInvalid, isRequired }) => {
+                const area = (
+                    <TextAreaBase
+                        // A floating label rests inside only while a placeholder shows: an empty field needs one.
+                        placeholder={label ? placeholder || " " : placeholder}
+                        className={textAreaClassName}
+                        ref={textAreaRef}
+                        rows={rows}
+                        cols={cols}
+                        size={size}
+                    />
+                );
+                return (
+                    <>
+                        {label ? (
+                            // The label floats in the outline; resting, it sits on the first line of text.
+                            <div className="float-field flex w-full" style={textAreaFloat[size]}>
+                                <Label floating isRequired={hideRequiredIndicator ? !hideRequiredIndicator : isRequired} tooltip={tooltip} isOptional={isOptional}>
+                                    {label}
+                                </Label>
+                                {area}
+                            </div>
+                        ) : (
+                            area
+                        )}
 
-                    <TextAreaBase placeholder={placeholder} className={textAreaClassName} ref={textAreaRef} rows={rows} cols={cols} size={size} />
-
-                    {hint && (
-                        <HintText isInvalid={isInvalid} size={size}>
-                            {hint}
-                        </HintText>
-                    )}
-                </>
-            )}
+                        {hint && (
+                            <HintText isInvalid={isInvalid} size={size}>
+                                {hint}
+                            </HintText>
+                        )}
+                    </>
+                );
+            }}
         </AriaTextField>
     );
 };
