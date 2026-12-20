@@ -261,6 +261,8 @@ export function DetailLines({
             }}
             isPicked={(row) => ticked.has(String(row._key))}
             onOpen={(row) => setEditing(String(row._key))}
+            // The fields are typed in on the card itself; Edit opens the same card larger.
+            inputsFor={(_row, i) => lineInputs(widgetView, def.params, lines[i], (values) => update(i, values))}
             corners={(row, i) => ({
               left: <Checkbox aria-label={t('Tick line {line}', { line: i + 1 })} isSelected={ticked.has(String(row._key))} onChange={(on) => tick(String(row._key), on)} />,
               right: (
@@ -547,10 +549,13 @@ function OneRecord({ node, lines, errors, prefix = '', onChange }: { node: Detai
  * Each input is its field's own control (lookup, date, number, yes/no, list, text) and changes
  * the field its setting is mapped to; a calculated field just shows. It's the one card, no switch.
  */
-function LineCardModal({ view, params, line, index, onChange, onClose }: { view: GridWidgetView; params: MetaParam[]; line: Line; index: number; onChange: (values: Partial<Line>) => void; onClose: () => void }) {
-  const valuesOf = useWidgetValues(view, params);
+/**
+ * A line's drawn inputs: each mapped field as its own control (LineField), writing the line.
+ * Used on the line cards themselves and in their Edit window.
+ */
+function lineInputs(view: GridWidgetView, params: MetaParam[], line: Line, onChange: (values: Partial<Line>) => void): DrawingInputs {
   const byField = new Map(params.map((p) => [p.field_path, p]));
-  const inputs: DrawingInputs = {
+  return {
     value: (key) => {
       const field = view.map[key];
       const v = field ? line[field] : undefined;
@@ -579,6 +584,11 @@ function LineCardModal({ view, params, line, index, onChange, onClose }: { view:
       );
     },
   };
+}
+
+function LineCardModal({ view, params, line, index, onChange, onClose }: { view: GridWidgetView; params: MetaParam[]; line: Line; index: number; onChange: (values: Partial<Line>) => void; onClose: () => void }) {
+  const valuesOf = useWidgetValues(view, params);
+  const inputs = lineInputs(view, params, line, onChange);
   // Wide enough for the card as drawn (a modal's body is about 48px narrower than the modal), so it isn't squeezed.
   const drawnWidth = useDrawingFrame(view.widget)?.width ?? 0;
   const size = drawnWidth > 720 ? 'xl' : drawnWidth > 624 ? 'lg' : 'md';

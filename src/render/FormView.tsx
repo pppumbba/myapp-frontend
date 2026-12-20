@@ -28,6 +28,7 @@ import { TextArea } from '@/components/base/textarea/textarea';
 import { Toggle } from '@/components/base/toggle/toggle';
 import { formatNumber } from './Cell';
 import { blankLine, DetailSection, detailPayload, isViewOnly, lineAmount, newLines, startLines, type Line } from './DetailLines';
+import { GlBalance, GlEntrySection } from './GlEntry';
 import { applyFormulas, formulaOf } from './formula';
 import { autonumberFields, autonumberOf, detailParams, filledFrom, isOneToOne, optionsOf, primaryKey, title, useDetailTree, useMetaDef, visibleParams } from './definitions';
 import { startValues, toPayload, type Values } from './formValues';
@@ -684,13 +685,31 @@ export function FormView({
     );
   };
 
+  /**
+   * A detail's lines. A gl field is the record's journal entry (GlEntrySection); journal lines
+   * themselves (a detail on gl_book_dtl) show their balance under them.
+   */
+  const detailSection = (n: DetailNode) => {
+    const field = n.detail.field_path;
+    const own = lines[field] ?? [];
+    const onChange = (next: Line[]) => setDetail(field, next);
+    if (n.gl) return <GlEntrySection key={field} node={{ ...n, gl: n.gl }} lines={own} errors={fieldErrors} values={values} isNew={!currentId} onChange={onChange} />;
+    if (n.def.meta.table_name === 'gl_book_dtl') {
+      return (
+        <div key={field}>
+          <DetailSection node={n} lines={own} errors={fieldErrors} onChange={onChange} />
+          <GlBalance lines={own} />
+        </div>
+      );
+    }
+    return <DetailSection key={field} node={n} lines={own} errors={fieldErrors} onChange={onChange} />;
+  };
+
   /** Fields and details as the form's grid (four columns: fields take a quarter, half or whole row). */
   const fieldGrid = (fs: MetaParam[], nodes: DetailNode[]) => (
     <div className={`grid gap-x-4 gap-y-4 ${FORM_GRID}`}>
       {fs.map(renderField)}
-      {nodes.map((n) => (
-        <DetailSection key={n.detail.field_path} node={n} lines={lines[n.detail.field_path] ?? []} errors={fieldErrors} onChange={(next) => setDetail(n.detail.field_path, next)} />
-      ))}
+      {nodes.map(detailSection)}
     </div>
   );
   const groupName = (g: FormGroup) => g.name || t('General');
@@ -861,7 +880,7 @@ export function FormView({
           renderField={(f) => <Field param={f} value={values[f.field_path]} limits={limitsOf(f, values ?? {})} error={fe(f.field_path)} onChange={(v, fill, typing) => set(f.field_path, v, fill, typing)} onCommit={() => commit(f.field_path)} />}
           renderLines={(detail) => {
             const n = shown.nodes.find((x) => x.detail.field_path === detail);
-            return n ? <DetailSection node={n} lines={lines[detail] ?? []} errors={fieldErrors} onChange={(next) => setDetail(detail, next)} /> : null;
+            return n ? detailSection(n) : null;
           }}
           saving={saving}
           onSaveAndPrint={() => submit('print', editingDef)}

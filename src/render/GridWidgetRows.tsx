@@ -1,14 +1,24 @@
-import { useMemo, type MouseEvent, type ReactNode } from 'react';
+import { useMemo, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react';
 import type { DataRow } from '../lib/dataApi';
 import type { MetaParam } from '../lib/metaApi';
 import { propValues, type GridWidgetView } from '../lib/pageApi';
 import { cx } from '@/utils/cx';
 import { useLookupLabels } from './definitions';
 import { shown, WidgetBlock } from './WidgetView';
-import { DrawingSelectedContext, useDrawingFrame } from './DrawingView';
+import { DrawingInputsContext, DrawingSelectedContext, useDrawingFrame, type DrawingInputs } from './DrawingView';
 
 /** A drawn card this wide or wider (its frame, in the drawing editor) lists one per line. */
 const INLINE_WIDTH = 480;
+
+/**
+ * An event from a field on the card (an input, a picker, a button) or from a popup it opened in a
+ * portal (React still bubbles those through the card): the field's own, not a pick or open of the card.
+ */
+const inField = (e: SyntheticEvent): boolean => {
+  const el = e.target as HTMLElement;
+  if (!e.currentTarget.contains(el)) return true;
+  return el !== e.currentTarget && !!el.closest('input, textarea, select, button, [role="combobox"], [contenteditable="true"]');
+};
 
 /** Settings that take a value as it is (a number, yes/no, a picked meta), not as the grid writes it. */
 const RAW_TYPES = new Set(['number', 'boolean', 'meta']);
@@ -51,6 +61,7 @@ export function GridWidgetRows({
   empty,
   label,
   corners,
+  inputsFor,
 }: {
   view: GridWidgetView;
   rows: DataRow[];
@@ -68,6 +79,8 @@ export function GridWidgetRows({
   label: string;
   /** Controls laid over each card's top corners (a tick box at the left, buttons at the right); presses there stay theirs. */
   corners?: (row: DataRow, index: number) => { left?: ReactNode; right?: ReactNode };
+  /** Makes a card's drawn inputs real controls, typed in on the card itself (a line's fields). */
+  inputsFor?: (row: DataRow, index: number) => DrawingInputs | undefined;
 }) {
   const valuesOf = useWidgetValues(view, params);
   // A drawn card at least INLINE_WIDTH wide is a row-like (inline) card: one per line, full width,
@@ -90,15 +103,17 @@ export function GridWidgetRows({
         const id = String(row[rowKey]);
         const corner = corners?.(row, index);
         const on = isPicked ? isPicked(row) : selected === id;
+        const inputs = inputsFor?.(row, index);
         return (
           <li
             key={id}
             role="option"
             aria-selected={on}
             tabIndex={selected === id || (!selected && row === rows[0]) ? 0 : -1}
-            onClick={(e) => onSelect(row, e.ctrlKey || e.metaKey)}
-            onDoubleClick={() => onOpen?.(row)}
+            onClick={(e) => !inField(e) && onSelect(row, e.ctrlKey || e.metaKey)}
+            onDoubleClick={(e) => !inField(e) && onOpen?.(row)}
             onKeyDown={(e) => {
+              if (inField(e)) return;
               if (e.key === 'Enter' && onOpen) onOpen(row);
               if (e.key === ' ') {
                 e.preventDefault();
@@ -126,7 +141,13 @@ export function GridWidgetRows({
           >
             {/* A drawn card shows its own selected look while it's the picked one. */}
             <DrawingSelectedContext.Provider value={on}>
-              <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+              {inputs ? (
+                <DrawingInputsContext.Provider value={inputs}>
+                  <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+                </DrawingInputsContext.Provider>
+              ) : (
+                <WidgetBlock widget={view.widget} config={valuesOf(row)} />
+              )}
             </DrawingSelectedContext.Provider>
             {corner?.left && (
               <div className="absolute top-2 left-2 rounded-md bg-primary/90 p-1.5 shadow-xs ring-1 ring-secondary" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>

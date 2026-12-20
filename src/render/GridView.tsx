@@ -53,7 +53,7 @@ import {
 } from "@untitledui/icons";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { createPortal } from "react-dom";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isRunPathOf } from "../lib/appLink";
 import { useAuth } from "../auth/AuthContext";
 import { actionFits } from "./actionWhen";
@@ -2258,6 +2258,15 @@ export function ActionDialog({
   backTo?: string;
 }) {
   const { def: formDef } = useMetaDef(formId);
+  const navigate = useNavigate();
+  // The journal form (a form on gl_book) has a page of its own (GlJournalPage).
+  const journal = formDef?.meta.table_name === "gl_book" && !consolidate;
+  useEffect(() => {
+    if (!journal) return;
+    navigate(recordId ? `/gl/${recordId}` : "/gl/new");
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the form turns out to be the journal's
+  }, [journal]);
   const wide =
     !!formDef && detailParams(formDef.params).some((d) => !isOneToOne(d));
   const { action } = running;
@@ -2268,6 +2277,7 @@ export function ActionDialog({
         ? `${action.label} · ${rowName}`
         : action.label;
   const openIn = openInOf(action);
+  if (journal) return null;
   const form = (close: () => void) => (
     <FormView
       metaId={formId}

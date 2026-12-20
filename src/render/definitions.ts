@@ -4,6 +4,7 @@ import { ApiError } from '../lib/api';
 import { dataApi, onDataWrite, type DataRow } from '../lib/dataApi';
 import { metaApi, type Meta, type MetaAction, type MetaParam } from '../lib/metaApi';
 import { workflowApi, type WorkflowDef } from '../lib/workflowApi';
+import { glApi } from '../lib/glApi';
 import { t } from '@/i18n';
 
 export interface MetaDef {
@@ -123,18 +124,32 @@ export interface DetailNode {
   detail: MetaParam & { ref_meta_id: number };
   def: MetaDef;
   children: DetailNode[];
+  /** A gl field (data_type gl) shown as the journal's lines: detail.ref_meta_id is then the journal line form; the get meta stays on the field. */
+  gl?: { formId: number; paramId: number; journalFormId: number };
 }
 
 /** A form's details, each with the details of its lines, down to DETAIL_DEPTH; a form above is never repeated. */
 async function loadDetailTree(def: MetaDef, parents: number[] = [def.meta.id]): Promise<DetailNode[]> {
   if (parents.length > DETAIL_DEPTH) return [];
   const details = detailParams(def.params).filter((d) => !parents.includes(d.ref_meta_id));
-  return Promise.all(
+  const nodes: DetailNode[] = await Promise.all(
     details.map(async (detail) => {
       const child = await loadDef(detail.ref_meta_id);
       return { detail, def: child, children: await loadDetailTree(child, [...parents, child.meta.id]) };
     }),
   );
+  // The record's journal entry (a gl field): only on the form itself, its lines through the journal's line form.
+  const gl = parents.length === 1 ? def.params.find((p) => p.is_show && p.data_type === 'gl' && p.ref_meta_id) : undefined;
+  if (gl) {
+    const forms = await glApi.field(def.meta.id, gl.id);
+    nodes.push({
+      detail: { ...gl, ref_meta_id: forms.line_form_id, json_config: { ...(gl.json_config ?? {}), foreign_key: 'gl_book_id' } },
+      def: await loadDef(forms.line_form_id),
+      children: [],
+      gl: { formId: def.meta.id, paramId: gl.id, journalFormId: forms.journal_form_id },
+    });
+  }
+  return nodes;
 }
 
 /** Loads a form's details as a tree: their line forms, and their lines' details. */
@@ -300,7 +315,7 @@ export function pickedRow(values: Record<string, unknown> | undefined, param: Me
 /** buttons: a form's button fields too (only a form shows them; grids and lines leave them out). */
 /** primary: a shown primary key too: a form whose id is typed by hand (saving with an id updates or creates that record). */
 export function visibleParams(params: MetaParam[], { buttons = false, primary = false }: { buttons?: boolean; primary?: boolean } = {}): MetaParam[] {
-  return params.filter((p) => p.is_show && (primary || !p.is_primary) && p.data_type !== 'detail' && p.data_type !== 'subgrid' && (buttons || p.data_type !== 'button'));
+  return params.filter((p) => p.is_show && (primary || !p.is_primary) && p.data_type !== 'detail' && p.data_type !== 'subgrid' && p.data_type !== 'gl' && (buttons || p.data_type !== 'button'));
 }
 
 /** A form's detail params: line items edited under the form, each described by the form in ref_meta_id. */

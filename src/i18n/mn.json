@@ -4414,5 +4414,14 @@
   "Coordinates {place}": "Координат {place}",
   "Search an address, or 47.918873, 106.917701": "Хаяг хайх, эсвэл 47.918873, 106.917701",
   "Map in a popup": "Газрын зураг цонхонд",
-  "The form shows the address box with a pin button that opens the map, instead of the map under it.": "Маягт хаягийн талбар, газрын зураг нээх товчтой харагдана; доор нь газрын зураг гарахгүй."
+  "The form shows the address box with a pin button that opens the map, instead of the map under it.": "Маягт хаягийн талбар, газрын зураг нээх товчтой харагдана; доор нь газрын зураг гарахгүй.",
+  "Sub {n}": "Дэд {n}",
+  "Debit": "Дебет",
+  "Credit": "Кредит",
+  "Balanced": "Тэнцсэн",
+  "Difference {amount}": "Зөрүү {amount}",
+  "The journal lines could not be worked out.": "Журналын мөрийг тооцож чадсангүй.",
+  "Recalculate": "Дахин тооцох",
+  "The journal could not be loaded.": "Журналыг ачаалж чадсангүй.",
+  "The record's journal entry. Set Ref meta to a get meta: it gets the form's values as :params (e.g. :id, :debit_amount) and returns one row per journal line with account_id, debit_amount, credit_amount, customer_id, sub_number, description. The lines show under the form, can be changed, and save with the record as its gl_book entry. One per form; no table column needed.": "Бичлэгийн журналын бичилт. Ref meta-д get мета сонгоно: маягтын утгуудыг :params болгон авч (жишээ нь :id, :debit_amount), журналын мөр бүрт нэг мөр буцаана: account_id, debit_amount, credit_amount, customer_id, sub_number, description. Мөрүүд маягтын доор гарч, засагдаж болно, бичлэгтэй хамт gl_book бичилт болж хадгалагдана. Маягтад нэг л байна; хүснэгтийн багана хэрэггүй."
 }

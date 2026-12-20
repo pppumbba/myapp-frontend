@@ -14,6 +14,7 @@ import MessagesPage from './pages/MessagesPage';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/Login';
 import NotificationsPage from './pages/NotificationsPage';
+import GlJournalPage from './pages/GlJournalPage';
 import ProfilePage from './pages/ProfilePage';
 import Register from './pages/Register';
 import RunPage, { OldRunPath } from './pages/RunPage';
@@ -87,6 +88,8 @@ export default function App() {
       <Route element={<ProtectedRoute><AppShell><Outlet /></AppShell></ProtectedRoute>}>
         <Route path="/platform/customers" element={<PlatformCustomersPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        {/* A journal entry on its own page: the journal list's Add and Edit open it. */}
+        <Route path="/gl/:id" element={<GlJournalPage />} />
       </Route>
       {/* Built-in pages (screen metas): each shows inside the meta app whose menu holds it (Meta
           studio, User management, Tender market), or the main shell when none does (a builder on
