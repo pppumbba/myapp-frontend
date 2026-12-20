@@ -9,6 +9,7 @@ import { bootLocale, useLocale } from './i18n';
 import { siteHost } from './lib/siteApi';
 import { registerPwa } from './lib/pwa';
 import { installRubberBand } from './lib/rubberBand';
+import { AnalyticsIdentity, startAnalytics } from './lib/analytics';
 import { SiteHostApp } from './pages/sites/SiteView';
 import { Notices } from './components/Notices';
 import { CommandPaletteProvider } from './components/AppPalette';
@@ -36,6 +37,8 @@ const host = siteHost();
 if (!host) registerPwa();
 // Scroll areas stretch past their edges and spring back, only when pushed on purpose (the app only, not websites).
 if (!host) installRubberBand();
+// Product analytics (PostHog), when VITE_POSTHOG_KEY is set: the app only, not customers' websites.
+if (!host) startAnalytics();
 
 bootLocale().finally(() =>
   createRoot(document.getElementById('root')!).render(
@@ -50,6 +53,7 @@ bootLocale().finally(() =>
                 ) : (
                   // Ctrl/⌘ K opens the command palette on any page.
                   <CommandPaletteProvider>
+                    <AnalyticsIdentity />
                     <App />
                     <Notices />
                     <FileViewerHost />

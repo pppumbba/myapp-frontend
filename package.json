@@ -32,6 +32,7 @@
     "leaflet": "^1.9.4",
     "motion": "^14.14.0",
     "pdfjs-dist": "4.10.38",
+    "posthog-js": "^1.467.2",
     "react": "^19.1.0",
     "react-aria": "^3.53.1",
     "react-aria-components": "^1.22.1",
