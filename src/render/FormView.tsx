@@ -52,7 +52,7 @@ import { CheckIcon } from '../components/animated-icons/CheckIcon';
 import type { AnimatedIconHandle } from '../components/animated-icons/BellIcon';
 import { t } from '@/i18n';
 import { useFormShortcuts, type FormShortcut } from './formShortcuts';
-import { FORM_GRID, formSpan } from './fieldWidth';
+import { FORM_GRID, FORM_ROW, formSpan } from './fieldWidth';
 
 /** A field's place in the form grid: its width (json_config.width), else the whole row when its type needs it. */
 const span = (f: MetaParam) =>
@@ -693,10 +693,14 @@ export function FormView({
     const field = n.detail.field_path;
     const own = lines[field] ?? [];
     const onChange = (next: Line[]) => setDetail(field, next);
-    if (n.gl) return <GlEntrySection key={field} node={{ ...n, gl: n.gl }} lines={own} errors={fieldErrors} values={values} isNew={!currentId} onChange={onChange} />;
+    if (n.gl) {
+      // The get meta also reads the other details' lines (e.g. the stock lines' costs).
+      const others = Object.fromEntries(Object.entries(lines).filter(([k]) => k !== field));
+      return <GlEntrySection key={field} node={{ ...n, gl: n.gl }} lines={own} errors={fieldErrors} values={{ ...values, ...others }} isNew={!currentId} onChange={onChange} />;
+    }
     if (n.def.meta.table_name === 'gl_book_dtl') {
       return (
-        <div key={field}>
+        <div key={field} className={FORM_ROW}>
           <DetailSection node={n} lines={own} errors={fieldErrors} onChange={onChange} />
           <GlBalance lines={own} />
         </div>

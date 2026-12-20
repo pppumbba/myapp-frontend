@@ -6,6 +6,7 @@ import { glApi } from '../lib/glApi';
 import { ApiError } from '../lib/api';
 import { DetailSection, newLines, type Line } from './DetailLines';
 import { formatNumber } from './Cell';
+import { FORM_ROW } from './fieldWidth';
 import type { DetailNode } from './definitions';
 import { t } from '@/i18n';
 
@@ -56,8 +57,8 @@ export function GlBalance({ lines }: { lines: Line[] }) {
   );
 }
 
-/** The form's values the get meta reads as :params: plain values only. */
-const scalars = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([, v]) => v == null || typeof v !== 'object'));
+/** What the get meta reads as :params: the plain values, and each detail's lines (sent as JSON). */
+const scalars = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([, v]) => v == null || typeof v !== 'object' || Array.isArray(v)));
 
 /**
  * A form's gl field: the record's journal entry as the journal's lines, with each sub number's
@@ -112,7 +113,7 @@ export function GlEntrySection({
   }, [sent]);
 
   return (
-    <div>
+    <div className={FORM_ROW}>
       <DetailSection
         node={node}
         lines={lines}
