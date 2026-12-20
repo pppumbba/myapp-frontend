@@ -1,0 +1,29 @@
+/*
+ * Lines tables (render/DetailLines) as a sheet: the fields in the cells lose their own box (no
+ * outline, rounding, shadow or gap around them), so a line reads as one row of cells. The table
+ * draws the lines between cells; the field in use shows an inset brand line, one in error a red one.
+ */
+.lines-flat td.line-cell + td,
+.lines-flat td.line-cell {
+    border-inline-start: 1px solid var(--color-border-secondary);
+}
+
+.lines-flat td.line-cell :is(.ring-1, .ring-2) {
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+}
+
+.lines-flat td.line-cell :is(.ring-1, .ring-2):focus-within {
+    box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+
+.lines-flat td.line-cell :is(.ring-1, .ring-2):has([aria-invalid="true"]),
+.lines-flat td.line-cell :is(.ring-error_subtle, .ring-error) {
+    box-shadow: inset 0 0 0 1px var(--color-border-error);
+}
+
+/* The field fills the cell top to bottom, whatever the row's height. */
+.lines-flat td.line-cell > * {
+    min-height: 100%;
+}

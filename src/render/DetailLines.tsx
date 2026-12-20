@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { pageApi, type GridWidgetView } from '../lib/pageApi';
 import { GridWidgetRows, useWidgetValues } from './GridWidgetRows';
+import '../styles/lines-flat.css';
 import { DrawingInputsContext, useDrawingFrame, type DrawingInputs } from './DrawingView';
 import { WidgetBlock } from './WidgetView';
 import { Modal } from '../components/Modal';
@@ -226,6 +227,8 @@ export function DetailLines({
           {tickedAt.length > 0 && (
             <Button
               size="sm"
+  // Line numbers only when the detail asks for them (json_config.row_numbers, as on a datagrid).
+  const rowNumbers = detail.json_config?.row_numbers === true;
               color="link-destructive"
               iconLeading={Trash01}
               onPress={() => {
@@ -283,10 +286,10 @@ export function DetailLines({
         </div>
       ) : (
       <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
-        <table className="w-full min-w-[44rem] table-fixed text-sm">
+        <table className="lines-flat w-full min-w-[44rem] table-fixed text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
             <tr>
-              <th className="w-14 py-2 pl-3 font-medium">
+              <th className={cx('py-2 pl-3 font-medium', rowNumbers ? 'w-14' : 'w-10')}>
                 <span className="flex items-center gap-2">
                   {lines.length > 0 && (
                     <Checkbox
@@ -296,7 +299,7 @@ export function DetailLines({
                       onChange={(on) => setTicked(on ? new Set(lines.map((l) => l._key)) : new Set())}
                     />
                   )}
-                  #
+                  {rowNumbers && '#'}
                 </span>
               </th>
               {columns.map((c) => (
@@ -338,15 +341,15 @@ export function DetailLines({
                     <td className="py-3.5 pl-3 text-tertiary tabular-nums">
                       <span className="flex items-center gap-2">
                         <Checkbox aria-label={t('Tick line {line}', { line: i + 1 })} isSelected={ticked.has(line._key)} onChange={(on) => tick(line._key, on)} />
-                        {i + 1}
+                        {rowNumbers && i + 1}
                       </span>
                     </td>
                     {columns.map((c) => {
                       const sum = subTotals.get(c.field_path);
                       return (
-                        <td key={c.field_path} className={cx('px-1.5 py-1.5', lineCellWidth(c))}>
+                        <td key={c.field_path} className={cx('line-cell p-0', lineCellWidth(c))}>
                           {sum ? (
-                            <p className="px-1 py-2 text-right font-medium text-primary tabular-nums" title={t('Adds up its {lines}', { lines: sum.detail.label_name || t('lines') })}>
+                            <p className="px-3 py-2 text-right font-medium text-primary tabular-nums" title={t('Adds up its {lines}', { lines: sum.detail.label_name || t('lines') })}>
                               {formatNumber((sub[sum.detail.field_path] ?? []).reduce((s, l) => s + (lineAmount(sum.detail, l) ?? 0), 0))}
                             </p>
                           ) : (
@@ -688,7 +691,7 @@ function LineField({
   const formula = formulaOf(f);
   if (formula) {
     return (
-      <p aria-label={label} className={cx('px-1 py-2 font-medium text-primary', numeric(f) && 'text-right tabular-nums')} title={t('Worked out: {formula}', { formula })}>
+      <p aria-label={label} className={cx('px-3 py-2 font-medium text-primary', numeric(f) && 'text-right tabular-nums')} title={t('Worked out: {formula}', { formula })}>
         {numeric(f) && value !== '' && value !== undefined ? formatNumber(Number(value)) : typeof value === 'boolean' ? (value ? t('Yes') : t('No')) : String(value ?? '')}
       </p>
     );
