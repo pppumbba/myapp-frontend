@@ -23,7 +23,17 @@
     box-shadow: inset 0 0 0 1px var(--color-border-error);
 }
 
-/* The field fills the cell top to bottom, whatever the row's height. */
+/* The field fills the cell top to bottom, whatever the row's height (the tick-box cell sets it):
+   a cell of height 1px lets its content take height 100%, and the field's box then grows into it. */
+.lines-flat td.line-cell {
+    height: 1px;
+}
+
 .lines-flat td.line-cell > * {
-    min-height: 100%;
+    height: 100%;
+}
+
+.lines-flat td.line-cell > * > :is(.ring-1, .ring-2) {
+    flex: 1 1 auto;
+    align-items: center;
 }
