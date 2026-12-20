@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { pageApi, type GridWidgetView } from '../lib/pageApi';
 import { GridWidgetRows, useWidgetValues } from './GridWidgetRows';
 import '../styles/lines-flat.css';
@@ -129,6 +129,25 @@ const lineTypeWidth = (f: MetaParam) => (choice(f) ? 'w-56' : f.data_type === 'd
 export const lineCellWidth = (f: MetaParam) => lineColumnWidth(f) || lineTypeWidth(f);
 
 /**
+ * The width a lines table shows (--view-width on its scroll box), measured again as it resizes:
+ * the empty message keeps to it, pinned left, so it stays centred in view when the table is wider
+ * than its box, as the datagrid's does (GridView useFrozenOffsets).
+ */
+function useViewWidth() {
+  const observer = useRef<ResizeObserver | null>(null);
+  // A callback ref: the box comes and goes (the table shows only when the lines aren't shown as widgets).
+  return useCallback((box: HTMLDivElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!box) return;
+    const fit = () => box.style.setProperty('--view-width', `${box.clientWidth}px`);
+    fit();
+    observer.current = new ResizeObserver(fit);
+    observer.current.observe(box);
+  }, []);
+}
+
+/**
  * A detail as an editable table: one row per line, one column per visible param of the line
  * form. When the line form has details of its own, each row opens to show its lines in
  * tables below it, and a line field they add up into (their total_field) is worked out, not
@@ -159,6 +178,7 @@ export function DetailLines({
   const name = detail.label_name || title(def.meta);
   const listError = errors[`${prefix}${detail.field_path}`]?.[0];
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const viewRef = useViewWidth();
   // Column widths this person dragged on these lines (by line form), in this browser; they win over the builder's.
   const widthsKey = lineWidthsKey(def.meta.id);
   const [dragged, setDragged] = useState(() => readColumnWidths(widthsKey));
@@ -207,6 +227,8 @@ export function DetailLines({
     }),
   );
   const span = columns.length + (hasAmount ? 1 : 0) + (children.length ? 1 : 0) + 2;
+  // Line numbers only when the detail asks for them (json_config.row_numbers, as on a datagrid).
+  const rowNumbers = detail.json_config?.row_numbers === true;
 
   const update = (i: number, values: Partial<Line>) => onChange(lines.map((l, j) => (j === i ? ({ ...l, ...values } as Line) : l)));
   const updateSub = (i: number, field: string, next: Line[]) =>
@@ -227,8 +249,6 @@ export function DetailLines({
           {tickedAt.length > 0 && (
             <Button
               size="sm"
-  // Line numbers only when the detail asks for them (json_config.row_numbers, as on a datagrid).
-  const rowNumbers = detail.json_config?.row_numbers === true;
               color="link-destructive"
               iconLeading={Trash01}
               onPress={() => {
@@ -285,7 +305,7 @@ export function DetailLines({
           />
         </div>
       ) : (
-      <div className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
+      <div ref={viewRef} className="overflow-x-auto rounded-xl bg-primary ring-1 ring-secondary">
         <table className="lines-flat w-full min-w-[44rem] table-fixed text-sm">
           <thead className="bg-secondary text-left text-xs font-medium text-tertiary">
             <tr>
@@ -409,9 +429,12 @@ export function DetailLines({
             })}
             {!lines.length && (
               <tr>
-                <td colSpan={span} className="px-4 py-8 text-center text-sm text-tertiary">
-                  <EmptyArt kind="rows" size="sm" className="mb-2" />
-                  {t('No lines yet. Add the first one.')}
+                <td colSpan={span} className="p-0">
+                  {/* Pinned to the part of the table in view, so it stays put when the columns scroll sideways. */}
+                  <div className="sticky left-0 px-4 py-8 text-center text-sm text-tertiary" style={{ width: 'var(--view-width, auto)' }}>
+                    <EmptyArt kind="rows" size="sm" className="mb-2" />
+                    {t('No lines yet. Add the first one.')}
+                  </div>
                 </td>
               </tr>
             )}
