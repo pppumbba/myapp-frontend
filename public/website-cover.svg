@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1500 500" fill="none">
+  <!-- Cover for the website management logo: light lavender field, faint isometric grid fading out, the box in the middle, two small ones floating. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1500" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f7f6ff"/>
+      <stop offset="1" stop-color="#e9e5ff"/>
+    </linearGradient>
+    <pattern id="iso" width="80" height="46" patternUnits="userSpaceOnUse" x="30" y="0">
+      <path d="M0 0 80 46M0 46 80 0" stroke="#4f39f6" stroke-opacity=".1" stroke-width="1.5"/>
+    </pattern>
+    <radialGradient id="fade" cx="750" cy="250" r="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset=".75" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="gridMask"><rect width="1500" height="500" fill="url(#fade)"/></mask>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <g id="box">
+    <path d="M466 248.7 231.6 384.1 231.6 370.5 466 235.2Z" fill="#c7bfff"/>
+    <path d="M46 276.9 231.6 384.1 231.6 370.5 46 263.4Z" fill="#a59bfb"/>
+    <path d="M280.4 128 46 263.4 231.6 370.5 466 235.2Z" fill="#f7f6ff"/>
+    <path d="M280.4 127.9 46 263.3 77.3 281.3 311.7 146Z" fill="#4f39f6"/>
+    <path d="M278.5 140.2 266.7 147 278.5 153.8 290.2 147Z" fill="#ffffff"/>
+    <path d="M260.9 150.4 249.2 157.1 260.9 163.9 272.6 157.1Z" fill="#c7bfff"/>
+    <path d="M243.3 160.5 231.6 167.3 243.3 174.1 255 167.3Z" fill="#c7bfff"/>
+    <path d="M384.9 208.7 287.3 265.1 287.3 256.1 384.9 199.7Z" fill="#a59bfb"/>
+    <path d="M214 222.8 287.3 265.1 287.3 256.1 214 213.8Z" fill="#8576fa"/>
+    <path d="M311.7 157.4 214 213.8 287.3 256.1 384.9 199.7Z" fill="#c7bfff"/>
+    <path d="M270.7 274.7 187.6 322.6 187.6 313.6 270.7 265.6Z" fill="#2f1fa8"/>
+    <path d="M114.4 280.3 187.6 322.6 187.6 313.6 114.4 271.3Z" fill="#3a26c4"/>
+    <path d="M197.4 223.3 114.4 271.3 187.6 313.6 270.7 265.6Z" fill="#8576fa"/>
+    <path d="M401.5 218.2 204.2 332.1 214 337.7 411.3 223.8Z" fill="#c7bfff"/>
+    <path d="M421.1 229.4 282.4 309.5 292.1 315.2 430.8 235.1Z" fill="#c7bfff"/>
+    </g>
+  </defs>
+
+  <rect width="1500" height="500" fill="url(#bg)"/>
+  <rect width="1500" height="500" fill="url(#iso)" mask="url(#gridMask)"/>
+
+  <!-- Small boxes, further back -->
+  <ellipse cx="372" cy="388" rx="70" ry="16" fill="#2b1d9e" opacity=".12" filter="url(#soft)"/>
+  <use xlink:href="#box" transform="translate(282 214) scale(.36)" opacity=".55"/>
+  <ellipse cx="1156" cy="262" rx="52" ry="12" fill="#2b1d9e" opacity=".1" filter="url(#soft)"/>
+  <use xlink:href="#box" transform="translate(1089 126) scale(.27)" opacity=".4"/>
+
+  <!-- The box -->
+  <ellipse cx="750" cy="452" rx="190" ry="34" fill="#2b1d9e" opacity=".22" filter="url(#soft)"/>
+  <use xlink:href="#box" transform="translate(494 -18)"/>
+</svg>
