@@ -1999,6 +1999,7 @@
   "Yes, run it": "Тийм, ажиллуул",
   "You have {apps} apps and {metas} metas in total.": "Танд нийт {apps} апп, {metas} мета байна.",
   "Your apps": "Таны аппууд",
+  "Frequently used": "Тогтмол ашигладаг",
   "Your changes before it are kept as version {n}.": "Үүнээс өмнөх таны өөрчлөлтүүд {n}-р хувилбар болж хадгалагдсан.",
   "Your name, email and password.": "Таны нэр, и-мэйл, нууц үг.",
   "Your theme is always {mode}.": "Таны загвар үргэлж {mode}.",

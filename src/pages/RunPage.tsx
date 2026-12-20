@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft } from '@untitledui/icons';
 import { useAuth } from '../auth/AuthContext';
@@ -6,6 +6,7 @@ import { AppShell } from '../components/AppShell';
 import { ApiError } from '../lib/api';
 import { runPath } from '../lib/appLink';
 import { dataApi } from '../lib/dataApi';
+import { libraryApi } from '../lib/libraryApi';
 import { RunMeta } from '../render/AppView';
 import { DrilldownHost } from '../render/DrilldownHost';
 import { MetaView } from '../render/MetaView';
@@ -52,6 +53,13 @@ export default function RunPage() {
   // Just moved from its id to its code: already known.
   const metaId = found && (found.key === key || found.code === key) ? found.id : undefined;
   const { isBuilder } = useAuth();
+  // Counted once per opening (moving between its screens keeps the same page), for Frequently used apps.
+  const counted = useRef<number | null>(null);
+  useEffect(() => {
+    if (typeof metaId !== 'number' || counted.current === metaId) return;
+    counted.current = metaId;
+    libraryApi.opened(metaId).catch(() => undefined);
+  }, [metaId]);
 
   if (metaId === null) return <NotFoundPage />;
   if (byId && found?.code) return <Navigate to={runPath({ id: metaId!, code: found.code }) + (screen ? `/${encodeURIComponent(screen)}` : '') + search + hash} replace />;

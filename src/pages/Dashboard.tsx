@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { metaApi, type Meta, type MetaOption, type MetaType } from '../lib/metaApi';
-import { AppTile, AppTileSkeleton } from '../components/AppTile';
+import { AppChip, AppChipSkeleton, AppTile, AppTileSkeleton } from '../components/AppTile';
+import { libraryApi, type FrequentApp } from '../lib/libraryApi';
 import { useRowReveal } from '../components/RowReveal';
 import { HomeLayout } from '../components/HomeHeader';
 import { Plus } from '@untitledui/icons';
@@ -23,6 +24,8 @@ export default function Dashboard() {
   const [types, setTypes] = useState<MetaType[]>([]);
   const [options, setOptions] = useState<MetaOption[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // The apps the user opens most (ids, most opened first); null while loading.
+  const [frequent, setFrequent] = useState<FrequentApp[] | null>(null);
   // The type to start a new meta with, or undefined when the dialog is closed.
   const [creatingType, setCreatingType] = useState<number | null | undefined>(undefined);
   const navigate = useNavigate();
@@ -42,10 +45,17 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
+    // Apart from the rest: if it fails, the row is just left out.
+    libraryApi.frequent().then(setFrequent, () => setFrequent([]));
   }, []);
 
   const firstName = (user?.name ?? '').split(' ')[0];
   const apps = metas.filter((m) => m.type?.code === 'app');
+  // Frequently used: the opened apps that are still among the apps, most opened first.
+  const byId = new Map(apps.map((a) => [a.id, a]));
+  const often = (frequent ?? []).map((f) => byId.get(f.meta_id)).filter((a): a is Meta => !!a);
+  // Bones until both lists are in, one per app the server named.
+  const oftenBones = loaded ? 0 : (frequent?.length ?? 0);
   // Loaded: Your apps arrive a row at a time (components/RowReveal).
   const { ref: revealRef, drawn, waiting, className: revealClass } = useRowReveal(apps.slice(0, 8), { ready: loaded });
 
@@ -60,6 +70,19 @@ export default function Dashboard() {
           </h1>
         </div>
       </section>
+
+      {(oftenBones > 0 || often.length > 0) && (
+        <section className="mb-7" aria-labelledby="often-heading">
+          <h2 id="often-heading" className="mb-3 text-md font-semibold text-primary">
+            {t('Frequently used')}
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {oftenBones > 0
+              ? Array.from({ length: oftenBones }, (_, i) => <AppChipSkeleton key={`bone-${i}`} />)
+              : often.map((a) => <AppChip key={a.id} app={a} />)}
+          </div>
+        </section>
+      )}
 
       {apps.length > 0 && (
         <section className="mb-7" aria-labelledby="apps-heading">
