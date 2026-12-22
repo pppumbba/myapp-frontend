@@ -3,10 +3,10 @@
  * outline, shadow or gap around them; they keep their rounding), so a line reads as one row of cells. The table
  * draws the lines between cells; the field in use shows an inset brand line, one in error a red one.
  */
-.lines-flat td.line-cell + td,
+/*.lines-flat td.line-cell + td,
 .lines-flat td.line-cell {
     border-inline-start: 1px solid var(--color-border-secondary);
-}
+}*/
 
 .lines-flat td.line-cell :is(.ring-1, .ring-2) {
     box-shadow: none;
